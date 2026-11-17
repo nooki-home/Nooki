@@ -11,6 +11,12 @@ import { Verdict } from "@/components/tag/Verdict";
 import { PriceWatch } from "@/components/charts/Charts";
 import { SOURCE_LABEL, categoryName, findProduct, productTitle, retailerName, seriesFor } from "@/lib/groceries";
 
+/** Every productId in the sample data is known at build time, so each page is pre-rendered. */
+export function generateStaticParams() {
+  return ds.products.map((p) => ({ productId: p.id }));
+}
+
+
 const now = new Date(ds.now);
 const CONFIDENCE_WORDS = { high: "High confidence", medium: "Medium confidence", low: "Low confidence", none: "No confidence" } as const;
 const REPL_CONF = { high: "a regular buy", medium: "fairly regular", low: "a rough guess", none: "not enough to say" } as const;

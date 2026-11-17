@@ -122,7 +122,7 @@ function SavingsList({ entries, kind }: { entries: SavingsEntry[]; kind: "potent
                   {retailerName(obs.retailerId)}, seen {formatRelative(obs.observedAt, now)}
                 </>
               ) : null}
-              {e.attributedToAlert && <> · after a price-drop alert</>}
+              {e.attributedToAlert && <>, after a price-drop alert</>}
             </p>
           </li>
         );

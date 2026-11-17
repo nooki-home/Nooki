@@ -6,6 +6,12 @@ import { assetName, retailerName, warrantyState } from "@/lib/appliances";
 import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
 import { AssetUpkeep } from "@/components/appliances/AssetUpkeep";
 
+/** Every id in the sample data is known at build time, so each page is pre-rendered. */
+export function generateStaticParams() {
+  return ds.assets.map((a) => ({ id: a.id }));
+}
+
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const a = ds.assets.find((x) => x.id === id);

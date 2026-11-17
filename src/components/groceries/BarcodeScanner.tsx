@@ -148,10 +148,10 @@ export function BarcodeScanner({ sample, categories }: Props) {
             <p className="text-[0.875rem] text-muted">No barcode to hand? Try a sample.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" disabled={busy} onClick={() => { setText(sample.known.code); lookup(sample.known.code); }} className={secondary}>
-                Sample: a product in the catalogue
+                Sample: known product
               </button>
               <button type="button" disabled={busy} onClick={() => { setText(sample.unknown); lookup(sample.unknown); }} className={secondary}>
-                Sample: a product we do not know
+                Sample: unknown product
               </button>
               <button type="button" disabled={busy} onClick={() => { const bad = sample.known.code.slice(0, -1) + ((Number(sample.known.code.at(-1)) + 1) % 10); setText(bad); lookup(bad); }} className={secondary}>
                 Sample: a misread code

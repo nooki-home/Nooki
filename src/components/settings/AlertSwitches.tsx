@@ -34,8 +34,8 @@ function Switch({ label, description, initial }: { label: string; description: s
           }`}
         >
           <span
-            className={`absolute top-0.5 h-5 w-5 rounded-control bg-surface transition-[left] duration-[var(--dur-micro)] ${
-              on ? "left-[1.375rem]" : "left-0.5"
+            className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-control bg-surface transition-transform duration-[var(--dur-micro)] ${
+              on ? "translate-x-5" : "translate-x-0"
             }`}
           />
         </span>

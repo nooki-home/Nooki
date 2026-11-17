@@ -122,7 +122,7 @@ function Result({ flow, onReset }: { flow: Extract<Flow, { step: "done" }>; onRe
   const { outcome, receipt: r } = flow;
   const meta = [r.storeName, r.when ? formatDate(r.when) : null, r.total !== undefined ? formatSGD(r.total) : null]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   const linkCls = "font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text";
   return (
     <Panel>

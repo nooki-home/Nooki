@@ -226,7 +226,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
                         className={clsx("px-3 py-2 text-[0.875rem] font-medium text-muted", col.align === "right" && "text-right")}
                       >
                         {col.key ? (
-                          <button type="button" onClick={() => toggle(col.key!)} className={clsx("inline-flex min-h-11 items-center gap-1.5 hover:text-text", active && "text-text")}>
+                          <button type="button" onClick={() => toggle(col.key!)} className={clsx("inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap hover:text-text", active && "text-text")}>
                             {col.label}
                             <Icon className="size-3.5" aria-hidden />
                           </button>

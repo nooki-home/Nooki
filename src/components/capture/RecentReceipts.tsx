@@ -30,7 +30,7 @@ export function RecentReceipts({ receipts }: { receipts: ReceiptSummary[] }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[1rem] font-semibold text-text">{r.storeName}</span>
                 <span className="mt-0.5 block text-[0.875rem] text-muted">
-                  {r.when ? formatDate(r.when) : "Date not read yet"} · {CHANNEL_LABEL[r.channel] ?? r.channel}
+                  {r.when ? formatDate(r.when) : "Date not read yet"}, {CHANNEL_LABEL[r.channel] ?? r.channel}
                 </span>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-1">

@@ -86,8 +86,8 @@ export function AlertsInbox({ items }: { items: AlertItem[] }) {
                   </p>
                   <p className="mt-0.5 text-[0.9375rem] text-muted">{a.body}</p>
                   <p className="mt-1 text-[0.8125rem] text-muted">
-                    {a.kind} · {a.channel}
-                    {a.delivery ? ` (${a.delivery})` : ""} · {a.when}
+                    {a.kind}, {a.channel}
+                    {a.delivery ? ` (${a.delivery})` : ""}, {a.when}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">

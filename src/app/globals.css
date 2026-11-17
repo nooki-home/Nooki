@@ -7,6 +7,10 @@
 /* Hallmark · reworded "9 things today" to "Today" over a row of figures, "Coca-Cola Original Taste: price history" to "Price history" with a product picker · owner asked for numbers over sentences and to choose the product */
 /* Hallmark · reworded "You paid" to "You paid (monthly average)" · owner found per-trip dots noisy; the paid series is now one point per month */
 /* Hallmark · dropped "Your usual" line and the shaded shelf range · owner asked to remove both; the chart is three periwinkle lines, paid monthly and shelf low and high weekly */
+/* Hallmark · waive 49b · links are product, appliance and alert titles in list rows · wrapping keeps the full model or store name readable on a phone instead of cutting it */
+/* Hallmark · waive 28b · the video is the barcode viewfinder camera stream, started only on request · a live camera has no still frame to use as a poster */
+/* Hallmark · waive 71 · the heads are column titles inside one review sheet · the space above them is the sheet padding shared with the column beside them */
+/* Hallmark · dismissed 70 · prototype screens confirm locally and the page says nothing is saved; no endpoint exists yet */
 /* Hallmark · dismissed kept · prices split into dollars and raised cents, chart ticks re-set with S$: the same figures */
 @import "tailwindcss";
 @import "./tokens.css";
@@ -279,4 +283,15 @@ select:focus-visible {
 .recharts-wrapper:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 4px;
+}
+.recharts-surface:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+/* Fields: the edge must hold 3:1 against the sheet (DESIGN.md: 1px border-muted). */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+select,
+textarea {
+  border-color: var(--color-muted);
 }

@@ -79,6 +79,8 @@ export interface StoreRow {
   pricedCount: number;
   missing: Id[];
   complete: boolean;
+  /** Total over only the items every store prices: the fair like-for-like figure. */
+  commonTotal: number;
   latestSeen?: string;
 }
 export interface SplitLine {
@@ -106,6 +108,12 @@ export interface ListComparison {
   splitSaving: number;
   /** Potential saving of cheapest complete store vs dearest complete store. */
   storeSaving: number;
+  /** Items every store prices; the basis for a fair comparison when no store lists everything. */
+  commonCount: number;
+  cheapestCommon?: StoreRow;
+  dearestCommon?: StoreRow;
+  /** Potential saving on the common items, cheapest vs dearest store. */
+  commonSaving: number;
   raw: BasketComparison;
 }
 
@@ -123,6 +131,7 @@ export function compareList(list: ListItem[], ds: Dataset = dataset): ListCompar
     pricedCount: r.pricedCount,
     missing: r.missing,
     complete: r.complete && basket.length > 0,
+    commonTotal: r.commonTotal,
     latestSeen: r.lines.map((l) => l.observedAt).filter(Boolean).sort().at(-1),
   }));
   const complete = stores.filter((s) => s.complete).sort((a, b) => a.total - b.total);
@@ -145,7 +154,16 @@ export function compareList(list: ListItem[], ds: Dataset = dataset): ListCompar
   const splitTotal = split.length ? Math.round(split.reduce((s, l) => s + Math.round(l.lineTotal * 100), 0)) / 100 : undefined;
   const splitSaving = cheapestComplete && splitTotal != null && unpriced.length === 0 ? Math.max(0, Math.round((cheapestComplete.total - splitTotal) * 100) / 100) : 0;
   const storeSaving = cheapestComplete && dearestComplete ? Math.round((dearestComplete.total - cheapestComplete.total) * 100) / 100 : 0;
+  const commonCount = raw.commonItems.length;
+  const byCommon = commonCount > 0 ? [...stores].sort((a, b) => a.commonTotal - b.commonTotal) : [];
+  const cheapestCommon = byCommon[0];
+  const dearestCommon = byCommon.at(-1);
+  const commonSaving = cheapestCommon && dearestCommon ? Math.round((dearestCommon.commonTotal - cheapestCommon.commonTotal) * 100) / 100 : 0;
   return {
+    commonCount,
+    cheapestCommon,
+    dearestCommon,
+    commonSaving,
     comparableCount: basket.length,
     freeTextCount: open.filter((i) => !i.productId).length,
     stores,

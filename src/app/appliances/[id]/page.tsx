@@ -10,6 +10,12 @@ import { PriceWatch } from "@/components/charts/Charts";
 import { ApplianceActions } from "@/components/appliances/ApplianceActions";
 import { QuoteForm } from "@/components/appliances/QuoteForm";
 
+/** Every id in the sample data is known at build time, so each page is pre-rendered. */
+export function generateStaticParams() {
+  return ds.appliances.map((a) => ({ id: a.id }));
+}
+
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const a = applianceById(id);

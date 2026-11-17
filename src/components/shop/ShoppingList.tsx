@@ -40,9 +40,10 @@ export function ShoppingList() {
     setList((l) => l.flatMap((i) => (i.id === id ? (fn(i) ? [fn(i)!] : []) : [i])));
   const announce = (t: string) => setNotice(t);
 
-  const chartRows = (cmp.cheapestComplete ? cmp.stores.filter((s) => s.complete) : cmp.stores.filter((s) => s.pricedCount > 0)).map((s) => ({
+  const fair = !cmp.cheapestComplete && cmp.commonCount > 0;
+  const chartRows = (cmp.cheapestComplete ? cmp.stores.filter((s) => s.complete) : fair ? cmp.stores : []).map((s) => ({
     retailer: s.retailerName,
-    total: s.total,
+    total: fair ? s.commonTotal : s.total,
     missing: s.missing.length,
   }));
   const oldest = cmp.split.map((l) => l.observedAt).filter(Boolean).sort()[0];
@@ -53,8 +54,14 @@ export function ShoppingList() {
         <dl className="sheet grid grid-cols-3 divide-x divide-hairline">
           {[
             { n: String(open.length), label: open.length === 1 ? "item on the list" : "items on the list", hot: false },
-            { n: cmp.cheapestComplete ? formatSGD(cmp.cheapestComplete.total) : "n/a", label: cmp.cheapestComplete ? `at ${cmp.cheapestComplete.retailerName}, cheapest full basket` : "no store lists everything", hot: false },
-            { n: cmp.storeSaving > 0 ? formatSGD(cmp.storeSaving) : "n/a", label: "potential saving vs dearest store", hot: cmp.storeSaving > 0 },
+            cmp.cheapestComplete
+              ? { n: formatSGD(cmp.cheapestComplete.total), label: `at ${cmp.cheapestComplete.retailerName}, cheapest full basket`, hot: false }
+              : fair && cmp.cheapestCommon
+                ? { n: formatSGD(cmp.cheapestCommon.commonTotal), label: `at ${cmp.cheapestCommon.retailerName}, for the ${cmp.commonCount} items every store lists`, hot: false }
+                : { n: "–", label: "not enough shelf prices to compare", hot: false },
+            cmp.cheapestComplete
+              ? { n: formatSGD(cmp.storeSaving), label: "potential saving vs dearest store", hot: cmp.storeSaving > 0 }
+              : { n: formatSGD(cmp.commonSaving), label: "potential saving vs dearest store, same items", hot: cmp.commonSaving > 0 },
           ].map((s) => (
             <div key={s.label} className="px-3 py-3 sm:px-5 sm:py-4">
               <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.length > 6 ? "text-[1.75rem] sm:text-[2.25rem]" : "text-[2.75rem]", s.hot ? "text-accent-text" : "text-text")}>{s.n}</dd>
@@ -217,7 +224,16 @@ export function ShoppingList() {
                   {cmp.storeSaving <= 0 && "."}
                 </p>
               ) : (
-                <p className="mb-3 text-[1rem]">No single store lists everything on your list at a current price. Totals below cover only what each store lists.</p>
+                <p className="mb-3 text-[1rem]">
+                  No single store lists everything at a current price, so the chart compares the {cmp.commonCount} items every store lists
+                  {cmp.cheapestCommon && cmp.dearestCommon && cmp.commonSaving > 0 && (
+                    <>
+                      : <span className="font-semibold">{cmp.cheapestCommon.retailerName}</span> is cheapest,{" "}
+                      <span className="font-num">{formatSGD(cmp.commonSaving)}</span> less than {cmp.dearestCommon.retailerName} (potential saving)
+                    </>
+                  )}
+                  .
+                </p>
               )}
 
               {chartRows.length > 0 && <BasketCompare data={chartRows} />}
