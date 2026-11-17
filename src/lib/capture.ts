@@ -95,6 +95,7 @@ export interface ReceiptSummary {
   /** Failed approval checks, in words. */
   problems: string[];
   duplicateOfId?: string;
+  duplicateOfLabel?: string;
   channel: string;
 }
 

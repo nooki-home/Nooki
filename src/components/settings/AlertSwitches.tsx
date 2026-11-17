@@ -30,7 +30,7 @@ function Switch({ label, description, initial }: { label: string; description: s
         <span
           aria-hidden="true"
           className={`relative inline-flex h-6 w-11 items-center rounded-control border transition-colors duration-[var(--dur-micro)] ${
-            on ? "border-accent bg-accent" : "border-muted bg-surface-2 group-hover:bg-paper-3"
+            on ? "border-accent bg-accent" : "border-muted bg-shelf"
           }`}
         >
           <span
