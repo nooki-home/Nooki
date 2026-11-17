@@ -1,0 +1,155 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import clsx from "clsx";
+import { Camera, Refrigerator, Settings } from "lucide-react";
+import { NAV_ITEMS, PHONE_TABS_LEFT, PHONE_TABS_RIGHT, type NavItem } from "./nav";
+
+function PhoneTab({ item, active }: { item: NavItem; active: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={clsx(
+        "flex min-h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-full text-[0.6875rem] font-semibold transition-colors",
+        active ? "text-text" : "text-muted hover:text-text",
+      )}
+    >
+      <span
+        className={clsx(
+          "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+          active && "bg-[color-mix(in_oklab,var(--text)_10%,transparent)]",
+        )}
+      >
+        <Icon className="size-[1.375rem]" aria-hidden strokeWidth={active ? 2.25 : 1.75} />
+      </span>
+      {item.label}
+    </Link>
+  );
+}
+
+function isActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+}
+
+function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={clsx("font-display text-[1.625rem] leading-none tracking-[-0.01em] text-text", className)}>TEGO</span>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  return (
+    <div className="min-h-dvh md:pl-56">
+      {/* Desktop rail: the ink price rail of the shelf. */}
+      <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r border-hairline bg-rail px-3 py-5 text-rail-text md:flex">
+        <Link href="/" className="mb-8 px-3">
+          <Wordmark />
+          <span className="mt-1.5 block text-[0.8125rem] font-medium text-rail-muted">Your Home. Your Intelligence.</span>
+        </Link>
+        <nav aria-label="Primary" className="flex flex-1 flex-col gap-0.5">
+          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+            const active = isActive(pathname, href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={clsx(
+                  "relative flex items-center gap-3 rounded-control px-3 py-2.5 text-[0.9375rem] font-medium transition-colors",
+                  active ? "bg-surface font-semibold text-text" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
+                )}
+              >
+                <Icon className="size-5" aria-hidden strokeWidth={1.75} />
+                {label}
+              </Link>
+            );
+          })}
+          <Link
+            href="/settings"
+            aria-current={pathname === "/settings" ? "page" : undefined}
+            className={clsx(
+              "mt-auto flex items-center gap-3 rounded-control px-3 py-2.5 text-[0.9375rem] font-medium",
+              pathname === "/settings" ? "bg-rail-2 text-rail-text" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
+            )}
+          >
+            <Settings className="size-5" aria-hidden strokeWidth={1.75} />
+            Household
+          </Link>
+        </nav>
+        <Link
+          href="/capture"
+          className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-control bg-accent px-3 text-[0.9375rem] font-medium text-accent-contrast transition-colors duration-[var(--dur-micro)] hover:bg-accent-2"
+        >
+          <Camera className="size-5" aria-hidden strokeWidth={2} />
+          Add a receipt
+        </Link>
+      </aside>
+
+      {/* Phone header */}
+      <header className="sticky top-0 z-30 border-b-2 border-text bg-shelf pt-[env(safe-area-inset-top)] text-text md:hidden">
+        <div className="flex h-14 items-center justify-between px-4">
+          <Link href="/" aria-label="TEGO home" className="flex items-baseline gap-2.5">
+            <Wordmark />
+            <span className="text-[0.8125rem] font-medium text-muted">Your Home. Your Intelligence.</span>
+          </Link>
+          <div className="-mr-2 flex items-center">
+            <Link
+              href="/appliances"
+              aria-label="Appliances and home assets"
+              aria-current={isActive(pathname, "/appliances") ? "page" : undefined}
+              className={clsx(
+                "flex size-11 items-center justify-center rounded-full",
+                isActive(pathname, "/appliances") ? "text-accent-text" : "text-muted hover:text-text",
+              )}
+            >
+              <Refrigerator className="size-5" aria-hidden strokeWidth={1.75} />
+            </Link>
+            <Link
+              href="/settings"
+              aria-label="Household settings"
+              className={clsx(
+                "flex size-11 items-center justify-center rounded-full",
+                pathname === "/settings" ? "text-accent-text" : "text-muted hover:text-text",
+              )}
+            >
+              <Settings className="size-5" aria-hidden strokeWidth={1.75} />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl px-4 pb-36 pt-5 md:px-8 md:pb-12 md:pt-8">{children}</main>
+
+      {/* Phone: floating glass tab bar, Capture raised in the middle. */}
+      <nav
+        aria-label="Primary"
+        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 md:hidden"
+      >
+        <div className="glass-bar grid grid-cols-5 backdrop-blur-[28px] backdrop-saturate-[1.7] items-center rounded-full px-1.5 py-1">
+          {PHONE_TABS_LEFT.map((item) => (
+            <PhoneTab key={item.href} item={item} active={isActive(pathname, item.href)} />
+          ))}
+          <div className="flex justify-center">
+            <Link
+              href="/capture"
+              aria-label="Capture a receipt or barcode"
+              aria-current={isActive(pathname, "/capture") ? "page" : undefined}
+              className="capture-btn -mt-7 flex size-[4.25rem] flex-col items-center justify-center rounded-full bg-accent text-accent-contrast transition-transform duration-[var(--dur-micro)] active:scale-95"
+            >
+              <Camera className="size-7" aria-hidden strokeWidth={2} />
+              <span className="sr-only">Capture</span>
+            </Link>
+          </div>
+          {PHONE_TABS_RIGHT.map((item) => (
+            <PhoneTab key={item.href} item={item} active={isActive(pathname, item.href)} />
+          ))}
+        </div>
+      </nav>
+    </div>
+  );
+}

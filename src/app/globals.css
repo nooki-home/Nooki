@@ -1,0 +1,282 @@
+/* Hallmark · shape: app screen · genre: editorial · theme: Studio (by request) · accent: periwinkle (by request, replaces cadmium orange) · redesign: restyle
+ * nav: kept (phone glass tab bar with centre capture, owner-pinned; desktop side rail) · signature: the price tag on a crop-marked sheet, the price set in Hedvig against what you usually pay · states: full, empty, processing, duplicate
+ * axes: light/serif-display/cool · posture: restrained · contrast: pass · data: sample · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V4 · weakest: E, the theme was swapped on a kept layout; the header was rebuilt as one row of figures so the desktop's width carries data instead of air */
+/* Hallmark · translated accent type · the owner approved deep periwinkle for the saving and the verdict in the preview round; Studio keeps accent off type, so it is held to those two short labels and the figures stay ink */
+/* Hallmark · reworded "Shelf price" to "Lowest shelf price that day" · the chart plots the cheapest store each day, so the label says which price it is */
+/* Hallmark · reworded "9 things today" to "Today" over a row of figures, "Coca-Cola Original Taste: price history" to "Price history" with a product picker · owner asked for numbers over sentences and to choose the product */
+/* Hallmark · reworded "You paid" to "You paid (monthly average)" · owner found per-trip dots noisy; the paid series is now one point per month */
+/* Hallmark · dropped "Your usual" line and the shaded shelf range · owner asked to remove both; the chart is three periwinkle lines, paid monthly and shelf low and high weekly */
+/* Hallmark · dismissed kept · prices split into dollars and raised cents, chart ticks re-set with S$: the same figures */
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./base.css" layer(base);
+
+/*
+ * TEGO on Studio: cool studio-white proof paper, blue-black ink, Hedvig Letters
+ * Serif for heads and figures, Geist for everything else, crop-marked sheets
+ * lit from the top left, and one periwinkle that fills the action and draws
+ * the one series each chart argues from.
+ */
+:root {
+  color-scheme: light dark;
+  --font-display: var(--font-hedvig), ui-serif, Georgia, serif;
+  --font-body: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+
+  --color-accent: oklch(76% 0.11 268);
+  --color-accent-2: oklch(48% 0.17 268);
+  --color-accent-ink: oklch(16% 0.032 250);
+  --color-focus: oklch(48% 0.17 268);
+  --color-accent-soft: oklch(93% 0.03 268);
+  --color-rule-2: var(--color-ink);
+  --color-sheet: var(--color-paper-hi);
+  --color-sheet-2: oklch(95.5% 0.008 215);
+  --chart-ink-1: oklch(22% 0.03 250);
+  --chart-ink-2: oklch(45% 0.025 245);
+  --chart-ink-3: oklch(66% 0.018 240);
+  --chart-ink-4: oklch(84% 0.012 230);
+  --chart-peri-1: oklch(42% 0.17 268);
+  --chart-peri-2: oklch(62% 0.14 268);
+  --chart-peri-3: oklch(80% 0.08 268);
+  --chart-peri-band: oklch(93% 0.035 268);
+  --glass-fill: oklch(99% 0.004 215 / 0.9);
+  --glass-rim: oklch(100% 0 0 / 0.7);
+  --glass-edge: oklch(16% 0.032 250 / 0.08);
+  --glass-shadow: oklch(16% 0.032 250 / 0.22);
+  --capture-shadow: oklch(48% 0.17 268 / 0.4);
+
+  /* Project roles */
+  --shelf: var(--color-paper);
+  --surface: var(--color-sheet);
+  --surface-2: var(--color-sheet-2);
+  --text: var(--color-ink);
+  --text-muted: var(--color-muted);
+  --border: var(--color-rule);
+  --hairline: var(--color-rule);
+  --rail: var(--color-paper-2);
+  --rail-2: var(--color-paper-3);
+  --rail-text: var(--color-ink);
+  --rail-muted: var(--color-muted);
+  --accent: var(--color-accent);
+  --accent-contrast: var(--color-accent-ink);
+  --accent-text: var(--color-accent-2);
+  --promo: var(--color-accent);
+  --promo-ink: var(--color-accent-ink);
+  --promo-soft: var(--color-accent-soft);
+  --buy: var(--color-accent-2);
+  --buy-soft: var(--color-accent-soft);
+  --wait: var(--color-ink-2);
+  --wait-soft: var(--color-sheet-2);
+  --low: var(--color-accent-2);
+  --low-soft: var(--color-accent-soft);
+  --unknown: var(--color-muted);
+  --unknown-soft: var(--color-sheet-2);
+  --positive: var(--color-accent-2);
+  --warning: var(--color-accent-2);
+  --negative: var(--color-error);
+  --chart-grid: var(--color-rule);
+  --chart-axis: var(--color-muted);
+  --overlay: oklch(16% 0.032 250 / 0.45);
+  --radius: var(--radius-card);
+  --radius-sm: var(--radius-pill);
+  --shadow-float: 0 10px 28px -8px var(--glass-shadow);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: oklch(17% 0.02 250);
+    --color-paper-2: oklch(20% 0.022 250);
+    --color-paper-3: oklch(24% 0.022 250);
+    --color-paper-hi: oklch(21.5% 0.022 250);
+    --color-sheet-2: oklch(25% 0.022 250);
+    --color-ink: oklch(95% 0.008 215);
+    --color-ink-2: oklch(86% 0.012 225);
+    --color-muted: oklch(72% 0.016 235);
+    --color-rule: oklch(33% 0.02 245);
+    --color-accent: oklch(76% 0.11 268);
+    --color-accent-2: oklch(80% 0.10 268);
+    --color-accent-ink: oklch(16% 0.032 250);
+    --color-focus: oklch(80% 0.10 268);
+    --color-accent-soft: oklch(30% 0.06 268);
+    --color-error: oklch(72% 0.15 27);
+    --color-dot: color-mix(in oklab, var(--color-ink) 14%, transparent);
+    --color-mark: color-mix(in oklab, var(--color-ink) 55%, transparent);
+    --shadow-sheet: 0 1px 0 oklch(0% 0 0 / 0.3), 10px 18px 36px -14px oklch(0% 0 0 / 0.6);
+    --chart-ink-1: oklch(93% 0.01 215);
+    --chart-ink-2: oklch(72% 0.016 230);
+    --chart-ink-3: oklch(52% 0.02 240);
+    --chart-ink-4: oklch(36% 0.022 245);
+    --chart-peri-1: oklch(86% 0.08 268);
+    --chart-peri-2: oklch(70% 0.13 268);
+    --chart-peri-3: oklch(52% 0.10 268);
+    --chart-peri-band: oklch(30% 0.05 268);
+    --glass-fill: oklch(21.5% 0.022 250 / 0.9);
+    --glass-rim: oklch(100% 0 0 / 0.1);
+    --glass-edge: oklch(100% 0 0 / 0.07);
+    --glass-shadow: oklch(0% 0 0 / 0.6);
+    --capture-shadow: oklch(0% 0 0 / 0.5);
+    --overlay: oklch(0% 0 0 / 0.6);
+  }
+}
+
+@theme inline {
+  --color-shelf: var(--shelf);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-hairline: var(--hairline);
+  --color-rail: var(--rail);
+  --color-rail-2: var(--rail-2);
+  --color-rail-text: var(--rail-text);
+  --color-rail-muted: var(--rail-muted);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-promo: var(--promo);
+  --color-promo-ink: var(--promo-ink);
+  --color-promo-soft: var(--promo-soft);
+  --color-buy: var(--buy);
+  --color-buy-soft: var(--buy-soft);
+  --color-wait: var(--wait);
+  --color-wait-soft: var(--wait-soft);
+  --color-low: var(--low);
+  --color-low-soft: var(--low-soft);
+  --color-unknown: var(--unknown);
+  --color-unknown-soft: var(--unknown-soft);
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
+  --color-negative: var(--negative);
+  --color-overlay: var(--overlay);
+  --radius-card: var(--radius);
+  --radius-control: var(--radius-sm);
+  --shadow-card: none;
+  --shadow-float: var(--shadow-float);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-outlier);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--shelf);
+  color: var(--color-ink-2);
+  font-family: var(--font-body);
+}
+
+h1,
+h2,
+h3 {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: var(--tracking-display);
+  font-optical-sizing: auto;
+  max-width: none;
+}
+
+/* Figures that compare: Geist, tabular. Large lone figures use .font-display. */
+.font-num {
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-variant-numeric: lining-nums;
+}
+
+/* A printed sheet: paper-hi, an ink rule opening the set, lit from the top left, crop-marked. */
+.sheet {
+  position: relative;
+  background: var(--color-sheet);
+  border-top: var(--rule-hair) solid var(--color-ink);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sheet);
+}
+.sheet::before {
+  --m: 9px;
+  --g: 5px;
+  --o: calc(var(--m) + var(--g));
+  content: "";
+  opacity: 0.45;
+  position: absolute;
+  inset: calc(-1 * var(--o));
+  pointer-events: none;
+  background:
+    linear-gradient(var(--color-mark), var(--color-mark)) left 0 top var(--o) / var(--m) 1px no-repeat,
+    linear-gradient(var(--color-mark), var(--color-mark)) left var(--o) top 0 / 1px var(--m) no-repeat,
+    linear-gradient(var(--color-mark), var(--color-mark)) right 0 top var(--o) / var(--m) 1px no-repeat,
+    linear-gradient(var(--color-mark), var(--color-mark)) right var(--o) top 0 / 1px var(--m) no-repeat,
+    linear-gradient(var(--color-mark), var(--color-mark)) left 0 bottom var(--o) / var(--m) 1px no-repeat,
+    linear-gradient(var(--color-mark), var(--color-mark)) left var(--o) bottom 0 / 1px var(--m) no-repeat,
+    linear-gradient(var(--color-mark), var(--color-mark)) right 0 bottom var(--o) / var(--m) 1px no-repeat,
+    linear-gradient(var(--color-mark), var(--color-mark)) right var(--o) bottom 0 / 1px var(--m) no-repeat;
+}
+@media (max-width: 40rem) {
+  .sheet::before {
+    display: none;
+  }
+}
+
+/* The proof ground: a 24px ink dot grid on the header only, fading before the work. */
+.proof {
+  position: relative;
+  isolation: isolate;
+}
+.proof::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(var(--color-dot) 1px, transparent 1.2px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(to bottom, black 40%, transparent);
+}
+
+a:focus-visible,
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/*
+ * Phone tab bar: owner-pinned iOS-style glass. Translucent, blurred and
+ * saturated so the page shows through; a light top edge reads as the rim.
+ */
+.glass-bar {
+  background: var(--glass-fill);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    inset 0 0 0 1px var(--glass-edge),
+    0 12px 32px -8px var(--glass-shadow);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-bar {
+    background: var(--color-sheet);
+  }
+}
+.capture-btn {
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    0 0 0 4px var(--color-paper),
+    0 10px 22px -6px var(--capture-shadow);
+}
+
+/* Charts take focus on tap; only keyboard focus draws the ring. */
+.recharts-wrapper :focus,
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
+}
+.recharts-wrapper:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+}

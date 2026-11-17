@@ -1,0 +1,22 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "restyle",
+  "scope": "app",
+  "theme": "studio",
+  "shape": "app screen",
+  "signature": "price tag on a crop-marked sheet, Hedvig price against what you usually pay",
+  "prompt": "TEGO Home: Studio + periwinkle, stat strip header, aligned desktop grid, price history picker",
+  "date": "2026-11-17"
+ },
+ {
+  "mode": "redesign",
+  "depth": "restyle",
+  "scope": "app",
+  "theme": "almanac",
+  "shape": "app screen",
+  "signature": "price tag on the sheet with unit price vs usual",
+  "prompt": "TEGO Home: more professional colour scheme and charts",
+  "date": "2026-11-17"
+ }
+]
