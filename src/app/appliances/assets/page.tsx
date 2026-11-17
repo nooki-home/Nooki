@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { dataset as ds } from "@/data";
 import { formatDate, formatSGD } from "@/lib/format";
 import { assetName, dueWords, nextReminder, retailerName, warrantyState } from "@/lib/appliances";
-import { EmptyNote, Panel, ScreenHeader } from "@/components/layout/Screen";
+import { EmptyNote, ScreenHeader } from "@/components/layout/Screen";
 
 export const metadata = { title: "Asset register" };
 

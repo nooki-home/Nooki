@@ -35,7 +35,7 @@ type Row = {
   /** numeric score and which direction is best */
   score?: (i: CompareItem) => number | undefined;
   best?: "low" | "high";
-  tag: string;
+  tag?: string;
 };
 
 const ROWS: Row[] = [
