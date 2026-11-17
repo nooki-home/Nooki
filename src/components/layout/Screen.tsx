@@ -1,0 +1,98 @@
+import Link from "next/link";
+import clsx from "clsx";
+
+/**
+ * Shared screen building blocks (see DESIGN.md). Every screen uses these so
+ * spacing, headings and sheets match Home exactly.
+ */
+
+/** Screen header band on the dot-grid proof ground: Hedvig title, a subline, optional right-hand slot. */
+export function ScreenHeader({
+  title,
+  subline,
+  children,
+  className,
+}: {
+  title: string;
+  subline?: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <header
+      className={clsx(
+        "proof -mx-4 -mt-5 mb-6 px-4 pb-2 pt-6 md:-mx-8 md:-mt-8 md:px-8 md:pt-10 lg:col-span-2 lg:mb-0",
+        className,
+      )}
+    >
+      <div className={clsx(children && "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)] lg:items-end lg:gap-10")}>
+        <div>
+          <h1 className="text-[2.75rem] leading-[0.98] md:text-[3.5rem]">{title}</h1>
+          {subline && <div className="mt-2 text-[1rem] text-muted">{subline}</div>}
+          <p className="mt-1 text-[0.8125rem] text-muted">Prototype with sample prices and receipts.</p>
+        </div>
+        {children && <div className="mt-5 lg:mt-0">{children}</div>}
+      </div>
+    </header>
+  );
+}
+
+/** Two-up grid on desktop with equal-height rows; single column on phone. */
+export function ScreenGrid({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={clsx("lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-x-10 lg:gap-y-10", className)}>{children}</div>;
+}
+
+/** A titled section: Hedvig h2, optional underlined action link, then its content (usually a Panel). */
+export function Section({
+  id,
+  title,
+  action,
+  children,
+  className,
+}: {
+  id?: string;
+  title: string;
+  action?: { href: string; label: string };
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section id={id} className={clsx("mt-9 flex scroll-mt-20 flex-col lg:mt-0", className)}>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-[1.5rem] leading-tight">{title}</h2>
+        {action && (
+          <Link
+            href={action.href}
+            className="shrink-0 text-[0.9375rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text"
+          >
+            {action.label}
+          </Link>
+        )}
+      </div>
+      <div className="flex flex-1 flex-col [&>*:first-child]:flex-1">{children}</div>
+    </section>
+  );
+}
+
+/** A printed sheet. `flush` drops the padding for row lists (divide-y rows carry their own padding). */
+export function Panel({ children, flush = false, className }: { children: React.ReactNode; flush?: boolean; className?: string }) {
+  return <div className={clsx("sheet flex flex-col", !flush && "p-4", className)}>{children}</div>;
+}
+
+/** Empty state inside a sheet: what belongs here and the one action that fills it. */
+export function EmptyNote({ title, body, action }: { title: string; body: string; action?: { href: string; label: string } }) {
+  return (
+    <div className="px-4 py-6">
+      <p className="text-[1rem] font-semibold text-text">{title}</p>
+      <p className="mt-1 text-[0.9375rem] text-muted">{body}</p>
+      {action && (
+        <Link
+          href={action.href}
+          className="mt-3 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-[0.9375rem] font-medium text-accent-contrast hover:bg-[var(--chart-peri-2)]"
+        >
+          {action.label}
+        </Link>
+      )}
+    </div>
+  );
+}

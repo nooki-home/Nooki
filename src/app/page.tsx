@@ -17,6 +17,7 @@ import { recommendAll, recommendAppliance } from "@/lib/buyNow";
 import { formatRelative, formatSGD } from "@/lib/format";
 import type { GroceryBuyNowFacts, ApplianceBuyNowFacts } from "@/domain/types";
 import { ShelfTag } from "@/components/tag/ShelfTag";
+import { Panel, Section } from "@/components/layout/Screen";
 import { Verdict } from "@/components/tag/Verdict";
 import { BasketCompare, SpendByMonth, type PricePoint } from "@/components/charts/Charts";
 import { PriceHistoryPicker, type PriceHistoryOption } from "@/components/charts/PriceHistoryPicker";
@@ -205,41 +206,6 @@ const applianceFacts = applianceRec?.facts as ApplianceBuyNowFacts | undefined;
 const assetEvents = upcomingAssetEvents(ds).slice(0, 2);
 
 /* ---------- view ---------- */
-
-function Section({
-  id,
-  title,
-  action,
-  children,
-  className,
-}: {
-  id?: string;
-  title: string;
-  action?: { href: string; label: string };
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <section id={id} className={clsx("mt-9 flex scroll-mt-20 flex-col lg:mt-0", className)}>
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="text-[1.5rem] leading-tight">{title}</h2>
-        {action && (
-          <Link
-            href={action.href}
-            className="shrink-0 text-[0.9375rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text"
-          >
-            {action.label}
-          </Link>
-        )}
-      </div>
-      <div className="flex flex-1 flex-col [&>*:first-child]:flex-1">{children}</div>
-    </section>
-  );
-}
-
-function Panel({ children, flush = false }: { children: React.ReactNode; flush?: boolean }) {
-  return <div className={clsx("sheet flex flex-col", !flush && "p-4")}>{children}</div>;
-}
 
 export default function HomePage() {
   const weekday = now.toLocaleDateString("en-SG", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Singapore" });
