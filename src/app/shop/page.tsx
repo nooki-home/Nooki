@@ -1,13 +1,7 @@
-import { PageHeader } from "@/components/ui/PageHeader";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { ShoppingList } from "@/components/shop/ShoppingList";
 
-export const metadata = { title: "Shop" };
+export const metadata = { title: "Shopping list" };
 
-export default function Page() {
-  return (
-    <>
-      <PageHeader title="Shop" />
-      <EmptyState title="Coming soon" description="This screen is a placeholder." />
-    </>
-  );
+export default function ShopPage() {
+  return <ShoppingList />;
 }
