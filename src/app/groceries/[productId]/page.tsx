@@ -195,18 +195,23 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
             <Panel flush>
               <ul className="divide-y divide-hairline">
                 {lines.map((l) => (
-                  <li key={l.line.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)_5rem_7rem_9rem]">
-                    <span className="text-[1rem] font-semibold sm:font-normal">{formatDate(l.date)}</span>
-                    <span className="text-[0.9375rem] text-muted sm:text-text sm:col-start-2">
-                      {l.purchase.receiptId ? (
-                        <Link href={`/capture/review/${l.purchase.receiptId}`} className="underline decoration-accent decoration-2 underline-offset-[0.2em]">{retailerName(l.purchase.retailerId)}</Link>
-                      ) : retailerName(l.purchase.retailerId)}
-                    </span>
-                    <span className="font-num text-[0.9375rem] text-muted sm:text-right sm:text-text sm:col-start-3">{l.line.quantity} {l.line.quantity === 1 ? "pack" : "packs"}</span>
-                    <span className="font-num col-start-2 row-start-1 text-right text-[1rem] sm:col-start-4 sm:row-start-1">{formatSGD(l.netCents / 100)}</span>
-                    <span className="font-num col-start-2 text-right text-[0.875rem] text-muted sm:col-start-5 sm:row-start-1">
-                      {l.line.unitPrice ? `${formatSGD(l.line.unitPrice.displayValue)} ${l.line.unitPrice.displayBasis.label}` : ""}
-                    </span>
+                  <li key={l.line.id} className="flex items-start justify-between gap-4 px-4 py-3 sm:grid sm:grid-cols-[7rem_minmax(0,1fr)_6rem_6rem_11rem] sm:items-baseline">
+                    <div className="min-w-0 sm:contents">
+                      <span className="block text-[1rem] font-semibold sm:font-normal">{formatDate(l.date)}</span>
+                      <span className="block text-[0.9375rem] text-muted sm:text-text">
+                        {l.purchase.receiptId ? (
+                          <Link href={`/capture/review/${l.purchase.receiptId}`} className="underline decoration-accent decoration-2 underline-offset-[0.2em]">{retailerName(l.purchase.retailerId)}</Link>
+                        ) : retailerName(l.purchase.retailerId)}
+                        <span className="font-num sm:hidden">, {l.line.quantity} {l.line.quantity === 1 ? "pack" : "packs"}</span>
+                      </span>
+                      <span className="font-num hidden text-right text-[0.9375rem] sm:block">{l.line.quantity} {l.line.quantity === 1 ? "pack" : "packs"}</span>
+                    </div>
+                    <div className="shrink-0 text-right sm:contents">
+                      <span className="font-num block text-[1rem] sm:text-right">{formatSGD(l.netCents / 100)}</span>
+                      <span className="font-num block text-[0.875rem] text-muted sm:text-right">
+                        {l.line.unitPrice ? `${formatSGD(l.line.unitPrice.displayValue)} ${l.line.unitPrice.displayBasis.label}` : ""}
+                      </span>
+                    </div>
                   </li>
                 ))}
               </ul>
