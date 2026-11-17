@@ -1,0 +1,109 @@
+import type { ApprovalRuleId, ReceiptStatus } from "@/domain/types";
+
+/** Pure helpers for receipt capture and review (CAP-*, EXT-02, REV-03). No dataset access here. */
+
+export const STATUS_LABEL: Record<ReceiptStatus, string> = {
+  auto_approved: "Auto-approved",
+  approved: "Approved",
+  needs_review: "Needs review",
+  processing: "Being read",
+  duplicate: "Duplicate set aside",
+  rejected: "Rejected",
+};
+
+export const STATUS_TONE: Record<ReceiptStatus, "neutral" | "positive" | "warning" | "negative" | "accent"> = {
+  auto_approved: "positive",
+  approved: "positive",
+  needs_review: "warning",
+  processing: "accent",
+  duplicate: "neutral",
+  rejected: "negative",
+};
+
+export const RULE_LABEL: Record<ApprovalRuleId, string> = {
+  R1_total_reconciles: "Lines add up to the printed total (within S$0.01)",
+  R2_retailer_and_date: "Store and date found",
+  R3_not_duplicate: "Not a duplicate of another receipt",
+  R4_all_lines_matched: "Every line matched to a product",
+};
+
+/** Smallest unit of money: avoid float drift when summing. */
+export const cents = (n: number) => Math.round(n * 100);
+export const fromCents = (c: number) => c / 100;
+export const round2 = (n: number) => fromCents(cents(n));
+
+/** Quantity × unit price − line discount, to the cent. */
+export function lineAmount(quantity: number, unitPrice: number, discount = 0): number {
+  return fromCents(Math.round(quantity * unitPrice * 100) - cents(discount));
+}
+
+export interface ReconcileResult {
+  linesTotal: number;
+  adjustmentsTotal: number;
+  gstAdded: number;
+  computedTotal: number;
+  printedTotal?: number;
+  difference?: number;
+  withinTolerance: boolean;
+}
+
+/** EXT-02: code sums lines, adjustments and GST added (exclusive receipts only) and compares to the printed total. */
+export function reconcile(lineTotals: number[], adjustments: number[], printedTotal?: number, gstAdded = 0): ReconcileResult {
+  const linesTotal = fromCents(lineTotals.reduce((s, n) => s + cents(n), 0));
+  const adjustmentsTotal = fromCents(adjustments.reduce((s, n) => s + cents(n), 0));
+  const computedTotal = fromCents(cents(linesTotal) + cents(adjustmentsTotal) + cents(gstAdded));
+  if (printedTotal === undefined || Number.isNaN(printedTotal)) {
+    return { linesTotal, adjustmentsTotal, gstAdded, computedTotal, withinTolerance: false };
+  }
+  const difference = fromCents(cents(printedTotal) - cents(computedTotal));
+  return {
+    linesTotal,
+    adjustmentsTotal,
+    gstAdded,
+    computedTotal,
+    printedTotal,
+    difference,
+    withinTolerance: Math.abs(cents(printedTotal) - cents(computedTotal)) <= 1,
+  };
+}
+
+/** Time in Singapore, e.g. "17 Nov 2026, 9:41 am". */
+export function formatDateTime(d: Date | string): string {
+  const date = typeof d === "string" ? new Date(d) : d;
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Singapore",
+  })
+    .format(date)
+    .replace("Sept", "Sep");
+}
+
+/** Plain JSON shape passed from server pages to the client components. */
+export interface ReceiptSummary {
+  id: string;
+  status: ReceiptStatus;
+  storeName: string;
+  /** ISO date-time used for sorting and display, if known. */
+  when?: string;
+  total?: number;
+  itemCount: number;
+  /** Failed approval checks, in words. */
+  problems: string[];
+  duplicateOfId?: string;
+  channel: string;
+}
+
+export const CHANNEL_LABEL: Record<string, string> = {
+  app_camera: "Camera",
+  app_upload_image: "Image upload",
+  app_upload_pdf: "PDF upload",
+  telegram: "Telegram",
+  manual_entry: "Manual entry",
+};
+
+export type SampleOutcome = "auto" | "review" | "duplicate";
