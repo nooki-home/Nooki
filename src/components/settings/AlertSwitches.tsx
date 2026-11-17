@@ -24,7 +24,7 @@ function Switch({ label, description, initial }: { label: string; description: s
         aria-labelledby={labelId}
         aria-describedby={descId}
         onClick={() => setOn((v) => !v)}
-        className="group flex min-h-11 shrink-0 items-center gap-2.5 rounded-control px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-control px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <span className="text-[0.9375rem] text-text">{on ? "On" : "Off"}</span>
         <span
