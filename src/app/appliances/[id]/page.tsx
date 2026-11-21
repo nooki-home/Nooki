@@ -11,6 +11,9 @@ import { ApplianceActions } from "@/components/appliances/ApplianceActions";
 import { QuoteForm } from "@/components/appliances/QuoteForm";
 
 /** Every id in the sample data is known at build time, so each page is pre-rendered. */
+/** Static export: only the ids above exist. */
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return ds.appliances.map((a) => ({ id: a.id }));
 }

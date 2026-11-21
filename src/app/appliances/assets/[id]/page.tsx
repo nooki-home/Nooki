@@ -7,6 +7,9 @@ import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/component
 import { AssetUpkeep } from "@/components/appliances/AssetUpkeep";
 
 /** Every id in the sample data is known at build time, so each page is pre-rendered. */
+/** Static export: only the ids above exist. */
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return ds.assets.map((a) => ({ id: a.id }));
 }

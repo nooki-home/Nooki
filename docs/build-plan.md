@@ -1,6 +1,6 @@
 # TEGO Build Task Plan v1.0
 
-Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D20), `product-spec.md`, `functional-spec.md` (function IDs), `architecture.md`. Scope: production build of MVP1 (detailed), then MVP2 to Phase 5 (epics only).
+Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D21), `product-spec.md`, `functional-spec.md` (function IDs), `architecture.md`. Scope: production build of MVP1 (detailed), then MVP2 to Phase 5 (epics only).
 
 ## 0. Conventions
 
@@ -26,16 +26,16 @@ Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D20), `product-spec.md`, `function
 ### Wave 0 foundations
 
 **T-01 Repo scaffold**
-- Next.js App Router + TS + Tailwind, Vitest, ESLint with `no-restricted-imports`, dependency-cruiser config for the module layout in architecture section 2, GitHub Actions CI (typecheck, lint, unit, build), Vercel link.
+- Next.js App Router + TS + Tailwind, Vitest, ESLint with `no-restricted-imports`, dependency-cruiser config for the module layout in architecture section 2, `output: 'export'` static build config, GitHub Actions CI (typecheck, lint, unit, build). Deploy is T-35.
 - Deps: none. Functions: PLAT-05 (partial). Size S, risk low. **Haiku** - boilerplate with a known layout.
-- Accept: CI green on empty app; a deliberate `consumables` to `durables` import fails lint; Vercel preview builds.
-- Artifact: repo skeleton, `.github/workflows/ci.yml`, `.dependency-cruiser.cjs`.
+- Accept: CI green on empty app; a deliberate `consumables` to `durables` import fails lint; static export builds (`out/`).
+- Artifact: repo skeleton, `.github/workflows/ci.yml`, `.dependency-cruiser.cjs`, `src/core/` boundary rule (core imports nothing outside core).
 
 **T-02 Supabase local and environment wiring**
-- `supabase init`, local stack, `.env.example`, typed env loader, pgTAP harness (`supabase test db`) in CI, `ap-southeast-1` project config.
+- Supabase CLI project setup: `supabase init`, local stack, link to the free-plan project (`ap-southeast-1`), `supabase/functions/` skeleton with import map to `src/core`, `.env.example` (anon key and URL only), typed env loader, pgTAP harness (`supabase test db`) in CI.
 - Deps: none. Functions: HH-05 (infra). Size S, risk low. **Haiku** - configuration only.
 - Accept: `supabase db reset` and a trivial pgTAP test pass locally and in CI; missing env var fails fast.
-- Artifact: `supabase/config.toml`, `src/lib/env.ts`, CI job.
+- Artifact: `supabase/config.toml`, `supabase/functions/_shared/`, `src/lib/env.ts`, CI job.
 
 ### Wave 1
 
@@ -66,7 +66,7 @@ Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D20), `product-spec.md`, `function
 - Artifact: `supabase/migrations/0002_*.sql`, regenerated DB types.
 
 **T-10 Authentication**
-- Supabase Auth magic link (+ passkey), session middleware, sign-in/out, route protection.
+- Supabase Auth magic link (+ passkey), client-side session handling (supabase-js), sign-in/out, client route guards (RLS is the real barrier, no server middleware on a static site).
 - Deps: T-02, T-03. Functions: HH-04. Size M, risk med. **Sonnet** - standard integration.
 - Accept: no session means redirect and no data; session cookie refresh works on Server Components and Actions.
 - Artifact: `src/app/(auth)/*`, `src/lib/db/server.ts`.
@@ -103,11 +103,11 @@ Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D20), `product-spec.md`, `function
 - Accept: `supabase db reset` loads seed; alias "NTUC FAIRPRICE" resolves to fairprice.
 - Artifact: `supabase/seed.sql`.
 
-**T-13 Job queue and drain worker**
-- `enqueue()`, claim with `FOR UPDATE SKIP LOCKED`, lock reclaim after 5 min, backoff `2^attempts*30s` (cap 1 h), dead-lettering, idempotency keys, `POST /api/jobs/drain` with shared secret, `pg_cron` + `pg_net` every minute, `after()` fast path, error visibility.
+**T-13 Job queue and drain Edge Function**
+- `enqueue()`, claim with `FOR UPDATE SKIP LOCKED`, lock reclaim after 5 min, backoff `2^attempts*30s` (cap 1 h), dead-lettering, idempotency keys, `jobs-drain` Edge Function with shared secret (Supabase secret), `pg_cron` + `pg_net` every minute, direct-invoke fast path from enqueueing functions, error visibility.
 - Deps: T-05, T-03. Functions: PLAT-04. Size L, risk high. **Opus** - concurrency and idempotency.
 - Accept: two concurrent workers never run the same job; a crashed job is reclaimed; same idempotency key enqueues once; failure retries then ends `dead` and is visible; drain rejects a wrong secret.
-- Artifact: `src/modules/platform/jobs/*`, `src/app/api/jobs/drain/route.ts`, migration `0005_jobs.sql`.
+- Artifact: `src/modules/platform/jobs/*`, `supabase/functions/jobs-drain/index.ts`, migration `0005_jobs.sql`.
 
 **T-18 Product matching**
 - Order per architecture 5.2: barcode, alias exact, trigram >=0.85 (suggest only), LLM top-3 from supplied candidates (suggest only), none. Records `ident_source`, `match_type`, confidence; confirmed choices upsert alias.
@@ -125,12 +125,12 @@ Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D20), `product-spec.md`, `function
 
 **T-11 Household management UI and actions**
 - Create household, switch active household, invite link/email, accept, remove member (not last), settings page.
-- Deps: T-06, T-10, T-12. Functions: HH-01, HH-02, HH-03. Size M, risk med. **Sonnet** - standard CRUD with server actions.
+- Deps: T-06, T-10, T-12. Functions: HH-01, HH-02, HH-03. Size M, risk med. **Sonnet** - standard CRUD via supabase-js under RLS (Edge Function only for invites).
 - Accept: user in two households sees only the active one's data; two members can perform every action; removed member loses access immediately.
 - Artifact: `src/modules/platform/household/*`, settings routes.
 
 **T-15 Document upload and private storage**
-- Server action creates `document` row and signed upload URL; `confirmUpload`; MIME whitelist, 20 MB limit, sha256 dedupe; HEIC to JPEG conversion; PDF password detection; 5-minute signed read links.
+- `receipt-ingest` Edge Function creates `document` row and signed upload URL; `confirmUpload`; MIME whitelist, 20 MB limit, sha256 dedupe; HEIC to JPEG conversion (client-side before upload); PDF password detection; 5-minute signed read links.
 - Deps: T-06, T-10. Functions: CAP-02, CAP-03, PLAT-02, REV-04 (file hash). Size M, risk med. **Sonnet** - standard feature.
 - Accept: unsupported type rejected and nothing stored; same file twice yields one receipt and a message; password PDF refused with message; unauthenticated URL denied.
 - Artifact: `src/modules/platform/documents/*`.
@@ -168,10 +168,10 @@ Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D20), `product-spec.md`, `function
 - Artifact: `src/adapters/barcode/open-food-facts.ts`, resolver, scan UI.
 
 **T-27 Telegram webhook and ingest**
-- Webhook secret check, `telegram_update` idempotency (`ON CONFLICT DO NOTHING`), chat and sender verification, photo/PDF fetch job `tg_fetch`, enters pipeline with `capture_channel='telegram'`, 1 s response, `/link` and `/me` code flows (hashed, 10-min expiry).
+- `telegram-webhook` Edge Function: webhook secret check, `telegram_update` idempotency (`ON CONFLICT DO NOTHING`), chat and sender verification, photo/PDF fetch job `tg_fetch`, enters pipeline with `capture_channel='telegram'`, 1 s response, `/link` and `/me` code flows (hashed, 10-min expiry).
 - Deps: T-13, T-15, T-06. Functions: CAP-05. Size L, risk high. **Opus** - replay safety, identity mapping and security.
 - Accept: replayed `update_id` is a no-op; unlinked chat or unknown sender stores nothing and gets linking instructions; wrong secret returns 401; receipt has source telegram and sender recorded.
-- Artifact: `src/app/api/telegram/webhook/route.ts`, `src/modules/platform/notifications/telegram-ingest.ts`.
+- Artifact: `supabase/functions/telegram-webhook/index.ts`, `supabase/functions/_shared/telegram-ingest.ts`.
 
 ### Wave 6
 
@@ -231,16 +231,34 @@ Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D20), `product-spec.md`, `function
 - Accept: harness runs offline against stored responses and live on demand; report lists per-field accuracy; no prompt/model change merges with regression.
 - Artifact: `tests/fixtures/receipts/*`, `tests/golden/*`, baseline report.
 
-**T-34 Deploy, health, observability and backups**
-- Vercel project and env, `/api/health`, structured logs, job and error dashboard in Settings, Supabase backup/PITR confirmation, secret hygiene (service key server-only).
+**T-34 Health, observability and Supabase keep-alive**
+- `health` Edge Function, structured logs, job and error dashboard in Settings, nightly pg_cron job that keeps the free project active, usage-vs-free-limit panel (DB and storage size).
 - Deps: T-13, T-02. Functions: PLAT-04 (visibility). Size S, risk low. **Haiku** - config.
-- Accept: production deploy healthy; service-role key absent from client bundle (CI grep check); failed jobs visible.
-- Artifact: deployment config, health route.
+- Accept: health function returns OK; service-role key absent from the built site (CI grep check); failed jobs visible; nightly job runs without gaps.
+- Artifact: `supabase/functions/health/index.ts`, settings system page.
+
+**T-35 GitHub Pages deploy workflow**
+- `.github/workflows/pages.yml`: on push to default or prototype branch, build static export, upload Pages artifact, deploy; set `basePath`/`assetPrefix` for `https://<owner>.github.io/<repo>/`; inject only `NEXT_PUBLIC_SUPABASE_URL` and anon key at build.
+- Deps: T-01. Functions: PLAT-05 (deploy). Size S, risk low. **Haiku** - config. (Owner sets Pages source to "GitHub Actions".)
+- Accept: push produces a live site at the Pages URL; deep links and PWA manifest work under the base path; build contains no secret.
+- Artifact: `.github/workflows/pages.yml`.
+
+**T-36 Weekly backup workflow**
+- `.github/workflows/backup.yml`: weekly schedule runs `pg_dump` against the Supabase DB (connection string in Actions secret), encrypts it and stores it as an encrypted artifact or uploads to the owner's Drive; optional `household-docs` sync; documented restore drill.
+- Deps: T-02. Functions: PLAT-04 (ops). Size S, risk med. **Sonnet** - scripting plus secrets handling.
+- Accept: scheduled and manual runs produce an encrypted dump; restore into a scratch project passes smoke test; no plaintext dump in logs or public artifacts.
+- Artifact: `.github/workflows/backup.yml`, `docs/restore.md` (if requested).
+
+**T-37 Secrets checklist and secret-scan CI check**
+- Secrets checklist (what goes where: Supabase secrets vs GitHub Actions secrets vs never); CI job that fails if a key-looking string is committed (Anthropic `sk-ant-`, Telegram token pattern, JWT/service-role patterns, `.env` files); lint rule: no non-`NEXT_PUBLIC_` secret env var read anywhere in `src/`; workflows with secrets never run on forked PRs.
+- Deps: T-01, T-02. Functions: PLAT-05 (security). Size S, risk med. **Sonnet** (Opus review per policy: secrets).
+- Accept: a planted fake key fails CI; the built site contains only the anon key; checklist reviewed by owner.
+- Artifact: `.github/workflows/secret-scan.yml`, `docs/secrets-checklist.md` (if requested).
 
 ### Wave 8
 
 **T-33 End-to-end tests and release gate**
-- Playwright on Vercel preview: capture, review, approve, dashboard; Telegram replay; duplicate; RLS via two users.
+- Playwright against local Supabase and the static build (or the deployed Pages site): capture, review, approve, dashboard; Telegram replay; duplicate; RLS via two users.
 - Deps: T-21, T-23, T-30, T-28. Functions: all MVP1 acceptance paths. Size M, risk med. **Sonnet**.
 - Accept: green on preview; all MVP1 function acceptance criteria mapped to a test in a coverage table.
 - Artifact: `tests/e2e/*`, coverage table.
@@ -271,6 +289,7 @@ flowchart TD
   T29 --> T31; T12 --> T31
   T14 --> T32; T20 --> T32
   T13 --> T34; T02 --> T34
+  T01 --> T35; T02 --> T36; T01 --> T37; T02 --> T37
   T21 --> T33; T23 --> T33; T30 --> T33; T28 --> T33
 ```
 
@@ -287,7 +306,8 @@ Tasks in a wave touch disjoint paths. Migrations are separate numbered files (`0
 | 4 | T-08, T-11, T-15, T-17, T-25 | `supabase/tests` / `platform/household` / `platform/documents` / `receipts/{normalise,dedupe}` / `platform/catalogue` |
 | 5 | T-19, T-21, T-26, T-27 | `receipts/{approve,commit}` / capture UI / barcode / telegram ingest |
 | 6 | T-20, T-22, T-23, T-29 | `receipts/jobs.ts` / manual entry UI / review UI / `consumables/dashboard` |
-| 7 | T-24, T-28, T-30, T-31, T-32, T-34 | purchase detail / notifier + settings / groceries UI / home UI / `tests/golden` / deploy config |
+| 7 | T-24, T-28, T-30, T-31, T-32, T-34 | purchase detail / notifier + settings / groceries UI / home UI / `tests/golden` / `functions/health` |
+| 0-1 (config) | T-35, T-36, T-37 | `pages.yml` / `backup.yml` / `secret-scan.yml`; schedule any time after their deps |
 | 8 | T-33 | `tests/e2e` |
 
 ## 4. Verification gates
@@ -301,8 +321,8 @@ Tasks in a wave touch disjoint paths. Migrations are separate numbered files (`0
 | G4 | W4 | RLS suite in CI and fails on a table lacking RLS; same-file upload yields one receipt; semantic dedupe cases; two-household switching shows only active data |
 | G5 | W5 | D15 rule tests (all four rules, S$0.01 and S$0.02 edges, confidence ignored); concurrent-approve test; Telegram replay and unlinked-sender tests; barcode cache/OFF tests |
 | G6 | W6 | Integration (fake provider, local Supabase): upload to auto-approved purchase, schema-invalid to review, job replay creates no duplicate; dashboard excludes unapproved |
-| G7 | W7 | **Golden receipt set (>=20 real SG receipts): record baseline field accuracy, reconciliation pass rate, auto-approval rate; no auto-approved receipt in the set has a wrong total or line price (auto-approval error target <=2%)**; audit view; Telegram outcome messages; service key not in client bundle |
-| G8 | W8 | Playwright E2E green on Vercel preview; every MVP1 function acceptance criterion mapped to a test; owner walkthrough sign-off; prepare success-metric measurement (auto-approval rate target >=60%) |
+| G7 | W7 | **Golden receipt set (>=20 real SG receipts): record baseline field accuracy, reconciliation pass rate, auto-approval rate; no auto-approved receipt in the set has a wrong total or line price (auto-approval error target <=2%)**; audit view; Telegram outcome messages; service key not in client bundle; secret-scan CI green; backup workflow has run once |
+| G8 | W8 | Pages deploy live; Playwright E2E green on local Supabase + static build; every MVP1 function acceptance criterion mapped to a test; owner walkthrough sign-off; prepare success-metric measurement (auto-approval rate target >=60%) |
 
 ## 5. MVP2 to Phase 5 outline
 
@@ -313,7 +333,7 @@ Models: Opus for correctness-critical engines, Sonnet for features, Haiku for bo
 | Epic | Functions | Depends on | Model |
 |---|---|---|---|
 | Retailer terms review and per-retailer enable gate (owner) | PRICE-05, PRICE-06 | MVP1 | Owner + Sonnet (checklist) |
-| Scraper framework: rate limiter (DB clock, >=3 s), robots.txt, tracked-only, kill switch, scrape runs, evidence storage | PRICE-05, PRICE-06, PRICE-07 | MVP1, job queue | Opus |
+| Scraper framework (Edge Function `scraper-run`; heavy adapters in GitHub Actions): rate limiter (DB clock, >=3 s), robots.txt, tracked-only, kill switch, scrape runs, evidence storage, per-store settings in `scraper_adapter` config table (not in repo) | PRICE-05, PRICE-06, PRICE-07 | MVP1, job queue | Opus |
 | Five retailer adapters + HTML fixtures + weekly canary | PRICE-01 | scraper framework | Sonnet (Haiku for fixtures) |
 | Price observations schema/RLS (household-null reference rows) | PRICE-01, PRICE-02 | MVP1 schema | Opus |
 | Unit-price normalisation and exact/alternative comparison | PRICE-03, PRICE-04 | observations, catalogue | Opus |
@@ -358,11 +378,11 @@ Models: Opus for correctness-critical engines, Sonnet for features, Haiku for bo
 
 | # | Needed | By | Used for |
 |---|---|---|---|
-| 1 | Supabase project (region `ap-southeast-1`), URL, anon key, service-role key, DB password; enable `pg_cron`, `pg_net` | T-02 / W0 | Database, auth, storage, jobs |
-| 2 | Anthropic API key (and approval of model and monthly budget) | T-14 / W2 | Receipt extraction (D8) |
-| 3 | Telegram bot token from BotFather, plus bot username; webhook secret chosen | T-27 / W5 | Telegram capture (D14) |
-| 4 | Vercel project linked to `Vibe-coder-Milo/TEGO` (Pro plan for 300 s functions and cron), env vars set | T-01, T-34 | Hosting (D19) |
+| 1 | Supabase project, free plan (region `ap-southeast-1`), URL, anon key, service-role key, DB password; enable `pg_cron`, `pg_net`; install Supabase CLI | T-02 / W0 | Database, auth, storage, Edge Functions, jobs |
+| 2 | Anthropic API key with prepaid credits (and approval of model and monthly budget); stored as Supabase secret, never in repo | T-14 / W2 | Receipt extraction (D8) |
+| 3 | Telegram bot token from BotFather (free), plus bot username; webhook secret chosen; stored as Supabase secret | T-27 / W5 | Telegram capture (D14) |
+| 4 | Make the GitHub repo `Vibe-coder-Milo/TEGO` public; set Pages source to "GitHub Actions"; add Actions secrets (DB connection string for backup, etc.) | T-35, T-36, T-37 | Hosting (D19), public repo (D21) |
 | 5 | At least 20 (target 30+) real SG receipts across FairPrice, Sheng Siong, Cold Storage, Giant, RedMart (photos and e-receipt PDFs), personal details redacted; consent to use as test fixtures | T-32 / W7 | Golden set; accuracy gate |
 | 6 | Chosen Home-screen visual variant (D7) | T-12 / W1 | Design tokens |
-| 7 | Retailer terms review per retailer (D11) before any scraper is enabled | MVP2 start | Scraping legality gate |
-| 8 | Confirmation of D13 thresholds, GST handling assumptions, and domain registration decision | before MVP2 / launch | Alerts, production URL |
+| 7 | Retailer terms review per retailer (D11) before any scraper is enabled; scraper settings entered in the config table, not committed | MVP2 start | Scraping legality gate |
+| 8 | Confirmation of D13 thresholds, GST handling assumptions, and custom domain decision (optional; default is the github.io URL) | before MVP2 / launch | Alerts, production URL |

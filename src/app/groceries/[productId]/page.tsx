@@ -12,6 +12,9 @@ import { PriceWatch } from "@/components/charts/Charts";
 import { SOURCE_LABEL, categoryName, findProduct, productTitle, retailerName, seriesFor } from "@/lib/groceries";
 
 /** Every productId in the sample data is known at build time, so each page is pre-rendered. */
+/** Static export: only the ids above exist. */
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return ds.products.map((p) => ({ productId: p.id }));
 }

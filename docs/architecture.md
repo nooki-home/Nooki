@@ -3,7 +3,7 @@
 *Your Home. Your Intelligence.*
 
 Status: target design for the production build (the current deliverable is a mock-data prototype, D1/D2). Date: 17 Nov 2026.
-Inputs: `docs/source/home-hub-requirements-v1.1.md`; binding decisions `docs/decisions.md` (D1-D20 win where they differ).
+Inputs: `docs/source/home-hub-requirements-v1.1.md`; binding decisions `docs/decisions.md` (D1-D21 win where they differ).
 Companion: `docs/domain-types.ts` (camelCase TypeScript mirror of this model, used by the prototype).
 
 Ground rules carried into every section:
@@ -23,42 +23,47 @@ Ground rules carried into every section:
 
 | Concern | Choice | Why |
 |---|---|---|
-| App | Next.js App Router + TypeScript, React Server Components, Server Actions, route handlers | Single deployable; D19 |
+| App | Static PWA: Next.js (App Router) with `output: 'export'`, TypeScript, client components; talks to Supabase directly via `supabase-js` (Auth, PostgREST under RLS, Storage with signed URLs). No Next.js server, Server Actions or API routes | Free static hosting; D19, D21 |
+| Server-side code | Supabase Edge Functions (Deno, TypeScript), one folder per function in `supabase/functions/<name>/index.ts`; used for everything that needs a secret or runs server-side (list in 1.2). Pure business logic is shared with the web app via a runtime-neutral core package (section 2) | Secrets never reach the browser; one language |
 | UI | Tailwind + own component library; mobile-first PWA (D6) | |
 | DB / Auth / Files | Supabase Postgres 16, Supabase Auth (email magic link + passkey), private Storage | Requirements baseline; RLS gives isolation in the DB, not in app code |
-| Hosting | Vercel (Pro for 300 s function limit + cron); Supabase project in `ap-southeast-1` (Singapore) | Data residency close to users; latency |
-| Background work | **Postgres job queue table (`job`) + `pg_cron`**. `pg_cron` enqueues scheduled work and every minute calls `pg_net.http_post` to `POST /api/jobs/drain` (shared-secret header). Request-path code enqueues and also fires a drain via `after()` so user-triggered jobs start in seconds. Worker claims with `FOR UPDATE SKIP LOCKED`, runs ≤ 240 s per invocation | Keeps all business code in one TypeScript codebase (no Deno Edge Function split); retries, backoff, dead-lettering and idempotency live in SQL and are inspectable; no extra vendor (Inngest/QStash) for a single household; per-retailer rate limiting needs a DB-held clock anyway |
-| LLM | Anthropic Claude via `@anthropic-ai/sdk`, behind `ExtractionProvider` / `Explainer`. Default model `claude-opus-5-5` (configurable per task in `app_config`) with structured outputs (`output_config.format` JSON schema) | D8; strict schema |
+| Hosting | **GitHub Pages** from the public repo, published by `.github/workflows/pages.yml` on push (D19); Supabase free-plan project in `ap-southeast-1` (Singapore) | US$0 hosting; data residency close to users; latency |
+| Background work | **Postgres job queue table (`job`) + `pg_cron`**. `pg_cron` enqueues scheduled work and every minute calls `pg_net.http_post` to the `jobs-drain` Edge Function (shared-secret header, secret in Supabase secrets). Edge Functions that enqueue user-triggered work also invoke `jobs-drain` directly so jobs start in seconds. Worker claims with `FOR UPDATE SKIP LOCKED` and runs within the Edge Function wall-clock limit (verify current limit; design for short batches and re-queue the rest) | Retries, backoff, dead-lettering and idempotency live in SQL and are inspectable; no extra vendor (Inngest/QStash) for a single household; per-retailer rate limiting needs a DB-held clock anyway |
+| LLM | Anthropic Claude via `@anthropic-ai/sdk` (called from Edge Functions only), behind `ExtractionProvider` / `Explainer`. Default model `claude-opus-5-5` (configurable per task in `app_config`) with structured outputs (`output_config.format` JSON schema) | D8; strict schema |
 | Barcode | Open Food Facts API + internal cache (D9) | |
-| Notifications | Telegram Bot API (webhook mode) behind `Notifier` (D12) | |
-| Scraping | `fetch` + `cheerio`/JSON-LD parsing per retailer adapter; no headless browser by default | Cheap, runs inside Vercel functions; headless only if an adapter proves it necessary (separate decision) |
+| Notifications | Telegram Bot API (webhook mode, received by an Edge Function) behind `Notifier` (D12) | |
+| Scraping | `fetch` + `cheerio`/JSON-LD parsing per retailer adapter, run by the `scraper-run` Edge Function (or a scheduled GitHub Actions job that calls it); no headless browser by default; per-store settings live in the `scraper_adapter` config table | Cheap, free tiers; an adapter that needs a headless browser runs in GitHub Actions instead (separate decision) |
+| Cost | Hosting and DB US$0 on free tiers; only running cost is Anthropic API usage (section 12) | D21 |
 
 ### 1.1 Component diagram
 
 ```mermaid
 flowchart LR
   subgraph Clients
-    PWA[TEGO PWA<br/>Next.js RSC + client]
+    PWA[TEGO static PWA<br/>GitHub Pages, Next.js export]
     TG[Telegram household group]
   end
 
-  subgraph Vercel["Vercel - Next.js modular monolith"]
-    UI[App routes / Server Actions]
-    TGW[/api/telegram/webhook/]
-    DRAIN[/api/jobs/drain worker/]
-    subgraph Modules
-      PLAT[platform/*<br/>household, catalogue, retailers,<br/>documents, purchases, prices,<br/>notifications, recommendations, audit, jobs]
-      CONS[consumables/*<br/>receipts, matching, replenishment,<br/>grocery buy-now, shopping list]
-      DUR[durables/*<br/>appliances, shortlist,<br/>appliance buy-now, assets]
-    end
-    ADP[adapters/*<br/>extraction, barcode,<br/>retailer price, notifier]
+  subgraph GH["GitHub (public repo)"]
+    PAGES[GitHub Pages<br/>static files only]
+    GHA[GitHub Actions<br/>pages deploy, CI, backup,<br/>optional scrape schedule]
   end
 
-  subgraph Supabase["Supabase (ap-southeast-1)"]
-    PG[(Postgres + RLS)]
-    ST[(Private Storage<br/>household-docs)]
+  subgraph Supabase["Supabase free plan (ap-southeast-1)"]
     AUTH[Auth]
+    PG[(Postgres + RLS<br/>PostgREST)]
+    ST[(Private Storage<br/>household-docs, signed URLs)]
     CRON[pg_cron + pg_net]
+    subgraph EF["Edge Functions (Deno, TypeScript)"]
+      INGEST[receipt-ingest<br/>extract, reconcile, auto-approve]
+      TGW[telegram-webhook]
+      DRAIN[jobs-drain worker]
+      BUY[buy-now-explain]
+      NOTIFY[notify-sender]
+      SCRAPE[scraper-run]
+      BARCODE[barcode-lookup proxy + cache]
+    end
+    CORE[[core: pure TS modules<br/>reconcile, buy-now, units, money]]
   end
 
   subgraph External
@@ -68,19 +73,36 @@ flowchart LR
     TGAPI[Telegram Bot API]
   end
 
-  PWA --> UI
+  PAGES --> PWA
+  GHA -- publish --> PAGES
+  PWA -- supabase-js, anon key --> AUTH & PG & ST
+  PWA -- invoke with user JWT --> INGEST & BUY & BARCODE
   TG --> TGAPI --> TGW
-  UI --> PLAT & CONS & DUR
-  TGW --> PLAT
-  DRAIN --> CONS & DUR & PLAT
-  CONS --> PLAT
-  DUR --> PLAT
-  PLAT & CONS & DUR --> ADP
-  PLAT --> PG & ST
-  UI --> AUTH
+  TGW & INGEST & BUY & NOTIFY & SCRAPE & BARCODE --> PG & ST
   CRON -- enqueue + POST every 1 min --> DRAIN
-  ADP --> CLAUDE & OFF & RET & TGAPI
+  DRAIN --> INGEST & NOTIFY & SCRAPE
+  GHA -. optional scheduled call .-> SCRAPE
+  INGEST & BUY --> CLAUDE
+  BARCODE --> OFF
+  SCRAPE --> RET
+  NOTIFY & TGW --> TGAPI
+  INGEST & BUY -. import .-> CORE
+  PWA -. import .-> CORE
 ```
+
+### 1.2 Edge Functions
+
+| Function | Purpose | Caller | Secrets used |
+|---|---|---|---|
+| `receipt-ingest` | Issue signed upload URL, confirm upload, Claude vision extraction, deterministic reconciliation, matching, D15 auto-approve | PWA (user JWT), `jobs-drain` | `ANTHROPIC_API_KEY`, service role |
+| `telegram-webhook` | Receipt photos/PDFs in; verify webhook secret and sender; enqueue `tg_fetch` | Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, service role |
+| `jobs-drain` | Claim and run queued jobs | `pg_cron` via `pg_net` | `JOBS_DRAIN_SECRET`, service role |
+| `buy-now-explain` | Run engine (shared core), call Claude only to write the explanation | PWA (user JWT) | `ANTHROPIC_API_KEY` |
+| `notify-sender` | Telegram alerts and digests behind `Notifier` | `jobs-drain` | `TELEGRAM_BOT_TOKEN` |
+| `scraper-run` | Scrape batches per adapter within rate limits | `jobs-drain`, optional GitHub Actions schedule | service role |
+| `barcode-lookup` | Open Food Facts proxy with `barcode_lookup_cache` | PWA (user JWT) | service role |
+
+Functions called by the PWA verify the user JWT and act under the caller's identity where possible; the service-role key is used only where a write is intentionally outside client RLS.
 
 ---
 
@@ -93,35 +115,39 @@ flowchart LR
 | `durables` | appliance catalogue specs, listings + offer extras, shortlists, appliance buy-now scoring, asset register, warranties, service records, reminders | `platform`, `lib`, `adapters` |
 | `adapters` | external I/O implementations only (no business rules) | `lib` |
 
-Rules: `consumables` and `durables` never import each other; modules expose only `index.ts` (public API); enforced with ESLint `no-restricted-imports` + `dependency-cruiser` in CI. All DB access goes through module repositories (`*.repo.ts`); route handlers and Server Actions call module services only.
+Rules: `consumables` and `durables` never import each other; modules expose only `index.ts` (public API); enforced with ESLint `no-restricted-imports` + `dependency-cruiser` in CI. All DB access goes through module repositories (`*.repo.ts`); Edge Function handlers and client code call module services only. Modules split into a runtime-neutral core (pure TS, no Node/Deno/DOM APIs, no I/O) and thin I/O wrappers, so reconciliation and the Buy Now engines run unchanged in the browser and in Edge Functions.
 
 ```
 /
 ├─ src/
-│  ├─ app/                         # routes only (thin)
-│  │  ├─ (app)/home|groceries|appliances|shop|insights|settings/...
-│  │  ├─ api/telegram/webhook/route.ts
-│  │  ├─ api/jobs/drain/route.ts
-│  │  └─ api/health/route.ts
-│  ├─ modules/
+│  ├─ app/                         # static-export routes only (thin, client-side data via supabase-js)
+│  │  └─ (app)/home|groceries|appliances|shop|insights|settings/...
+│  ├─ core/                        # runtime-neutral pure TS, imported by web app AND Edge Functions
+│  │  ├─ consumables/{reconcile,matching-rules,buy-now,replenishment}/
+│  │  ├─ durables/buy-now/
+│  │  └─ lib/{money,units,dates,zod,errors}/
+│  ├─ modules/                     # client-side module code (repos via supabase-js, services, UI hooks)
 │  │  ├─ platform/{household,catalogue,retailers,documents,purchases,prices,
 │  │  │            notifications,recommendations,savings,audit,jobs,config}/
 │  │  ├─ consumables/{receipts,matching,dashboard,replenishment,buy-now,shopping-list}/
 │  │  └─ durables/{appliances,shortlist,buy-now,assets,reminders}/
-│  ├─ adapters/
-│  │  ├─ extraction/claude.ts
-│  │  ├─ barcode/open-food-facts.ts
-│  │  ├─ retailers/{fairprice,sheng-siong,cold-storage,giant,redmart}.ts
-│  │  ├─ notifier/telegram.ts       # whatsapp.ts later
-│  │  └─ contracts.ts               # interfaces in §6
-│  ├─ lib/{db,money,units,dates,zod,logger,errors}/
-│  └─ components/                   # design system
-├─ supabase/{migrations/*.sql,seed.sql,tests/*.sql}   # pgTAP RLS tests
+│  ├─ adapters/                    # browser-safe contracts only; secret-bearing adapters live in functions
+│  │  └─ contracts.ts              # interfaces in §6
+│  ├─ lib/{db,logger}/
+│  └─ components/                  # design system
+├─ supabase/
+│  ├─ functions/<name>/index.ts    # Edge Functions (1.2); import ../../src/core via import map
+│  ├─ functions/_shared/adapters/{extraction/claude,barcode/open-food-facts,
+│  │                               retailers/{fairprice,sheng-siong,cold-storage,giant,redmart},
+│  │                               notifier/telegram}.ts
+│  ├─ migrations/*.sql, seed.sql, tests/*.sql    # pgTAP RLS tests
+│  └─ config.toml
+├─ .github/workflows/{ci,pages,backup,scrape}.yml
 ├─ tests/{unit,integration,e2e,fixtures/receipts}/
 └─ docs/
 ```
 
-Each module folder: `index.ts` (public API), `service.ts`, `repo.ts`, `schema.ts` (zod), `*.test.ts`, `jobs.ts` (job handlers registered with platform/jobs).
+Each module folder: `index.ts` (public API), `service.ts`, `repo.ts`, `schema.ts` (zod), `*.test.ts`, `jobs.ts` (job handlers registered with platform/jobs and run by `jobs-drain`). Pure rules live in `src/core`; a boundary lint rule forbids `src/core` importing anything outside `src/core`.
 
 ---
 
@@ -322,35 +348,35 @@ create policy hh_delete on purchase for delete to authenticated using (app.is_me
 | `extraction_run`, `extracted_line` | member | **service role only** (immutable raw layer) |
 | `audit_log` | member | none (trigger only) |
 | `recommendation`, `replenishment_estimate`, `savings_entry` | member | service role only (engine output; members cannot edit a verdict) |
-| Reference: `retailer`, `category`, `product`, `product_barcode`, `equivalence_group`, `retailer_listing`, `promotion`, `appliance_spec` | any authenticated | service role (household-created products go through a server action that validates, sets `created_by_household_id`, writes audit) |
-| `price_observation` | `household_id IS NULL OR app.is_member(household_id)` | service role (manual in-store capture via server action) |
-| `scraper_adapter`, `scrape_run`, `job`, `app_config`, `retailer_rate_limit`, `barcode_lookup_cache`, `telegram_update` | none for `authenticated` (settings UI reads adapter status through a server action) | service role |
+| Reference: `retailer`, `category`, `product`, `product_barcode`, `equivalence_group`, `retailer_listing`, `promotion`, `appliance_spec` | any authenticated | service role (household-created products go through an Edge Function that validates, sets `created_by_household_id`, writes audit) |
+| `price_observation` | `household_id IS NULL OR app.is_member(household_id)` | service role (manual in-store capture via Edge Function) |
+| `scraper_adapter`, `scrape_run`, `job`, `app_config`, `retailer_rate_limit`, `barcode_lookup_cache`, `telegram_update` | none for `authenticated` (settings UI reads adapter status through an Edge Function that returns status only, never settings) | service role |
 
-Rules: performance - policies call `app.is_member()` once per statement via `(select app.is_member(household_id))` and every `household_id` column is indexed. pgTAP tests (`supabase/tests/rls_*.sql`) assert a user from household B sees zero rows of household A for every table. Service-role key is used only inside `/api/jobs/drain`, `/api/telegram/webhook` and specific server actions; never shipped to the browser.
+Rules: performance - policies call `app.is_member()` once per statement via `(select app.is_member(household_id))` and every `household_id` column is indexed. pgTAP tests (`supabase/tests/rls_*.sql`) assert a user from household B sees zero rows of household A for every table. The browser has only the anon key plus the user's JWT, so RLS is the sole barrier for client reads/writes. Service-role key is used only inside specific Edge Functions (`jobs-drain`, `telegram-webhook`, `receipt-ingest`, `scraper-run`, `barcode-lookup`) and GitHub Actions secrets; never shipped to the browser or committed.
 
 ### 4.2 Storage
 
 | Bucket | Public | Path | Policy |
 |---|---|---|---|
-| `household-docs` | No | `{household_id}/{document_id}.{ext}` | `select`: `bucket_id='household-docs' and app.is_member(((storage.foldername(name))[1])::uuid)`; `insert`/`update`/`delete`: none for clients - uploads use **signed upload URLs** issued by a server action after creating the `document` row; reads via 5-minute signed URLs |
+| `household-docs` | No | `{household_id}/{document_id}.{ext}` | `select`: `bucket_id='household-docs' and app.is_member(((storage.foldername(name))[1])::uuid)`; `insert`/`update`/`delete`: none for clients - uploads use **signed upload URLs** issued by the `receipt-ingest` Edge Function after creating the `document` row; reads via 5-minute signed URLs |
 | `scrape-evidence` | No | `{retailer}/{yyyy-mm-dd}/{scrape_run_id}.json.gz` | service role only; 30-day lifecycle |
 
-Size limit 20 MB, MIME whitelist as `document` CHECK. HEIC converted to JPEG server-side before extraction; original kept.
+Size limit 20 MB, MIME whitelist as `document` CHECK. HEIC converted to JPEG client-side (before upload) or in `receipt-ingest` before extraction; original kept.
 
 ---
 
 ## 5. Pipelines
 
-Common job mechanics: every job has an `idempotency_key`; handlers are written to be re-runnable (upserts keyed by natural keys). Retry with exponential backoff `run_after = now() + 2^attempts * 30 s` (cap 1 h); after `max_attempts` → `dead` + `scraper_alert`/ops log. A job lock (`locked_until = now()+5 min`) is reclaimed if a function dies.
+Common job mechanics: every job has an `idempotency_key`; handlers are written to be re-runnable (upserts keyed by natural keys). Retry with exponential backoff `run_after = now() + 2^attempts * 30 s` (cap 1 h); after `max_attempts` → `dead` + `scraper_alert`/ops log. A job lock (`locked_until = now()+5 min`) is reclaimed if a function dies or hits its runtime limit.
 
 ### 5.1 Receipt ingest → purchase
 
 ```mermaid
 sequenceDiagram
   participant U as Member (app / Telegram)
-  participant API as Server action / TG webhook
+  participant API as Edge Function / TG webhook
   participant DB as Postgres
-  participant W as Job worker
+  participant W as jobs-drain Edge Function
   participant LLM as ExtractionProvider (Claude)
   U->>API: image/PDF (or manual entry)
   API->>API: sha256(file bytes)
@@ -375,7 +401,7 @@ sequenceDiagram
 
 | Step | Detail | Idempotency / failure |
 |---|---|---|
-| 1 Capture | App: signed upload, then `confirmUpload(documentId)`. Telegram: §5.4. Manual entry: creates `receipt` with `document_id=null` + `review_lines` directly, goes to step 6 | Client retries reuse `documentId` |
+| 1 Capture | App: signed upload URL from `receipt-ingest`, then `confirmUpload(documentId)`. Telegram: §5.4. Manual entry: creates `receipt` with `document_id=null` + `review_lines` directly, goes to step 6 | Client retries reuse `documentId` |
 | 2 File dedupe | `sha256` over raw bytes; `UNIQUE(household_id, sha256)` | Duplicate file → no new receipt; user shown existing one |
 | 3 Extraction | Job `extract:{receipt_id}:{attempt_group}`. Provider called with image/PDF + system prompt v`n`; response must validate against schema (§5.1.1) with zod after the API's structured-output guarantee. `stop_reason=refusal` → `refused`; schema-invalid → retry once with same input, then `needs_review` with empty lines (member enters manually) | Raw response stored even on failure; re-extraction creates a new `extraction_run` (old one kept) |
 | 4 Normalise | Retailer name → `retailer` via alias table (`"NTUC FAIRPRICE" → fairprice`); date parsed as SGT; per-line `kind` (bag charge "PLASTIC BAG" → `fee`); seed `review_line` from extracted lines; extracted receipt-level discounts → `receipt_adjustment` | Re-seeding deletes/recreates `review_line` only if no member has edited (`edited_by is null`) |
@@ -549,14 +575,15 @@ Multiple barcodes per product: scanning a new code for a confirmed product adds 
 | Public pages only, no login | Adapter interface has no credential input; adapters use plain GET without cookies jar persistence |
 | robots.txt | Fetched at run start; `robots_txt_sha256` stored; disallowed URL → skip (`blocked_by_robots++`); robots change → adapter auto-disabled pending review |
 | ≤ 1 request / 3 s / retailer | `retailer_rate_limit` slot reservation before every HTTP call; `min_interval_ms ≥ 3000` CHECK; one worker per retailer at a time (advisory lock `pg_try_advisory_lock(hash(retailer))`) |
-| Nightly | `pg_cron` at 01:00 SGT enqueues `scrape_plan:{retailer}:{date}` per enabled adapter |
+| Nightly | `pg_cron` at 01:00 SGT enqueues `scrape_plan:{retailer}:{date}` per enabled adapter (or a GitHub Actions schedule calls `scraper-run`) |
 | Only tracked products | Plan = distinct product ids in `tracked_product` (+ group members if `include_equivalents`) with an active `retailer_listing`; discovery searches only for tracked products lacking a listing (max 1 search per product per week) |
 | Independent switch | `scraper_adapter.enabled`; worker re-checks before each batch so switching off stops mid-run |
 | Terms reviewed | CHECK prevents enabling without `terms_reviewed_at` |
+| Settings not in repo | Per-store selectors, endpoints and parsing hints are rows in `scraper_adapter` config (service-role only), not hard-coded; the public repo reveals only store names (D21) |
 | Circuit breaker | 5 consecutive HTTP 403/429/5xx → `circuit_open_until = now()+24h`, `scraper_alert` notification |
 | Evidence | Every observation stores `source_url`, `observed_at`, `scrape_run_id`, adapter version, small parsed excerpt |
 
-Job shape: `scrape_plan` splits work into `scrape_batch:{retailer}:{date}:{n}` of ≤ 60 listings (60 × 3 s = 180 s < function limit). Idempotent via one-observation-per-listing-per-day unique index.
+Job shape: `scrape_plan` splits work into `scrape_batch:{retailer}:{date}:{n}` of ≤ 60 listings (60 × 3 s = 180 s; verify against the current Edge Function wall-clock limit and shrink batches if needed). Idempotent via one-observation-per-listing-per-day unique index.
 
 Observation validation (deterministic, before insert):
 
@@ -776,12 +803,13 @@ Negative differences are not stored as savings (shown as "paid above usual" in i
 
 | Area | Measure |
 |---|---|
-| Auth | Supabase Auth magic link + passkeys; session cookies `httpOnly`, `SameSite=Lax`; invites single-use hashed tokens, 7-day expiry |
+| Auth | Supabase Auth magic link + passkeys; session held by supabase-js in the browser (static site has no server cookies), short JWT expiry with refresh; invites single-use hashed tokens, 7-day expiry |
 | Isolation | RLS (§4) + pgTAP tests in CI; no table without RLS (CI query asserts `relrowsecurity` on all public tables) |
-| Secrets | Vercel env vars (encrypted): `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `JOBS_DRAIN_SECRET`. Separate values per Preview/Production; Preview uses a separate Supabase project with seed data only. Never prefixed `NEXT_PUBLIC_` (lint rule) |
+| Secrets | Supabase secrets (Edge Functions): `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `JOBS_DRAIN_SECRET`; GitHub Actions encrypted secrets for the same keys where a workflow needs them (backup, scrape). Never in the repo, `.env` committed files or the shipped site; CI fails if a key-looking string is committed |
+| Public repo (D21) | Code, docs and sample data are public; household data is not. Anon key is public by design and only RLS protects data. Service-role key only in Edge Functions and Actions secrets. Actions secrets are not exposed to workflows triggered from forked PRs (keep it that way: no `pull_request_target` with secrets; secret-using workflows run only on push to protected branches or schedule). Scraper per-store settings live in the `scraper_adapter` config table, not code |
 | LLM data | Receipts contain no card numbers beyond last 4 digits; extraction prompt excludes tenders' card numbers; Anthropic API (no training on API data); stored raw responses are household-scoped |
 | Files | Private bucket, signed URLs (5 min), MIME sniffing on upload, EXIF stripped from derivatives (originals untouched, private) |
-| Web | CSP (no inline scripts except Next nonce), CSRF via Server Actions origin check, rate limit on webhook and auth routes |
+| Web | CSP via `<meta>` tag (GitHub Pages cannot set headers; allow only own origin, Supabase URL and Telegram-free assets), Edge Functions check `Origin` and JWT, webhook secret checked, Supabase Auth rate limits on auth routes |
 | Scraper etiquette | Honest User-Agent naming the project generically (no personal email), rate limits, robots, terms review recorded |
 | PDPA | Personal household app; data export (JSON + files zip) and household delete (cascades, storage purge job) in Settings |
 
@@ -789,8 +817,8 @@ Negative differences are not stored as savings (shown as "paid above usual" in i
 
 | Item | Policy |
 |---|---|
-| DB | Supabase daily backups + PITR (Pro add-on, 7 d); weekly `pg_dump` to an encrypted bucket in a second provider (job) |
-| Storage | Weekly sync of `household-docs` to the same off-site bucket |
+| DB | Free plan has no point-in-time recovery: weekly GitHub Actions `pg_dump` (`backup.yml`) to an encrypted workflow artifact or the owner's Drive; Pro (optional upgrade) adds daily backups |
+| Storage | Weekly sync of `household-docs` to the same encrypted destination |
 | Retention | Receipts/files forever (user-deletable); `extraction_run.raw_response` forever; `scrape-evidence` 30 d; `job` rows 30 d; `telegram_update` 30 d; `audit_log` forever |
 | Restore drill | Quarterly restore into a scratch project, run smoke tests |
 
@@ -798,8 +826,8 @@ Negative differences are not stored as savings (shown as "paid above usual" in i
 
 | Signal | Implementation |
 |---|---|
-| Logs | Structured JSON (`lib/logger`), `request_id` propagated into jobs and `audit_log`; Vercel log drain |
-| Errors | Sentry (server + client), PII scrubbing |
+| Logs | Structured JSON (`lib/logger`), `request_id` propagated into jobs and `audit_log`; Supabase function logs |
+| Errors | Sentry free tier (client + Edge Functions), PII scrubbing; or Supabase logs only |
 | Job health | `/settings/system` page: queue depth, dead jobs, last run per job kind; alert (Telegram `scraper_alert`) if dead jobs > 0 or nightly scrape missing |
 | Pipeline metrics (SQL views) | extraction success rate, auto-approve rate, mean reviewer corrections per receipt, reconciliation failure reasons, per-retailer scrape success/quarantine rate, LLM tokens & cost per month |
 | Accuracy tracking | Every reviewer edit to a `review_line` field is diffed against `extracted_line` → per-field error rate by retailer (drives prompt changes) |
@@ -813,29 +841,56 @@ Negative differences are not stored as savings (shown as "paid above usual" in i
 | Adapter contract | Recorded HTML fixtures per retailer; parser tests; weekly live canary on 3 known products | Vitest |
 | DB | Migrations apply cleanly; RLS isolation; immutability triggers; audit trigger before/after; CHECK constraints | pgTAP via `supabase test db` |
 | Integration | Job worker with fake adapters end-to-end (upload → purchase; duplicate; Telegram update replay) | Vitest + local Supabase |
-| E2E | Capture → review → approve; dashboard; buy-now card; asset with warranty reminder | Playwright on Vercel preview |
+| E2E | Capture → review → approve; dashboard; buy-now card; asset with warranty reminder | Playwright against local Supabase + static build (or the deployed Pages site) |
 | CI | typecheck, lint (incl. boundaries), unit, pgTAP, build on every PR; E2E on preview | GitHub Actions |
 
 ## 12. Cost notes (single household, monthly, estimates)
 
+Prices below are current per-million-token figures supplied by the owner; verify against provider pricing pages before relying on them.
+
 | Item | Assumption | Est. |
 |---|---|---|
-| Vercel Pro | needed for cron/300 s functions | US$20 |
-| Supabase Pro | PITR optional (+) | US$25 |
-| Claude extraction | ~40 receipts/month; ~3k input tokens (image + prompt) + ~1.5k output each; `claude-opus-5-5` at $4 / $20 per MTok ≈ US$0.04/receipt | ≈ US$2 |
-| Claude explanations | ~300/month, ~800 in / 200 out, cached by `input_hash` | < US$2 |
-| Open Food Facts, Telegram | free | 0 |
-| Sentry | free tier | 0 |
-| **Total** | | **≈ US$50** |
+| Hosting (GitHub Pages) | Free tier, public repo | US$0 |
+| Supabase | Free plan (DB, Auth, Storage, Edge Functions, pg_cron) | US$0 |
+| GitHub Actions | Free minutes; nightly scrape + weekly backup + CI | US$0 |
+| Open Food Facts, Telegram, Sentry free | free | US$0 |
+| Claude extraction | ~45 receipts/month; ~3k input + ~1.5k output tokens each (image + prompt) | see below |
+| Claude explanations | ~300/month, ~800 in / 200 out, cached by `input_hash` | well under US$0.50 on Sonnet 5.5 or Haiku 5.5 |
+| **Total** | | **US$0.10-2 per month, all Anthropic usage** |
 
-Levers: switch extraction model per `app_config` (e.g. a Sonnet/Haiku tier) only if golden-receipt accuracy holds; prompt caching for the fixed system prompt + schema; Supabase Free + Vercel Hobby is possible for the prototype but Hobby cron (daily only) cannot drive the per-minute drain - then rely on `pg_cron` + `pg_net` alone (works on Supabase Free).
+| Model (input / output per MTok) | Per receipt | ~45 receipts/month |
+|---|---|---|
+| Opus 5.5 ($4 / $20) | ~US$0.04 | ~US$2 |
+| Sonnet 5.5 ($2 / $10) | ~US$0.02 | under US$1 |
+| Haiku 5.5 ($0.10 / $0.50) | well under a cent | well under US$0.50 |
+
+Levers:
+- Test Sonnet 5.5 and Haiku 5.5 against the golden receipt set (T-32) before defaulting to Opus 5.5; switch per task in `app_config` only if accuracy holds.
+- Message Batches halve the price for non-urgent receipts.
+- Cache the fixed system prompt + schema.
+- Optional paid upgrade later: Supabase Pro (~US$25/month) for no project pausing and backups.
+
+### 12.1 Free-tier constraints and mitigations
+
+State as constraints to verify against current provider pricing pages, not guaranteed numbers.
+
+| Constraint | Mitigation |
+|---|---|
+| Supabase free plan caps database size and storage size | Receipts stored once, compressed JPEG/PDF; monitor usage in `/settings/system`; export or prune old files if near cap |
+| Supabase free plan caps Edge Function invocations (and per-invocation runtime) | One drain call per minute is well within caps for one household; batch small jobs per drain; keep scraping light |
+| Free projects pause after inactivity | Nightly `pg_cron` / Actions jobs keep it active; alert if a nightly run is missing |
+| No point-in-time recovery on free plan | Weekly GitHub Actions `pg_dump` to encrypted artifact or owner's Drive; quarterly restore drill |
+| GitHub Pages is static only and public | All server logic in Edge Functions; no secrets or household data in the build |
+| GitHub Actions free minutes | Ample for one nightly scrape, weekly backup and CI; keep workflows short |
 
 ## 13. Risks and open questions
 
 | # | Risk / question | Impact | Mitigation / next step |
 |---|---|---|---|
 | 1 | Retailer terms of use may prohibit automated access even for public pages; sites may change or add bot protection | Legal exposure; data gaps | D11 guardrails; per-retailer terms review recorded before enable; personal, non-commercial, low-volume use; adapters default off; manual price entry as fallback; prefer official feeds/APIs if offered |
-| 2 | RedMart / Cold Storage pages are JS-rendered | Adapter may need headless browser (cost, function limits) | Prefer embedded JSON/JSON-LD; if not possible, mark adapter unsupported rather than add a browser runtime (separate decision) |
+| 2 | RedMart / Cold Storage pages are JS-rendered | Adapter may need headless browser (cost, Edge Function limits) | Prefer embedded JSON/JSON-LD; if a store needs a headless browser, run that adapter in GitHub Actions instead of an Edge Function; else mark unsupported (separate decision) |
+| 2a | Edge Function runtime, memory and invocation limits constrain scraping and long extractions | Truncated batches, missed nightly run | Keep scraping light (small batches, resumable via job queue); verify current limits; move heavy adapters to Actions |
+| 2b | Public repo exposes the scraping plan | Retailers or others see which stores are scraped | Only store names are public; selectors, endpoints and settings live in the `scraper_adapter` config table (D21); adapters default off |
 | 3 | OCR accuracy on SG thermal receipts (faded, crumpled, long receipts, abbreviated names like "FP CHKN BRST", weighed items, "2 @ 3.95") | Low auto-approve rate; review burden | Golden-receipt suite; multi-row item rules in prompt; aliases learned per retailer make R4 pass over time; target ≥ 60 % auto-approve after 2 months (to be measured) |
 | 4 | Long receipts > 1 image | Partial extraction | Allow multi-page capture (`document` group) - schema change TBD; `documentQuality.truncated` forces review |
 | 5 | GST-inclusive vs exclusive and 5-cent cash rounding | False reconciliation failures | Explicit `gstMode` and `rounding` adjustment in schema |

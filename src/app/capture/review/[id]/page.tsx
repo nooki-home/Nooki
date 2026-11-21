@@ -5,6 +5,9 @@ import { ReviewScreen, type AuditNote } from "@/components/capture/ReviewScreen"
 import { formatDateTime } from "@/lib/capture";
 
 /** Every id in the sample data is known at build time, so each page is pre-rendered. */
+/** Static export: only the ids above exist. */
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return ds.receipts.map((r) => ({ id: String(r.id) }));
 }

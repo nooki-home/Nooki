@@ -6,10 +6,12 @@ import "./globals.css";
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"], weight: ["400", "500", "600"] });
 const hedvig = Hedvig_Letters_Serif({ variable: "--font-hedvig", subsets: ["latin"] });
 
+const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
 export const metadata: Metadata = {
   title: { default: "TEGO", template: "%s | TEGO" },
   description: "Your Home. Your Intelligence.",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: { icon: `${base}/icon.svg`, apple: `${base}/icon.svg` },
   appleWebApp: { capable: true, title: "TEGO", statusBarStyle: "default" },
 };
 

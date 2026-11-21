@@ -5,7 +5,13 @@ prices, shopping lists and home appliances.
 
 This is a **clickable prototype with mock data only**: no real database, OCR, auth or scraping.
 
-## Run
+## Live prototype
+
+- URL pattern: `https://<owner>.github.io/<repo>/` (sample data only; nothing real is stored or sent).
+- Deploys: a push to the default or prototype branch triggers `.github/workflows/pages.yml`, which builds the static export and publishes it to GitHub Pages (repo Settings > Pages > Source: GitHub Actions). No Vercel (D19).
+- Public code, private data (D21): the repo and prototype are public; real household data will live only in Supabase behind Auth and per-household Row Level Security. Secrets live only in Supabase secrets and GitHub Actions encrypted secrets, never in the repo or the site.
+
+## Run locally
 
 ```bash
 npm install

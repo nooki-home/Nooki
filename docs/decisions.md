@@ -7,7 +7,7 @@ TEGO — "Your Home. Your Intelligence." — is the product name for the Home Hu
 |---|---|---|
 | D1 | Current scope | Spec + architecture docs + clickable prototype. No production build yet. |
 | D2 | Prototype | Clickable Next.js UI with realistic typed mock data. No real DB, OCR, auth or scraping. |
-| D3 | Repo | Private repo `Vibe-coder-Milo/TEGO`. |
+| D3 | Repo | Repo `Vibe-coder-Milo/TEGO`. Was private; made public by D19/D21 (data stays private). |
 | D4 | Docs | One Google Doc per topic in the TEGO Drive folder (Product spec, Functional spec, User journeys, Architecture & data model, Build task plan). |
 | D5 | Prototype screens | All phases: MVP1 core, MVP2 price screens, Phase 3 shopping list, Appliances + assets. |
 | D6 | Device | Mobile-first responsive PWA (bottom tab nav on phone, richer layout on desktop). |
@@ -23,5 +23,6 @@ TEGO — "Your Home. Your Intelligence." — is the product name for the Home Hu
 | D16 | Members | One or more households; all members have equal rights. Every financial-record correction is still audit-logged with who/when/before/after. |
 | D17 | Appliances | Online prices via scraper adapters + manual in-store quote/price-tag entry (photo → LLM extraction), labelled "in-store, manual". First categories: refrigerators, washers/dryers, air conditioners. |
 | D18 | "Should I Buy Now?" | Deterministic, transparent scoring in code decides the verdict (Buy now / Wait / Buy if needed / Insufficient data). LLM only writes the plain-English explanation from computed numbers; it cannot change the verdict. |
-| D19 | Hosting | Vercel previews from the GitHub repo. |
+| D19 | Hosting | GitHub Pages from the public GitHub repo: static export of the Next.js app, published by a GitHub Actions workflow on push. No Vercel. |
 | D20 | Market | Singapore, SGD, GST 9%. |
+| D21 | Free-tier architecture | The repo is public, the data is private. Code, docs and the sample-data prototype are public. All household data (receipts, purchases, prices paid, members, appliances, documents) lives only in Supabase behind Supabase Auth and per-household Row Level Security. Secrets (Anthropic API key, Telegram bot token, Supabase service-role key, scraper settings) live only in Supabase secrets and GitHub Actions encrypted secrets; never in the repo or the shipped site. The Supabase anon (public) key ships in the site by design; RLS is what protects data. Scheduled work runs on Supabase pg_cron and/or GitHub Actions schedules (free minutes). Cost target: US$0 for hosting and database on free tiers; the only running cost is Anthropic API usage (roughly US$0.10-2 per month for one household depending on model). |
