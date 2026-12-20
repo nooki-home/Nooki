@@ -20,6 +20,7 @@ const boundaries = [
   {
     // Pure domain engine: runs unchanged in the browser and in jobs/.
     files: ["src/core/**/*.{ts,tsx}"],
+    ignores: ["src/core/**/*.test.ts"],
     rules: {
       "no-restricted-imports": ["error", {
         patterns: [
@@ -142,6 +143,7 @@ const eslintConfig = defineConfig([
   ...boundaries,
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    ".claude/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
