@@ -168,7 +168,7 @@ const LIMITATION_TEXT: Record<LimitationCode, string> = {
   signals_conflict: 'Your own purchase history and the market disagree, so the price signal is treated as neutral.',
   equivalent_product_price: 'The best price is for an equivalent product, not the exact one you usually buy.',
   membership_price: 'The best price needs a membership you hold.',
-  no_stock_data: 'TEGO does not know what you have at home.',
+  no_stock_data: 'Nooki does not know what you have at home.',
   perishable: 'This item is perishable, so stocking up may not be sensible.',
   past_prices_not_guarantee: 'Past prices do not guarantee a better price will appear.',
   manual_in_store_quote: 'The best price is a manual in-store quote, not a live online price.',

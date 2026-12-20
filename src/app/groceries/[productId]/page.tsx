@@ -105,7 +105,7 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
           ) : (
             <Panel>
               <p className="text-[1rem] font-semibold">No shelf price tracked</p>
-              <p className="mt-1 text-[0.9375rem] text-muted">TEGO does not check store websites for this product, so there is no current offer to show.</p>
+              <p className="mt-1 text-[0.9375rem] text-muted">Nooki does not check store websites for this product, so there is no current offer to show.</p>
             </Panel>
           )}
         </Section>
@@ -228,7 +228,7 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
           ) : (
             <Panel>
               <p className="text-[1rem] font-semibold">Never bought</p>
-              <p className="mt-1 text-[0.9375rem] text-muted">There is no purchase history, so TEGO will not guess. Scan the receipt when you buy it.</p>
+              <p className="mt-1 text-[0.9375rem] text-muted">There is no purchase history, so Nooki will not guess. Scan the receipt when you buy it.</p>
             </Panel>
           )}
           <p className="mt-2 text-[0.8125rem] text-muted">Price paid is after discounts and any share of receipt-level discounts.</p>

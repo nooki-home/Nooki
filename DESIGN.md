@@ -1,4 +1,4 @@
-# Design: TEGO
+# Design: Nooki
 
 The locked system. Every screen reads this first and all screens share it. Change it on purpose; the file is the rule.
 

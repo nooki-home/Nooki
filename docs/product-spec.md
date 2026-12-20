@@ -1,4 +1,4 @@
-# TEGO Product Specification v2.0
+# Nooki Product Specification v2.0
 
 *Your Home. Your Intelligence.*
 
@@ -6,7 +6,7 @@ Supersedes: Home Hub Requirements v1.1. Binding decisions: `docs/decisions.md` (
 
 ## 1. Summary & positioning
 
-TEGO is an AI-powered Home Hub that helps households track purchases, compare prices, identify savings opportunities and manage household products and appliances, all in one place.
+Nooki is an AI-powered Home Hub that helps households track purchases, compare prices, identify savings opportunities and manage household products and appliances, all in one place.
 
 | Item | Value |
 |---|---|
@@ -130,7 +130,7 @@ Changes vs v1.1: email forwarding moved later; Telegram capture added (D14).
 
 | Former open item | Resolution | Ref |
 |---|---|---|
-| Final name and domain | TEGO, "Your Home. Your Intelligence." (domain not covered by decisions; still to register) | decisions preamble |
+| Final name and domain | Nooki, "Your Home. Your Intelligence." (domain not covered by decisions; still to register) | decisions preamble |
 | Barcode provider | Open Food Facts + internal cache; paid provider via adapter later | D9 |
 | Retailer data access (SG) | Scrapers on public online stores with guardrails | D10, D11 |
 | Appliance timing and first categories | Phase 4; refrigerators, washers/dryers, air conditioners | D17 |

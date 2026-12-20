@@ -36,7 +36,7 @@ function isActive(pathname: string, href: string) {
 
 function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={clsx("font-display text-[1.625rem] leading-none tracking-[-0.01em] text-text", className)}>TEGO</span>
+    <span className={clsx("font-display text-[1.625rem] leading-none tracking-[-0.01em] text-text", className)}>Nooki</span>
   );
 }
 
@@ -93,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Phone header */}
       <header className="sticky top-0 z-30 border-b-2 border-text bg-shelf pt-[env(safe-area-inset-top)] text-text md:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-          <Link href="/" aria-label="TEGO home" className="flex items-baseline gap-2.5">
+          <Link href="/" aria-label="Nooki home" className="flex items-baseline gap-2.5">
             <Wordmark />
             <span className="text-[0.8125rem] font-medium text-muted">Your Home. Your Intelligence.</span>
           </Link>

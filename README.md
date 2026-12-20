@@ -1,4 +1,4 @@
-# TEGO
+# Nooki
 
 **Your Home. Your Intelligence.** A mobile-first PWA for a Singapore household to track grocery purchases,
 prices, shopping lists and home appliances.

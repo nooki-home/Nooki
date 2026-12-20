@@ -27,7 +27,7 @@ export type ShelfTagProps = {
 const money = (n: number) => `S$${n.toFixed(2)}`;
 
 /**
- * TEGO's signature: a price tag set on the sheet. The shelf price large in
+ * Nooki's signature: a price tag set on the sheet. The shelf price large in
  * mono, the unit price it rests on, and what this household usually pays.
  */
 export function ShelfTag({

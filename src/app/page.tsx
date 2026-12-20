@@ -367,7 +367,7 @@ export default function HomePage() {
                   <span aria-hidden className="h-0.5 w-4 bg-[var(--chart-peri-3)]" /> Highest shelf price
                 </li>
               </ul>
-              <p className="mt-1 text-[0.8125rem] text-muted">Shelf prices are weekly, after store offers, across the stores TEGO checks; member prices not included.</p>
+              <p className="mt-1 text-[0.8125rem] text-muted">Shelf prices are weekly, after store offers, across the stores Nooki checks; member prices not included.</p>
             </Panel>
           </Section>
         )}

@@ -5,7 +5,7 @@
  */
 
 /**
- * TEGO domain types (camelCase mirror of docs/architecture.md §3).
+ * Nooki domain types (camelCase mirror of docs/architecture.md §3).
  * Standalone: no imports. Usable by the prototype with typed mock data.
  *
  * Conventions:

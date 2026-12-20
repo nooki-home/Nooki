@@ -105,7 +105,7 @@ export default async function ApplianceDetail({ params }: { params: Promise<{ id
       <Section title="Buy now check">
         <Panel>
           <Verdict verdict={rec.verdict} className="!text-[1.125rem]" />
-          <p className="mt-1 text-[0.875rem] text-muted">Confidence: {rec.confidence === "none" ? "not enough data" : rec.confidence}. Worked out by TEGO&rsquo;s rules from landed prices over the last {facts.marketSpanDays} days, not a promise.</p>
+          <p className="mt-1 text-[0.875rem] text-muted">Confidence: {rec.confidence === "none" ? "not enough data" : rec.confidence}. Worked out by Nooki&rsquo;s rules from landed prices over the last {facts.marketSpanDays} days, not a promise.</p>
           {rec.reasons.length > 0 && (
             <>
               <h3 className="mt-4 text-[1rem]">Why</h3>
@@ -171,7 +171,7 @@ export default async function ApplianceDetail({ params }: { params: Promise<{ id
           {chartPoints ? (
             <>
               <PriceWatch data={series} caption="Landed price per week, online stores only (S$)" per="unit" />
-              <p className="mt-2 text-[0.8125rem] text-muted">Lowest and highest landed price each week across the stores TEGO checks, with the store named when you hover. In-store quotes are not drawn here.</p>
+              <p className="mt-2 text-[0.8125rem] text-muted">Lowest and highest landed price each week across the stores Nooki checks, with the store named when you hover. In-store quotes are not drawn here.</p>
             </>
           ) : (
             <p className="text-[0.9375rem] text-muted">Not enough online price history yet to draw a chart.</p>

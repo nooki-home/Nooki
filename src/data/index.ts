@@ -1,5 +1,5 @@
 /**
- * TEGO mock data layer. "Today" is 2026-11-17 (Asia/Singapore), currency SGD, GST 9%.
+ * Nooki mock data layer. "Today" is 2026-11-17 (Asia/Singapore), currency SGD, GST 9%.
  *
  *   import { dataset } from '@/data';
  *

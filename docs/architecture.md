@@ -1,4 +1,4 @@
-# TEGO Architecture & Data Model v1.0
+# Nooki Architecture & Data Model v1.0
 
 *Your Home. Your Intelligence.*
 
@@ -40,7 +40,7 @@ Ground rules carried into every section:
 ```mermaid
 flowchart LR
   subgraph Clients
-    PWA[TEGO static PWA<br/>GitHub Pages, Next.js export]
+    PWA[Nooki static PWA<br/>GitHub Pages, Next.js export]
     TG[Telegram household group]
   end
 
@@ -289,7 +289,7 @@ erDiagram
   PRODUCT ||--o{ PURCHASE_LINE : bought
   PRODUCT ||--o{ PRODUCT_BARCODE : "1..n barcodes"
   EQUIVALENCE_GROUP |o--o{ PRODUCT : groups
-  CATEGORY ||--o{ PRODUCT : classifies
+  CANookiRY ||--o{ PRODUCT : classifies
   HOUSEHOLD ||--o{ PRODUCT_ALIAS : learns
   PRODUCT ||--o{ PRODUCT_ALIAS : "receipt text"
   RETAILER ||--o{ RETAILER_LISTING : lists
@@ -734,7 +734,7 @@ Combined price signal `P`: if both available and one `good` while the other `bad
 **Facts payload** (all numbers the explanation may cite): `currentUnitPrice`, `currentRetailer`, `currentObservedAt`, `currentSourceUrl`, `promotion{description,validTo}`, `avgPaidUnitPrice`, `minPaidUnitPrice`, `nPaid`, `pctDiffVsAvgPaid`, `marketPercentile`, `market90dMin/Median`, `nMarketDays`, `replenishment{status,nextDueOn}`, `displayBasis` (per 100 g etc.), `matchType`.
 
 **Reason codes**: `below_usual_paid`, `above_usual_paid`, `low_vs_market`, `high_vs_market`, `promo_ends_soon` (validTo ≤ 3 d), `due_soon`, `stock_up_ok`, `price_high_but_needed`, `discounts_recur`.
-**Limitation codes** (always included when true): `no_fresh_price`, `too_little_history`, `signals_conflict`, `equivalent_product_price`, `membership_price`, `no_stock_data` (always - TEGO has no inventory, req §D), `perishable`, `past_prices_not_guarantee` (always on `wait`).
+**Limitation codes** (always included when true): `no_fresh_price`, `too_little_history`, `signals_conflict`, `equivalent_product_price`, `membership_price`, `no_stock_data` (always - Nooki has no inventory, req §D), `perishable`, `past_prices_not_guarantee` (always on `wait`).
 
 ### 7.2 Appliance variant (a1.0)
 
@@ -894,7 +894,7 @@ State as constraints to verify against current provider pricing pages, not guara
 | 3 | OCR accuracy on SG thermal receipts (faded, crumpled, long receipts, abbreviated names like "FP CHKN BRST", weighed items, "2 @ 3.95") | Low auto-approve rate; review burden | Golden-receipt suite; multi-row item rules in prompt; aliases learned per retailer make R4 pass over time; target ≥ 60 % auto-approve after 2 months (to be measured) |
 | 4 | Long receipts > 1 image | Partial extraction | Allow multi-page capture (`document` group) - schema change TBD; `documentQuality.truncated` forces review |
 | 5 | GST-inclusive vs exclusive and 5-cent cash rounding | False reconciliation failures | Explicit `gstMode` and `rounding` adjustment in schema |
-| 6 | Shared product catalogue across households | A household-created product visible to others | Acceptable (product facts only); revisit if TEGO ever becomes multi-tenant SaaS |
+| 6 | Shared product catalogue across households | A household-created product visible to others | Acceptable (product facts only); revisit if Nooki ever becomes multi-tenant SaaS |
 | 7 | Equivalence groups are subjective | Misleading "equivalent" comparisons | Always labelled; base unit must match; engine uses exact by default |
 | 8 | No inventory data | Replenishment over/under-estimates | Wording rules; "I still have some" snooze on shopping items (open question: store as event?) |
 | 9 | Open Food Facts coverage of SG house brands (FairPrice, Pasar) is low | Many manual creations | Receipt-based matching first; consider paid provider later via `BarcodeProvider` |

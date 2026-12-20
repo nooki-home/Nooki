@@ -46,7 +46,7 @@ export default function Page() {
           <CaptureFlow samples={samples} />
         </Section>
 
-        <Section title="Send to the TEGO Telegram bot">
+        <Section title="Send to the Nooki Telegram bot">
           <Panel>
             <div className="flex items-start gap-3">
               <Send aria-hidden className="mt-0.5 size-5 shrink-0 text-accent-text" />

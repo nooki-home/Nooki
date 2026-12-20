@@ -9,10 +9,16 @@ const hedvig = Hedvig_Letters_Serif({ variable: "--font-hedvig", subsets: ["lati
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 export const metadata: Metadata = {
-  title: { default: "TEGO", template: "%s | TEGO" },
+  title: { default: "Nooki", template: "%s | Nooki" },
   description: "Your Home. Your Intelligence.",
-  icons: { icon: `${base}/icon.svg`, apple: `${base}/icon.svg` },
-  appleWebApp: { capable: true, title: "TEGO", statusBarStyle: "default" },
+  icons: {
+    icon: [
+      { url: `${base}/icon.svg`, type: "image/svg+xml" },
+      { url: `${base}/favicon-32.png`, sizes: "32x32", type: "image/png" },
+    ],
+    apple: [{ url: `${base}/apple-touch-icon.png`, sizes: "180x180" }],
+  },
+  appleWebApp: { capable: true, title: "Nooki", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

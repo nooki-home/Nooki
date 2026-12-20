@@ -38,7 +38,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const history: AuditNote[] = ds.audit
     .filter((a) => a.tableName === "receipt" && a.recordId === receipt.id)
     .map((a) => ({
-      who: a.actorKind === "member" ? memberName(a.actorMemberId) : "TEGO",
+      who: a.actorKind === "member" ? memberName(a.actorMemberId) : "Nooki",
       when: formatDateTime(a.createdAt),
       text: a.reason ?? a.action,
     }));

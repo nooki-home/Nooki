@@ -1,4 +1,4 @@
-# TEGO Functional Specification
+# Nooki Functional Specification
 
 Companion to `product-spec.md` v2.0. Decisions: `docs/decisions.md`. Phase key: MVP1, MVP2, P3, P4, P5, Later.
 Buy Now scoring detail: see Architecture doc, Buy Now engine. Prototype (D1, D2) renders these functions with typed mock data only.
@@ -36,7 +36,7 @@ Buy Now scoring detail: see Architecture doc, Buy Now engine. Prototype (D1, D2)
   - Given a valid entry, when saved, then it is eligible for auto-approval.
 
 ### CAP-05 Telegram capture - MVP1 (D14)
-- **Inputs:** photo or PDF sent to the TEGO Telegram bot (direct or household group).
+- **Inputs:** photo or PDF sent to the Nooki Telegram bot (direct or household group).
 - **Behaviour:** bot maps the Telegram chat/user to a household member; file enters pipeline as CAP-01; bot replies "received"; receipt lands in review queue (or auto-approved per REV-03) and the bot replies with the outcome.
 - **Acceptance:**
   - Given a linked chat, when a receipt photo is sent, then a receipt record exists with source "telegram" and the sender recorded.

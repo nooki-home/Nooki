@@ -1,4 +1,4 @@
-# TEGO User Journeys
+# Nooki User Journeys
 
 *Your Home. Your Intelligence.*
 
@@ -11,7 +11,7 @@ Household: 2-4 members in Singapore, all with **equal rights** (D16, HH-03). Pri
 | Persona | Role in journeys |
 |---|---|
 | **Mei (primary shopper)** | Does most grocery runs; uses the PWA on her phone in store; scans barcodes, reviews receipts, acts on Buy Now. Set up the household (J1). |
-| **Daniel (Telegram partner)** | Rarely opens the app. Snaps receipts and sends them to the TEGO bot in the household group; reads bot replies and alerts. Can still approve or edit anything (equal rights). |
+| **Daniel (Telegram partner)** | Rarely opens the app. Snaps receipts and sends them to the Nooki bot in the household group; reads bot replies and alerts. Can still approve or edit anything (equal rights). |
 | **Household (shared)** | Shared shopping list, shortlist, asset register and audit log; one Telegram group chat (D12). |
 
 Conventions: "tab bar" is the phone bottom nav (PLAT-05); desktop uses a sidebar. Market prices always show retailer, source link and timestamp (PRICE-05). Paid prices and market prices are never merged (PRICE-02).
@@ -29,7 +29,7 @@ Conventions: "tab bar" is the phone bottom nav (PLAT-05); desktop uses a sidebar
 2. `/settings` → "Invite member" → system generates an invite link (or sends email); Mei shares it to Daniel (HH-02).
 3. Daniel opens the link, signs in, accepts → he is a full member immediately; both appear in the members list (HH-02, HH-03).
 4. `/settings` → "Connect Telegram" → system shows the bot name and a one-time link code (HH-04, CAP-05).
-5. Telegram (outside app) → Mei adds the TEGO bot to the household group and sends the code → bot replies that the group is linked to the household.
+5. Telegram (outside app) → Mei adds the Nooki bot to the household group and sends the code → bot replies that the group is linked to the household.
 6. `/settings` → each member taps "Link my Telegram identity" (code sent by them in the group or DM) → sender mapped to member, so captures record who sent them (CAP-05).
 7. `/settings` → "Send test message" → bot posts a test line to the group (NOTIF-01); per-type toggles shown (price drop, digest, warranty, maintenance, receipt outcome).
 8. `/` → home shows an empty-state prompt "Capture your first receipt" (HOME-01; price cards hidden, not zero).

@@ -1,4 +1,4 @@
-# TEGO Build Task Plan v1.0
+# Nooki Build Task Plan v1.0
 
 Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D21), `product-spec.md`, `functional-spec.md` (function IDs), `architecture.md`. Scope: production build of MVP1 (detailed), then MVP2 to Phase 5 (epics only).
 

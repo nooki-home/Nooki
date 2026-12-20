@@ -67,9 +67,9 @@ export default function HouseholdPage() {
             )}
           </div>
 
-          <h3 className="mt-5 text-[1.125rem] leading-tight">Link the TEGO bot to a household group</h3>
+          <h3 className="mt-5 text-[1.125rem] leading-tight">Link the Nooki bot to a household group</h3>
           <ol className="mt-2 list-decimal space-y-2 pl-5 text-[0.9375rem] text-text marker:text-muted">
-            <li>In Telegram, open your household group and add the TEGO bot to it.</li>
+            <li>In Telegram, open your household group and add the Nooki bot to it.</li>
             <li>Send the one-time link code shown for this household to the group.</li>
             <li>The bot replies that the group is linked to this household.</li>
             <li>Each member sends the code from their own Telegram account, so receipts they send are recorded under their name.</li>
@@ -99,7 +99,7 @@ export default function HouseholdPage() {
         </Panel>
       </Section>
 
-      <Section id="stores" title="Stores TEGO checks">
+      <Section id="stores" title="Stores Nooki checks">
         <Panel flush>
           <ul className="divide-y divide-hairline">
             {stores.map((s) => (
@@ -121,7 +121,7 @@ export default function HouseholdPage() {
             ))}
           </ul>
           <p className="border-t border-hairline px-4 py-3 text-[0.875rem] text-muted">
-            TEGO only reads public product pages, slowly, for products you track.
+            Nooki only reads public product pages, slowly, for products you track.
           </p>
         </Panel>
       </Section>

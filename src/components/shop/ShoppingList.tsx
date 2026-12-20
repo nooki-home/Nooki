@@ -208,7 +208,7 @@ export function ShoppingList() {
         <Section title="Where to buy" className="mt-9">
           {cmp.comparableCount === 0 ? (
             <Panel flush>
-              <EmptyNote title="Nothing to compare yet" body="Add products from the catalogue and TEGO will price the list at each store." />
+              <EmptyNote title="Nothing to compare yet" body="Add products from the catalogue and Nooki will price the list at each store." />
             </Panel>
           ) : (
             <Panel>
