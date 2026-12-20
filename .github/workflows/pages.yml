@@ -33,7 +33,7 @@ jobs:
         run: |
           npx tsc --noEmit
           npm run lint
-          node --test --experimental-strip-types --no-warnings src/lib/buyNow.test.ts
+          node --test --experimental-strip-types --no-warnings src/core/buyNow/buyNow.test.ts
 
       - uses: actions/configure-pages@v5
 

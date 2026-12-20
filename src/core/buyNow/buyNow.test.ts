@@ -6,13 +6,13 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ApplianceOfferExtras, PriceObservation, Promotion } from '../domain/types.ts';
-import { addDays, at, fromCents } from '../data/helpers.ts';
-import { isValidEan13, ean13Of } from '../data/helpers.ts';
-import { makePackSize, unitPriceFor } from '../data/units.ts';
+import { addDays, at, fromCents } from '../domain/helpers.ts';
+import { isValidEan13, ean13Of } from '../domain/helpers.ts';
+import { makePackSize, unitPriceFor } from '../domain/units.ts';
 import { decideAppliance, decideGrocery, recommendAll } from './buyNow.ts';
 import type { ApplianceBuyNowInput, GroceryBuyNowInput, PaidHistoryEntry } from './buyNow.ts';
-import { dataset } from '../data/index.ts';
-import * as S from './selectors.ts';
+import { dataset } from '../testing/sample/index.ts';
+import * as S from '../selectors/selectors.ts';
 
 const NOW = '2026-11-17T09:00:00+08:00';
 const TODAY = '2026-11-17';
@@ -430,7 +430,7 @@ describe('mock dataset integrity', () => {
   test('paid and market prices stay separate and labelled', () => {
     assert.ok(dataset.purchases.every((p) => p.lines.every((l) => l.priceKind === 'paid')));
     assert.ok(dataset.observations.every((o) => o.priceKind === 'market' && /^(https:\/\/|tego:\/\/documents\/)/.test(o.sourceUrl)));
-    const h = S.priceHistory('prod-meiji-milk');
+    const h = S.priceHistory('prod-meiji-milk', dataset);
     assert.ok(h.paid.length > 10 && h.market.length > 100);
     assert.ok(h.paid.every((p) => p.kind === 'paid') && h.market.every((p) => p.kind === 'market'));
   });
@@ -446,31 +446,31 @@ describe('mock dataset integrity', () => {
   });
 
   test('assets: one reminder due in 9 days and one warranty ending in 21 days', () => {
-    const ev = S.upcomingAssetEvents();
+    const ev = S.upcomingAssetEvents(dataset);
     assert.ok(ev.some((e) => e.kind === 'maintenance' && e.daysUntil === 9));
     assert.ok(ev.some((e) => e.kind === 'warranty_expiry' && e.daysUntil === 21));
     assert.equal(dataset.assets.length, 5);
   });
 
   test('selectors compute from data', () => {
-    const stat = S.productStats('prod-meiji-milk')!;
+    const stat = S.productStats('prod-meiji-milk', dataset)!;
     assert.ok(stat.purchaseCount > 15);
     assert.ok(stat.lowestPaid.unitPrice.perBaseUnit <= stat.averagePaidUnitPrice.perBaseUnit && stat.averagePaidUnitPrice.perBaseUnit <= stat.highestPaid.unitPrice.perBaseUnit);
-    const months = S.monthlySpendByCategory();
+    const months = S.monthlySpendByCategory(dataset);
     for (const m of months) assert.equal(cents(Object.values(m.byCategory).reduce((s, v) => s + v, 0)), cents(m.groceries));
     assert.ok(months.some((m) => m.appliances > 0));
-    const total = S.spendByRetailer().reduce((s, r) => s + r.share, 0);
+    const total = S.spendByRetailer(dataset).reduce((s, r) => s + r.share, 0);
     assert.ok(Math.abs(total - 1) < 1e-9);
-    const sav = S.potentialVsRealisedSavings();
+    const sav = S.potentialVsRealisedSavings(dataset);
     assert.ok(sav.potential.total >= 0 && sav.realised.total >= 0);
-    assert.equal(S.reviewQueue().needsReview.length, 2);
-    assert.ok(S.replenishmentEstimates().some((r) => r.status === 'due'));
-    const cmp = S.retailerBasketComparison([{ productId: 'prod-pampers', quantity: 1 }, { productId: 'prod-eggs', quantity: 2 }]);
+    assert.equal(S.reviewQueue(dataset).needsReview.length, 2);
+    assert.ok(S.replenishmentEstimates(dataset).some((r) => r.status === 'due'));
+    const cmp = S.retailerBasketComparison([{ productId: 'prod-pampers', quantity: 1 }, { productId: 'prod-eggs', quantity: 2 }], dataset);
     assert.ok(cmp.retailers.some((r) => r.missing.length > 0), 'a retailer without a listing is marked missing');
   });
 
   test('Buy Now runs over all tracked products and shortlisted appliances; verdicts vary', () => {
-    const recs = recommendAll();
+    const recs = recommendAll(dataset);
     assert.ok(recs.length >= 19);
     const verdicts = new Set(recs.map((r) => r.verdict));
     for (const v of ['buy_now', 'wait', 'buy_if_needed']) assert.ok(verdicts.has(v as never), v);

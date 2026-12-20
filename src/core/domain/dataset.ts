@@ -1,0 +1,75 @@
+/** The Dataset shape the engines read (runtime-neutral; the sample instance lives in core/testing/sample). */
+import type {
+  Appliance,
+  ApplianceListing,
+  ApplianceOfferExtras,
+  AuditEntry,
+  Category,
+  EquivalenceGroup,
+  Household,
+  HouseholdInvite,
+  Id,
+  IsoDate,
+  IsoDateTime,
+  Member,
+  Notification,
+  NotificationChannel,
+  NotificationPreference,
+  PriceObservation,
+  Product,
+  ProductAlias,
+  Promotion,
+  Purchase,
+  Receipt,
+  Retailer,
+  RetailerListing,
+  ScrapeRun,
+  ScraperAdapterConfig,
+  Shortlist,
+  StoredDocument,
+  TrackedProduct,
+  Asset,
+} from './types.ts';
+
+/** app_config values the engines read (thresholds live here; changing them needs a new engine version). */
+export interface AppConfig {
+  tariffSgdPerKwh: number;
+  /** Singapore sale windows (start dates) used by the appliance "sale soon" rule. */
+  saleWindows: Array<{ name: string; startsOn: IsoDate }>;
+}
+
+export interface Dataset {
+  today: IsoDate;
+  now: IsoDateTime;
+  household: Household;
+  members: Member[];
+  invites: HouseholdInvite[];
+  retailers: Retailer[];
+  categories: Category[];
+  equivalenceGroups: EquivalenceGroup[];
+  /** Grocery + household supply products. */
+  products: Product[];
+  appliances: Appliance[];
+  aliases: ProductAlias[];
+  documents: StoredDocument[];
+  receipts: Receipt[];
+  /** Verified purchases: derived from approved / auto_approved receipts only. */
+  purchases: Purchase[];
+  retailerListings: RetailerListing[];
+  /** Market price observations (grocery + appliances, incl. the manual in-store quote). */
+  observations: PriceObservation[];
+  promotions: Promotion[];
+  applianceExtras: Record<Id, ApplianceOfferExtras>;
+  /** Latest offer per appliance x retailer, incl. the manual in-store quote. */
+  applianceListings: ApplianceListing[];
+  trackedProducts: TrackedProduct[];
+  scraperConfigs: ScraperAdapterConfig[];
+  scrapeRuns: ScrapeRun[];
+  shortlists: Shortlist[];
+  assets: Asset[];
+  notificationChannels: NotificationChannel[];
+  notificationPreferences: NotificationPreference[];
+  notifications: Notification[];
+  audit: AuditEntry[];
+  config: AppConfig;
+}
