@@ -35,7 +35,7 @@ jobs:
           npm run lint
           npm test
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
 
       - name: Build static site
         run: npm run build
