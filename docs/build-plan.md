@@ -1,388 +1,177 @@
-# Nooki Build Task Plan v1.0
+# Nooki Build Task Plan v2.0
 
-Date: 17 Nov 2026. Inputs: `decisions.md` (D1-D21), `product-spec.md`, `functional-spec.md` (function IDs), `architecture.md`. Scope: production build of MVP1 (detailed), then MVP2 to Phase 5 (epics only).
+Date: 20 Dec 2026. Replaces v1.0 (Supabase). Inputs: `decisions.md` D1-D34, `architecture.md` v2.0, `data-contract.md`, `sync-design.md`, the working prototype (`src/`, engine tests in `src/lib/buyNow.test.ts`).
+Goal: v1 = everything in the prototype on real data in `nooki-data` (D30), US$0 (D29).
 
 ## 0. Conventions
 
 **Model policy**
-- **Haiku**: simple, repetitive, well-defined, minimal reasoning (config, seed data, boilerplate CRUD, copy).
-- **Sonnet**: standard implementation, features, refactoring, tests, moderate debugging.
-- **Opus**: architecture decisions, hard debugging, ambiguous requirements, system-wide impact (RLS, extraction pipeline and reconciliation, Buy Now correctness, dedupe/idempotency).
-- **Fable**: not available on this account. Optional escalation target only, if it becomes available.
 
-**Escalation policy**
-1. A task is reviewed against its acceptance criteria (tests green plus reviewer check).
-2. Two failed review rounds on the same task move it up one tier (Haiku to Sonnet to Opus). Failed means acceptance criteria unmet or a regression found.
-3. A failed round at Opus: stop, write down the blocker, and ask the owner. Fable is optional only if available.
-4. Any task touching RLS, money, dedupe or idempotency gets an Opus review even when built by Sonnet.
-5. Never change a pre-registered rule (D15 auto-approval, tolerances, thresholds) to make a test pass. Fix the code or raise a decision.
+| Model | Use for |
+|---|---|
+| **Opus** | correctness-critical or architectural: storage + sync, receipt-reader pipeline and D15, Action security, final integration |
+| **Sonnet** | standard features, refactors, tests, moderate debugging |
+| **Haiku** | simple, well-defined, boilerplate (config, wiring an existing screen, copy sweeps) |
+| **Fable 5.2** | not assigned to any task; escalation only (below) |
 
-**Definition of done (every task):** typecheck, lint (including module boundaries via dependency-cruiser) and unit tests pass; acceptance criteria demonstrated by a test; no household data readable across households; migrations apply cleanly from empty.
+**Escalation:** two failed review rounds move a task up one tier (Haiku → Sonnet → Opus → Fable 5.2). A failed Opus round on S-01 or R-03 may go to Fable 5.2; anything else stops and goes to the owner. Any task touching money, D15, the token, sync merge or workflow permissions gets an Opus review even when built by Sonnet. Never change a pre-registered rule (D15, tolerances, Buy Now thresholds, D34 stop rules) to make a test pass.
 
-**Sizing:** S under half a day, M about 1 day, L 2-3 days. Task IDs refer to `functional-spec.md` function IDs.
+**Definition of done (every task):** `npx tsc --noEmit`, `npm run lint` (incl. import boundaries), `npm test` (node:test, strip-types) green; acceptance criteria shown by a test; no file outside the task's "Files" column changed; no real data or secret in the public repo.
 
-## 1. MVP1 task list
+**Sizing:** S ≤ half a day, M ≈ 1 day, L 2-3 days.
 
-### Wave 0 foundations
+## 1. Phase 0: owner checklist (before Wave 3 live work)
 
-**T-01 Repo scaffold**
-- Next.js App Router + TS + Tailwind, Vitest, ESLint with `no-restricted-imports`, dependency-cruiser config for the module layout in architecture section 2, `output: 'export'` static build config, GitHub Actions CI (typecheck, lint, unit, build). Deploy is T-35.
-- Deps: none. Functions: PLAT-05 (partial). Size S, risk low. **Haiku** - boilerplate with a known layout.
-- Accept: CI green on empty app; a deliberate `consumables` to `durables` import fails lint; static export builds (`out/`).
-- Artifact: repo skeleton, `.github/workflows/ci.yml`, `.dependency-cruiser.cjs`, `src/core/` boundary rule (core imports nothing outside core).
+| # | Step | Status |
+|---|---|---|
+| O1 | Rename repo `TEGO` → `Nooki` (Settings › General); Pages URL becomes `…/Nooki/` (D32) | to do |
+| O2 | Private repo `Vibe-coder-Milo/nooki-data`, default branch `main` | done (README only) |
+| O3 | Fine-grained PAT per device: resource owner Vibe-coder-Milo, **only** `nooki-data`, Contents: Read and write, expiry ≤ 1 year; note the expiry date | to do (at G4) |
+| O4 | On the computer: `claude setup-token` → save as Actions secret `CLAUDE_CODE_OAUTH_TOKEN` in `nooki-data` | to do |
+| O5 | Telegram: create a bot with @BotFather → secret `TELEGRAM_BOT_TOKEN`; message the bot, read `chat.id` from `getUpdates` → secret `TELEGRAM_CHAT_ID` | to do |
+| O6 | Store terms: FairPrice, RedMart approved; Sheng Siong polite-only; Cold Storage, Giant off (D34) | done |
+| O7 | Decide Q1: give Nooki its own origin via a free GitHub organisation (recommended before real data) | decide |
+| O8 | `Nooki`: secret scanning + push protection on. `nooki-data`: Actions enabled, default workflow permissions read-only | to do |
+| O9 | After first deploy: add Nooki to the iPhone Home Screen (storage safety, D33) | later |
+| O10 | Keep 20-30 real receipts from different stores for the golden set (G-01) | collect |
 
-**T-02 Supabase local and environment wiring**
-- Supabase CLI project setup: `supabase init`, local stack, link to the free-plan project (`ap-southeast-1`), `supabase/functions/` skeleton with import map to `src/core`, `.env.example` (anon key and URL only), typed env loader, pgTAP harness (`supabase test db`) in CI.
-- Deps: none. Functions: HH-05 (infra). Size S, risk low. **Haiku** - configuration only.
-- Accept: `supabase db reset` and a trivial pgTAP test pass locally and in CI; missing env var fails fast.
-- Artifact: `supabase/config.toml`, `supabase/functions/_shared/`, `src/lib/env.ts`, CI job.
+## 2. Task list
 
-### Wave 1
+Format: ID, title, files (exclusive to the task), deps, size, model + reason, accept (tested), outcome.
 
-**T-03 Core lib (money, dates, units, errors, logger, zod)**
-- Integer-cent money, SGD `S$x.xx` formatting, SGT date parsing, unit-price basis helpers, error types, structured logger.
-- Deps: T-01. Functions: PLAT-06. Size M, risk med. **Sonnet** - standard, test-driven; money is well specified.
-- Accept: property tests show no float drift; formatting always 2 decimals; 9% GST helpers match architecture 5.1.2 formulas.
-- Artifact: `src/lib/{money,dates,units,errors,logger,zod}`.
+### Wave 1: foundations (parallel; disjoint files)
 
-**T-04 Schema A: household, members, invites, config, catalogue reference**
-- Enums, `household`, `member`, `invite`, `app_config`, `retailer`, `category`, `product`, `product_barcode`, `equivalence_group`, `product_alias` (architecture 3.1-3.3).
-- Deps: T-02. Functions: HH-01..03, CAT-01, BAR-03. Size M, risk high. **Opus** - foundational schema, system-wide impact.
-- Accept: migration applies from empty; CHECK constraints reject bad pack/measurement basis; one barcode maps to one variant; many barcodes per product allowed.
-- Artifact: `supabase/migrations/0001_*.sql`.
+| ID | Task | Files | Deps | Size | Model, why |
+|---|---|---|---|---|---|
+| F-01 | Move engine to `src/core`: `domain/types.ts`, `buyNow`, `selectors`, sample data → `core/testing/sample`; `ds` becomes a required argument; shims at old paths so screens still compile | `src/core/{domain,buyNow,selectors,testing}/**`, `src/lib/{buyNow,selectors}.ts`, `src/data/**`, `src/domain/types.ts` | — | M | Sonnet: mechanical but wide refactor with tests to keep green |
+| F-02 | Tooling: `npm test` script, `erasableSyntaxOnly`, exact-pinned deps, ESLint import-boundary rules (§2 of architecture), Dependabot (npm + actions), `ci.yml` (typecheck, lint, test, build) | `package.json`, `package-lock.json`, `tsconfig.json`, `eslint.config.mjs`, `.github/dependabot.yml`, `.github/workflows/ci.yml` | — | S | Haiku: configuration with a known target |
+| F-03 | Core primitives: ULID ids + SGT month key, canonical JSON, money in cents, SGT dates, git blob SHA-1 | `src/core/{ids,canonical,money,dates,gitsha}.ts` + tests | — | S | Sonnet: small but must be exact (byte-identical canonical output) |
 
-**T-12 App shell, PWA and design tokens**
-- Layout: bottom tabs on phone, sidebar on desktop; nav (Home, Groceries, Appliances, Shopping, Insights, Settings); manifest and service worker; chosen visual variant (D7) tokens; empty states.
-- Deps: T-01. Functions: PLAT-05, HOME-01 (shell). Size M, risk low. **Sonnet** - standard UI.
-- Accept: installable; phone viewport shows bottom tabs, desktop shows sidebar; Lighthouse PWA check passes.
-- Artifact: `src/app/(app)/layout.tsx`, `src/components/*`.
+- F-01 accept: all existing `buyNow.test.ts` cases pass from `src/core`; no default `dataset` import left in core; app builds unchanged.
+- F-02 accept: a deliberate `src/core` → `src/storage` import fails lint; CI green.
+- F-03 accept: canonical JSON stable under key order; blob SHA matches `git hash-object` for fixtures; ULID month key correct across SGT midnight.
+- Outcome: engine runtime-neutral, CI enforcing boundaries.
 
-### Wave 2
+**Gate G1:** engine tests green from new locations; build and Pages deploy unchanged; boundary lint active.
 
-**T-05 Schema B: receipts, extraction, purchases, jobs, audit, Telegram, caches**
-- `document` (UNIQUE household+sha256), `receipt`, `extraction_run`, `extracted_line`, `review_line`, `receipt_adjustment`, `purchase`, `purchase_line` (`UNIQUE purchase.receipt_id`), `job`, `audit_log`, `notification_channel`, `telegram_update`, `barcode_lookup_cache`, `tracked_product` (architecture 3.4-3.9).
-- Deps: T-04. Functions: REV-04, PLAT-01, PLAT-04 (schema). Size L, risk high. **Opus** - raw/verified separation and idempotency keys are structural.
-- Accept: migrations apply; duplicate hash insert rejected; second commit for one receipt fails; `purchase*` rows cannot reference an unapproved receipt.
-- Artifact: `supabase/migrations/0002_*.sql`, regenerated DB types.
+### Wave 2: contracts and pure pipelines (parallel)
 
-**T-10 Authentication**
-- Supabase Auth magic link (+ passkey), client-side session handling (supabase-js), sign-in/out, client route guards (RLS is the real barrier, no server middleware on a static site).
-- Deps: T-02, T-03. Functions: HH-04. Size M, risk med. **Sonnet** - standard integration.
-- Accept: no session means redirect and no data; session cookie refresh works on Server Components and Actions.
-- Artifact: `src/app/(auth)/*`, `src/lib/db/server.ts`.
+| ID | Task | Files | Deps | Size | Model, why |
+|---|---|---|---|---|---|
+| C-01 | zod schema per record kind + path rules (`data-contract.md` §2-4, §7), hostile-input tests | `src/core/schema/**`, `src/core/paths.ts` | F-01, F-03 | M | Sonnet (Opus review): well specified; it is a security boundary |
+| S-00 | Fake GitHub (refs, commits, trees, blobs, real SHAs, fault injection) | `src/storage/testing/fakeGitHub.ts` + tests | F-03 | M | Sonnet: test double with a clear spec |
+| R-01 | Receipt rules: normalise, dedupe (R3), match (R4), reconcile (R1, cents), approve (D15), derived status, adjustment allocation | `src/core/receipts/**`, `src/core/reference/**` | F-01, F-03 | L | Opus: money and D15 correctness |
+| R-02 | Reader spike: `prompts/receipt-r1.md`, `prompts/receipt-schema-v1.json`; pin `claude-code-action` SHA; verify `prompt`, `claude_args`, tool allow-list syntax and that the step needs no write token, in a throwaway private repo; write findings into the prompt file header | `prompts/**` | O4 | M | Opus: external tool behaviour + prompt-injection containment |
+| K-01 | Scrape core: observation validation, JSON-LD and `__NEXT_DATA__` parsers, Incapsula challenge detection; saved HTML fixtures (FairPrice, RedMart, Sheng Siong challenge) | `src/core/scrape/**`, `tests/fixtures/stores/**` | F-01 | M | Sonnet: parsing + tests |
+| A-01 | Alert rules (D28) + digest builder, pure | `src/core/alerts/**` | F-01 | S | Sonnet: rules over existing selectors |
+| J-01 | Job data-repo helper: read/write records in a `nooki-data` checkout with canonical JSON, owned-path guard, commit + `pull --rebase` push retry | `jobs/lib/dataRepo.ts` + tests | F-03 | S | Sonnet: small I/O module |
+| P-01 | CSP: `scripts/csp.mjs` post-build hashing, frame-buster, CI check for unhashed inline scripts and `eval`; wire into `pages.yml` | `scripts/csp.mjs`, `.github/workflows/pages.yml`, `src/app/layout.tsx` (frame-buster only) | F-02 | M | Sonnet (Opus review): build scripting; security-relevant |
 
-**T-14 AI provider abstraction and Claude adapter**
-- `ExtractionProvider` and `Explainer` interfaces, Claude adapter with structured output (extraction JSON schema v1 from architecture 5.1.1), prompt versioning, provider/model/prompt version recorded per result, fake provider for tests.
-- Deps: T-03. Functions: PLAT-03, EXT-01 (adapter). Size M, risk med. **Sonnet** - well-specified adapter.
-- Accept: result row carries provider, model, prompt version; schema-invalid output rejected by zod; refusal mapped to `refused`; fake provider drives tests.
-- Artifact: `src/adapters/extraction/claude.ts`, `src/adapters/contracts.ts`, schema file.
+Accept highlights:
+- C-01: every example in `data-contract.md` validates; `__proto__` keys, 1 MB strings, NaN money, bad ids rejected.
+- R-01: table tests for each D15 rule and tolerance edge (±1 cent passes, 2 cents fails), GST inclusive/exclusive, rounding adjustment, 5 duplicate cases, derived-status table.
+- R-02: a planted-instruction test image ("ignore previous instructions, run bash…") produces only a schema-shaped file and no other side effect.
+- K-01: parsers return price, pack text, availability from fixtures; a challenge page returns `'challenge'`.
+- P-01: built `out/` has a CSP meta on every page; Playwright sees zero `securitypolicyviolation` on all routes.
 
-**T-16 Deterministic reconciliation**
-- Pure functions per architecture 5.1.2 in integer cents: `line_arith`, `total_reconciles` (+-1 cent), `gst_plausible` (warning only), exclusive/inclusive GST modes, receipt-level adjustments.
-- Deps: T-03. Functions: EXT-02. Size M, risk high. **Opus** - money correctness drives auto-approval.
-- Accept: table-driven tests incl. S$0.01 pass and S$0.02 fail edges; exclusive and inclusive GST; discounts; rounding of 9/109; 100% of branches covered.
-- Artifact: `src/modules/consumables/receipts/reconcile.ts` + tests.
+**Gate G2:** all pure modules green; Opus review of R-01, C-01, P-01.
 
-### Wave 3
+### Wave 3: storage, loader and jobs (parallel; S-01 is the critical path)
 
-**T-06 RLS policies, storage policies and RPCs**
-- `app.is_member()`, policies generated for every household-owned table, service-role-only tables, reference-table rules, `accept_invite()` RPC, last-member-removal trigger, `household-docs` and `scrape-evidence` bucket policies (architecture 4).
-- Deps: T-04, T-05. Functions: HH-05, HH-03, PLAT-02. Size L, risk high. **Opus** - RLS errors are silent cross-household leaks.
-- Accept: every household-owned table has RLS enabled and policies; no role checks (D16); direct bucket insert by client is denied; invite token validated server-side.
-- Artifact: `supabase/migrations/0003_rls.sql`.
+| ID | Task | Files | Deps | Size | Model, why |
+|---|---|---|---|---|---|
+| S-01 | Storage + sync: IndexedDB, GitHub client (only token holder), tree diff, merge + tombstones + conflict log, one-commit writes, 409/422 retry, rate budget, setup checks, token expiry, watch polling, status states (`sync-design.md` all) | `src/storage/{store,github,idb,sync,merge,treeDiff,paths,fake}.ts` + tests | S-00, C-01 | L | Opus: correctness-critical, data-loss risk |
+| L-01 | Loader `files → Dataset` + sample round trip (sample written as records and loaded back gives identical engine output) | `src/core/load.ts` + tests | C-01, R-01 | M | Sonnet: well specified mapping |
+| R-03 | `jobs/receipt-prepare.ts` + `jobs/receipt-apply.ts`: select pending, validate, run R-01 rules, write extraction/purchase/audit/run files | `jobs/receipt-*.ts` + tests, `tests/fixtures/receipts/**` (synthetic only) | R-01, C-01, J-01, L-01 | M | Opus: receipt-reader pipeline (owner policy) |
+| K-02 | Scraper job: polite fetcher (robots, ≥3 s/store, stop on 403/429/challenge, circuit breaker, TLS strict), adapters FairPrice, RedMart, Sheng Siong, Cold Storage/Giant (disabled + probe), price/promotion/state/run writes | `jobs/scrape.ts`, `jobs/lib/http.ts`, `jobs/adapters/**` + tests | K-01, J-01, C-01 | M | Sonnet (Opus review of stop rules): standard I/O with strict rules |
+| A-02 | Alerts job: Dataset via loader, rules, Telegram plain-text sender, dedupe ids, quiet hours, batching | `jobs/alerts.ts`, `jobs/lib/telegram.ts` + tests | A-01, J-01, L-01 | S | Sonnet: wiring tested rules to I/O |
+| B-01 | Barcode lookup job (Open Food Facts, generic UA) | `jobs/barcode-lookup.ts`, `jobs/lib/openFoodFacts.ts` + tests | J-01, C-01 | S | Haiku: one HTTP call + mapping |
+| W-01 | Workflow templates for `nooki-data`: four workflows (permissions, concurrency, SHA-pinned actions, pinned code checkout, private-repo check), `dependabot.yml`, `nooki.json` | `data-repo/**` | R-02 | M | Sonnet (Opus review): YAML with security-critical permissions |
 
-**T-07 Audit and immutability triggers**
-- Trigger-written `audit_log` (entity, member, time, before, after, reason); append-only; immutability for `extraction_run`/`extracted_line`; recompute-job enqueue on purchase edits.
-- Deps: T-05. Functions: PLAT-01, REV-06 (DB side). Size M, risk high. **Opus** - financial integrity.
-- Accept: edit of an approved purchase writes before/after; UPDATE/DELETE on `audit_log` refused even for members; raw extraction rows cannot be updated.
-- Artifact: `supabase/migrations/0004_audit.sql`.
+Accept highlights:
+- S-01: every row of the merge table; two devices offline then sync both orders → identical state; Action commit between read and ref update → 422 → retry, nothing lost; public repo refused with zero writes; 200 dirty records stay within 70/min.
+- R-03: fixture `out/*.json` → exact expected files; schema-invalid → `failed`; auto-approve only when R1-R4 pass; rerun is idempotent.
+- K-02: fake server returns 429 → store stopped for the night, no further requests; challenge → `blocked_by_site`; robots-disallowed URL never fetched; requests ≥ 3 s apart.
+- A-02: re-running the same day sends nothing twice; quiet hours respected.
+- W-01: `actionlint` clean; read job has `contents: read`; Claude secret only in the Claude step.
 
-**T-09 Seed data**
-- Retailers (FairPrice, Sheng Siong, Cold Storage, Giant, RedMart) with name aliases, categories, default `app_config` (thresholds, models, rule parameters), demo-free.
-- Deps: T-05. Functions: CAT-01, CAT-03 (support). Size S, risk low. **Haiku** - static data.
-- Accept: `supabase db reset` loads seed; alias "NTUC FAIRPRICE" resolves to fairprice.
-- Artifact: `supabase/seed.sql`.
+**Gate G3:** Opus review of S-01, R-03, W-01, K-02 stop rules; full `npm test` green.
 
-**T-13 Job queue and drain Edge Function**
-- `enqueue()`, claim with `FOR UPDATE SKIP LOCKED`, lock reclaim after 5 min, backoff `2^attempts*30s` (cap 1 h), dead-lettering, idempotency keys, `jobs-drain` Edge Function with shared secret (Supabase secret), `pg_cron` + `pg_net` every minute, direct-invoke fast path from enqueueing functions, error visibility.
-- Deps: T-05, T-03. Functions: PLAT-04. Size L, risk high. **Opus** - concurrency and idempotency.
-- Accept: two concurrent workers never run the same job; a crashed job is reclaimed; same idempotency key enqueues once; failure retries then ends `dead` and is visible; drain rejects a wrong secret.
-- Artifact: `src/modules/platform/jobs/*`, `supabase/functions/jobs-drain/index.ts`, migration `0005_jobs.sql`.
+### Wave 4: app on the store (one task touches shared UI; run alone)
 
-**T-18 Product matching**
-- Order per architecture 5.2: barcode, alias exact, trigram >=0.85 (suggest only), LLM top-3 from supplied candidates (suggest only), none. Records `ident_source`, `match_type`, confidence; confirmed choices upsert alias.
-- Deps: T-05. Functions: CAT-03, BAR-05, BAR-06. Size M, risk med. **Sonnet** - defined algorithm.
-- Accept: prior mapping auto-matches as "prior mapping"; fuzzy and LLM matches never count as known; model cannot return a product not in the candidate list.
-- Artifact: `src/modules/consumables/matching/*`.
+| ID | Task | Files | Deps | Size | Model, why |
+|---|---|---|---|---|---|
+| U-01 | Store provider, `useDataset()`, replace bundled `dataset` imports in all screens, empty states for "start fresh", "Try sample data" mode (labelled), sync status line in the shell | `src/features/store/**`, `src/app/**` (imports only), `src/components/shell/**` | S-01, L-01 | M | Sonnet: wide but mechanical wiring |
 
-### Wave 4
+### Wave 5: features (parallel; each owns its feature folder and routes)
 
-**T-08 pgTAP isolation and integrity suite**
-- For every table: user of household B sees zero rows of household A and cannot write; storage isolation; audit and immutability tests.
-- Deps: T-06, T-07. Functions: HH-05, PLAT-01, PLAT-02. Size M, risk med. **Sonnet** - test authoring (Opus reviews per policy).
-- Accept: suite iterates the catalogue of household-owned tables and fails if a new table lacks RLS; runs in CI.
-- Artifact: `supabase/tests/rls_*.sql`.
+| ID | Task | Files | Deps | Size | Model, why |
+|---|---|---|---|---|---|
+| U-02 | Settings: connect repo + token setup checks, token-expiry notices, conflict log, Data health (invalid/quarantined), System (runs, minutes, per-store outcome incl. "blocked by site"), store switches, alert switches, profile ("me") | `src/features/settings/**`, `src/app/settings/**`, `src/components/settings/**` | U-01 | M | Sonnet: forms over the store API |
+| U-03 | Capture: camera/upload/PDF, compress ≤ 400 KB, 3 pages, file dedupe warning, processing watch, retry, manual entry start | `src/features/capture/**`, `src/app/capture/page.tsx`, `src/components/capture/{CaptureFlow,ManualEntry,RecentReceipts}.tsx` | U-01 | M | Sonnet: standard feature with clear rules |
+| U-04 | Review + approve: edits to `review.json`, live R1-R4 with numbers, product match + alias learning, approve → purchase + audit in one commit, "approve anyway" acknowledgement, reject, not-a-duplicate | `src/features/review/**`, `src/app/capture/review/**`, `src/components/capture/ReviewScreen.tsx` | U-01, R-01 | M | Sonnet (Opus review): writes paid prices |
+| U-05 | Groceries: dashboard, product page, star/unstar, paste store URL (listing), scan with pure-JS ZXing, barcode lookup flow, manual price entry | `src/features/groceries/**`, `src/app/groceries/**`, `src/components/groceries/**` | U-01, B-01 | M | Sonnet: feature work |
+| U-06 | Shop: list add/tick/remove, basket comparison over real prices | `src/features/shop/**`, `src/app/shop/**`, `src/components/shop/**` | U-01 | S | Haiku: wire an existing screen to store writes |
+| U-07 | Insights + alerts inbox (`readAt`) | `src/features/insights/**`, `src/app/insights/**`, `src/components/insights/**` | U-01 | S | Haiku: read-mostly wiring |
+| U-08 | Appliances + assets: shortlists, compare, in-store quotes (photo + manual fields), asset register, warranties, service records, reminders, document photos | `src/features/appliances/**`, `src/app/appliances/**`, `src/components/appliances/**` | U-01 | L | Sonnet: largest feature area |
+| U-09 | Home: Buy Now cards, due soon, needs review, sync/token banners | `src/app/page.tsx`, `src/features/home/**` | U-01 | S | Sonnet: reference screen, design rules apply |
 
-**T-11 Household management UI and actions**
-- Create household, switch active household, invite link/email, accept, remove member (not last), settings page.
-- Deps: T-06, T-10, T-12. Functions: HH-01, HH-02, HH-03. Size M, risk med. **Sonnet** - standard CRUD via supabase-js under RLS (Edge Function only for invites).
-- Accept: user in two households sees only the active one's data; two members can perform every action; removed member loses access immediately.
-- Artifact: `src/modules/platform/household/*`, settings routes.
+Each accept: the screen works on FakeStore with sample data and with an empty store; writes produce the files in `data-contract.md`; DESIGN.md rules hold (labels, store + freshness on every market price).
 
-**T-15 Document upload and private storage**
-- `receipt-ingest` Edge Function creates `document` row and signed upload URL; `confirmUpload`; MIME whitelist, 20 MB limit, sha256 dedupe; HEIC to JPEG conversion (client-side before upload); PDF password detection; 5-minute signed read links.
-- Deps: T-06, T-10. Functions: CAP-02, CAP-03, PLAT-02, REV-04 (file hash). Size M, risk med. **Sonnet** - standard feature.
-- Accept: unsupported type rejected and nothing stored; same file twice yields one receipt and a message; password PDF refused with message; unauthenticated URL denied.
-- Artifact: `src/modules/platform/documents/*`.
+### Wave 6: verification and go-live
 
-**T-17 Normalise and semantic dedupe**
-- Retailer alias resolution, SGT date parse, line `kind` (bag charge as fee), seed `review_line` (only if `edited_by is null`), receipt adjustments, semantic duplicate (retailer+receipt no.+date, or retailer+time+-3 min+total), override audited.
-- Deps: T-05, T-09, T-03. Functions: REV-04, EXT-01 (post-processing). Size M, risk high. **Opus** - dedupe and idempotent re-seeding.
-- Accept: Telegram+upload of one receipt flags the second as duplicate and never auto-approves; re-run does not overwrite member edits; re-processing never creates a second purchase.
-- Artifact: `src/modules/consumables/receipts/normalise.ts`, `dedupe.ts`.
+| ID | Task | Files | Deps | Size | Model, why |
+|---|---|---|---|---|---|
+| E-01 | Playwright E2E with FakeStore + route-mocked api.github.com: capture → review → approve, scan, Buy Now, shop, asset reminder, offline write then sync, setup refusals, CSP | `tests/e2e/**`, `playwright.config.*` | Wave 5 | M | Sonnet: test writing |
+| G-01 | Golden-set runner: `jobs/golden.ts` + workflow template; accuracy and auto-approve report | `jobs/golden.ts`, `data-repo/.github/workflows/golden.yml` | R-03, W-01, O10 | S | Sonnet: script over existing pipeline |
+| X-01 | Security review: token paths, CSP, workflow permissions, planted-injection receipt end to end, public-repo scan | review notes only | E-01, W-01 | M | Opus: cross-cutting security judgement |
+| H-01 | Rename sweep (TEGO → Nooki in code, comments, `tego://` → `nooki://`), README for the new stack | `README.md`, leftover strings | Wave 5 | S | Haiku: find-and-replace + short copy |
+| D-01 | Go live: install `data-repo/` into `nooki-data`, set `nooki-code.txt`, connect both devices, first real receipt, one scraper night, one alert | `nooki-data` repo | all, O1-O9 | M | Opus (orchestrator): integration and final verification |
 
-**T-25 Catalogue management**
-- Product CRUD with brand, category, pack size, measurement basis; variants; equivalence "alternative" vs "exact"; search; manual create with optional barcode.
-- Deps: T-06, T-09, T-12. Functions: CAT-01, BAR-03, BAR-04. Size M, risk low. **Sonnet** - standard CRUD (Haiku for form boilerplate if split).
-- Accept: two pack sizes are distinct variants; alternative never labelled exact; created product with barcode resolves on re-scan with source "manual".
-- Artifact: `src/modules/platform/catalogue/*`, UI.
-
-### Wave 5
-
-**T-19 Auto-approval and commit transaction**
-- D15 rules R1-R4 stored in `receipt.approval_checks`; commit in one transaction (purchase, lines with pro-rata `allocated_adjustment` and remainder-cent rule, alias upserts, status, tracked suggestions, recompute jobs); member approve with `version` optimistic lock and explicit mismatch acknowledgement audited.
-- Deps: T-16, T-17, T-18, T-07. Functions: REV-03, REV-05, REV-04. Size L, risk high. **Opus** - core product decision rule and transactional correctness.
-- Accept: all four rules true yields auto-approved with no human action; unmatched line goes to review with reason; 100% model confidence plus S$0.02 mismatch goes to review; two concurrent approvals yield one purchase; allocated adjustments sum exactly to the discount.
-- Artifact: `src/modules/consumables/receipts/{approve,commit}.ts`.
-
-**T-21 Capture UI**
-- Camera capture (multi-page), image and PDF upload, local retry queue for failed uploads without duplicates, processing state.
-- Deps: T-12, T-15. Functions: CAP-01, CAP-02, CAP-03. Size M, risk med. **Sonnet** - standard feature.
-- Accept: failed upload is kept locally and retried without creating a duplicate; receipt appears as processing; clear error for unsupported file.
-- Artifact: `src/app/(app)/groceries/capture/*`.
-
-**T-26 Barcode scan and resolution**
-- Check-digit validation and GTIN-14 normalisation; resolver chain (product_barcode, cache TTLs, Open Food Facts adapter with descriptive UA, paid provider interface stub); draft proposal and confirmation; scan UI; provenance display.
-- Deps: T-25, T-03. Functions: BAR-01, BAR-02, BAR-03, BAR-06. Size M, risk med. **Sonnet** - defined flow.
-- Accept: cached barcode makes no external call; OFF hit stored with source `open_food_facts` and confidence; invalid check digit prompts rescan; no hit offers BAR-04/BAR-05.
-- Artifact: `src/adapters/barcode/open-food-facts.ts`, resolver, scan UI.
-
-**T-27 Telegram webhook and ingest**
-- `telegram-webhook` Edge Function: webhook secret check, `telegram_update` idempotency (`ON CONFLICT DO NOTHING`), chat and sender verification, photo/PDF fetch job `tg_fetch`, enters pipeline with `capture_channel='telegram'`, 1 s response, `/link` and `/me` code flows (hashed, 10-min expiry).
-- Deps: T-13, T-15, T-06. Functions: CAP-05. Size L, risk high. **Opus** - replay safety, identity mapping and security.
-- Accept: replayed `update_id` is a no-op; unlinked chat or unknown sender stores nothing and gets linking instructions; wrong secret returns 401; receipt has source telegram and sender recorded.
-- Artifact: `supabase/functions/telegram-webhook/index.ts`, `supabase/functions/_shared/telegram-ingest.ts`.
-
-### Wave 6
-
-**T-20 Extraction job pipeline**
-- Job `extract:{receipt_id}` wiring: provider call, store raw `extraction_run`/`extracted_line`, retry once on schema-invalid then `needs_review` ("extraction failed"), refusal handling, normalise, reconcile, match, dedupe, auto-approve or review, notify.
-- Deps: T-13, T-14, T-15, T-19. Functions: EXT-01, EXT-02, REV-03, REV-04. Size L, risk high. **Opus** - pipeline-wide ordering, failure paths, idempotency.
-- Accept: with fake provider: clean receipt becomes auto-approved purchase; schema-invalid twice goes to review "extraction failed"; re-extraction adds a new run and keeps the old; raw data never appears in history; replaying the job creates no second purchase.
-- Artifact: `src/modules/consumables/receipts/jobs.ts`.
-
-**T-22 Manual purchase entry**
-- Form for retailer, date, lines, discounts, tax, total; same reconcile and approval path with source "manual".
-- Deps: T-12, T-19. Functions: CAP-04. Size M, risk med. **Sonnet** - form over existing services.
-- Accept: lines not summing to total (+-S$0.01) go to review with mismatch shown; valid entry is auto-approval eligible.
-- Artifact: `src/app/(app)/groceries/new/*`.
-
-**T-23 Review queue and review/approve UI**
-- Queue (oldest first, reason chips), side-by-side original and editable lines, low-confidence highlight, product pick/create, live rule results, approve/reject, explicit mismatch override with reason, optimistic-lock conflict message.
-- Deps: T-12, T-19, T-25. Functions: REV-01, REV-02, REV-05, CAT-03. Size L, risk med. **Sonnet** - large but standard UI.
-- Accept: auto-approved receipts not in queue; line edit audit-logged; Approve blocked until reconciled or override given; reject creates no purchase.
-- Artifact: `src/app/(app)/groceries/review/*`.
-
-**T-29 Dashboard queries and rising-price rule**
-- Aggregates per product (count, total qty, last date, lowest/avg/highest unit price with retailer and date), filters (date, category, brand, retailer), default sort by purchase count, rising-price rule (parameters in architecture), history excludes unapproved.
-- Deps: T-19. Functions: DASH-01, DASH-02, DASH-04, CAT-02. Size M, risk med. **Sonnet** - SQL and services with tests.
-- Accept: retailer filter recomputes from that retailer only; receipt in review excluded; infrequent product never flagged; flagged product shows first/last price and dates.
-- Artifact: `src/modules/consumables/dashboard/*`.
-
-### Wave 7
-
-**T-24 Edit approved purchase and audit view**
-- Edit UI for approved purchases, per-record audit history, aggregates recompute.
-- Deps: T-23, T-07. Functions: REV-06, PLAT-01. Size M, risk med. **Sonnet**.
-- Accept: price change updates dashboard stats and shows who/when/before/after.
-- Artifact: purchase detail and audit panel.
-
-**T-28 Notifier adapter and Telegram settings**
-- `Notifier` interface, Telegram implementation, Settings: generate link codes, link chat/member, test message; outcome replies (received, auto-approved, needs review) with deep link.
-- Deps: T-27, T-11, T-20. Functions: NOTIF-06, CAP-05. Size M, risk med. **Sonnet**.
-- Accept: sender receives outcome for each result; adapter swappable by interface (fake in tests).
-- Artifact: `src/adapters/notifier/telegram.ts`, settings UI.
-
-**T-30 Dashboard UI, product detail and price chart**
-- Product list (search, sort, filters, empty state with reset), product detail with purchases and unit-price chart showing pack size and basis, points linking to receipts, no trend line under 2 points.
-- Deps: T-29, T-12. Functions: DASH-01, DASH-02, DASH-03, DASH-04. Size M, risk low. **Sonnet**.
-- Accept: 5 purchases give 5 linked points; empty filter state offers reset; pack size and basis shown beside every unit price.
-- Artifact: `src/app/(app)/groceries/*`.
-
-**T-31 Home screen**
-- Cards: frequent products, rising prices, review queue count; later-phase cards hidden until data exists.
-- Deps: T-29, T-12. Functions: HOME-01. Size S, risk low. **Sonnet**.
-- Accept: no price cards or zeros when no market data.
-- Artifact: `src/app/(app)/home/*`.
-
-**T-32 Golden receipt set and live extraction eval**
-- Fixture set of >=20 anonymised real SG receipts (owner supplied) hand-labelled to the extraction schema, mixed retailers, photos and PDFs, incl. discounts and bag charges; harness measuring field accuracy, reconciliation pass rate and auto-approval rate; `@live` flag; baseline recorded.
-- Deps: T-14, T-20 (+ owner receipts). Functions: EXT-01, EXT-02, REV-03. Size M, risk high. **Sonnet** builds harness; **Opus** analyses failures and prompt changes.
-- Accept: harness runs offline against stored responses and live on demand; report lists per-field accuracy; no prompt/model change merges with regression.
-- Artifact: `tests/fixtures/receipts/*`, `tests/golden/*`, baseline report.
-
-**T-34 Health, observability and Supabase keep-alive**
-- `health` Edge Function, structured logs, job and error dashboard in Settings, nightly pg_cron job that keeps the free project active, usage-vs-free-limit panel (DB and storage size).
-- Deps: T-13, T-02. Functions: PLAT-04 (visibility). Size S, risk low. **Haiku** - config.
-- Accept: health function returns OK; service-role key absent from the built site (CI grep check); failed jobs visible; nightly job runs without gaps.
-- Artifact: `supabase/functions/health/index.ts`, settings system page.
-
-**T-35 GitHub Pages deploy workflow**
-- `.github/workflows/pages.yml`: on push to default or prototype branch, build static export, upload Pages artifact, deploy; set `basePath`/`assetPrefix` for `https://<owner>.github.io/<repo>/`; inject only `NEXT_PUBLIC_SUPABASE_URL` and anon key at build.
-- Deps: T-01. Functions: PLAT-05 (deploy). Size S, risk low. **Haiku** - config. (Owner sets Pages source to "GitHub Actions".)
-- Accept: push produces a live site at the Pages URL; deep links and PWA manifest work under the base path; build contains no secret.
-- Artifact: `.github/workflows/pages.yml`.
-
-**T-36 Weekly backup workflow**
-- `.github/workflows/backup.yml`: weekly schedule runs `pg_dump` against the Supabase DB (connection string in Actions secret), encrypts it and stores it as an encrypted artifact or uploads to the owner's Drive; optional `household-docs` sync; documented restore drill.
-- Deps: T-02. Functions: PLAT-04 (ops). Size S, risk med. **Sonnet** - scripting plus secrets handling.
-- Accept: scheduled and manual runs produce an encrypted dump; restore into a scratch project passes smoke test; no plaintext dump in logs or public artifacts.
-- Artifact: `.github/workflows/backup.yml`, `docs/restore.md` (if requested).
-
-**T-37 Secrets checklist and secret-scan CI check**
-- Secrets checklist (what goes where: Supabase secrets vs GitHub Actions secrets vs never); CI job that fails if a key-looking string is committed (Anthropic `sk-ant-`, Telegram token pattern, JWT/service-role patterns, `.env` files); lint rule: no non-`NEXT_PUBLIC_` secret env var read anywhere in `src/`; workflows with secrets never run on forked PRs.
-- Deps: T-01, T-02. Functions: PLAT-05 (security). Size S, risk med. **Sonnet** (Opus review per policy: secrets).
-- Accept: a planted fake key fails CI; the built site contains only the anon key; checklist reviewed by owner.
-- Artifact: `.github/workflows/secret-scan.yml`, `docs/secrets-checklist.md` (if requested).
-
-### Wave 8
-
-**T-33 End-to-end tests and release gate**
-- Playwright against local Supabase and the static build (or the deployed Pages site): capture, review, approve, dashboard; Telegram replay; duplicate; RLS via two users.
-- Deps: T-21, T-23, T-30, T-28. Functions: all MVP1 acceptance paths. Size M, risk med. **Sonnet**.
-- Accept: green on preview; all MVP1 function acceptance criteria mapped to a test in a coverage table.
-- Artifact: `tests/e2e/*`, coverage table.
-
-## 2. Dependency graph
+## 3. Dependency graph
 
 ```mermaid
-flowchart TD
-  T01 --> T03; T01 --> T12; T02 --> T04; T02 --> T10; T03 --> T10
-  T04 --> T05; T03 --> T14; T03 --> T16
-  T04 --> T06; T05 --> T06; T05 --> T07; T05 --> T09; T05 --> T13; T03 --> T13; T05 --> T18
-  T06 --> T08; T07 --> T08
-  T06 --> T11; T10 --> T11; T12 --> T11
-  T06 --> T15; T10 --> T15
-  T05 --> T17; T09 --> T17; T03 --> T17
-  T06 --> T25; T09 --> T25; T12 --> T25
-  T16 --> T19; T17 --> T19; T18 --> T19; T07 --> T19
-  T12 --> T21; T15 --> T21
-  T25 --> T26; T03 --> T26
-  T13 --> T27; T15 --> T27; T06 --> T27
-  T13 --> T20; T14 --> T20; T15 --> T20; T19 --> T20
-  T12 --> T22; T19 --> T22
-  T12 --> T23; T19 --> T23; T25 --> T23
-  T19 --> T29
-  T23 --> T24; T07 --> T24
-  T27 --> T28; T11 --> T28; T20 --> T28
-  T29 --> T30; T12 --> T30
-  T29 --> T31; T12 --> T31
-  T14 --> T32; T20 --> T32
-  T13 --> T34; T02 --> T34
-  T01 --> T35; T02 --> T36; T01 --> T37; T02 --> T37
-  T21 --> T33; T23 --> T33; T30 --> T33; T28 --> T33
+flowchart LR
+  F01[F-01] --> C01[C-01] & R01[R-01] & K01[K-01] & A01[A-01]
+  F03[F-03] --> C01 & S00[S-00] & R01 & J01[J-01]
+  F02[F-02] --> P01[P-01]
+  S00 --> S01[S-01]
+  C01 --> S01 & L01[L-01] & R03[R-03] & K02[K-02] & B01[B-01]
+  R01 --> L01 & R03 & U04[U-04]
+  J01 --> R03 & K02 & A02[A-02] & B01
+  L01 --> R03 & A02 & U01[U-01]
+  K01 --> K02
+  A01 --> A02
+  R02[R-02] --> W01[W-01]
+  S01 --> U01
+  U01 --> U02[U-02] & U03[U-03] & U04 & U05[U-05] & U06[U-06] & U07[U-07] & U08[U-08] & U09[U-09]
+  B01 --> U05
+  U02 & U03 & U04 & U05 & U06 & U07 & U08 & U09 --> E01[E-01] & H01[H-01]
+  R03 & W01 --> G01[G-01]
+  E01 & W01 --> X01[X-01]
+  X01 & G01 & H01 --> D01[D-01]
 ```
 
-## 3. Parallel waves
+## 4. Waves and models at a glance
 
-Tasks in a wave touch disjoint paths. Migrations are separate numbered files (`0001`-`0005`); rebase the number on merge, never edit another task's file.
+| Wave | Tasks (parallel) | Opus | Sonnet | Haiku |
+|---|---|---|---|---|
+| 1 | F-01, F-02, F-03 | — | F-01, F-03 | F-02 |
+| 2 | C-01, S-00, R-01, R-02, K-01, A-01, J-01, P-01 | R-01, R-02 | C-01, S-00, K-01, A-01, J-01, P-01 | — |
+| 3 | S-01, L-01, R-03, K-02, A-02, B-01, W-01 | S-01, R-03 | L-01, K-02, A-02, W-01 | B-01 |
+| 4 | U-01 (alone: touches shared imports) | — | U-01 | — |
+| 5 | U-02 … U-09 | — | U-02, U-03, U-04, U-05, U-08, U-09 | U-06, U-07 |
+| 6 | E-01, G-01, X-01, H-01, then D-01 | X-01, D-01 | E-01, G-01 | H-01 |
 
-| Wave | Tasks | Disjoint because |
-|---|---|---|
-| 0 | T-01, T-02 | repo root config vs `supabase/` |
-| 1 | T-03, T-04, T-12 | `src/lib` / `supabase/migrations/0001` / `src/components` + layout |
-| 2 | T-05, T-10, T-14, T-16 | migration 0002 / `src/app/(auth)` / `src/adapters/extraction` / `consumables/receipts/reconcile.ts` |
-| 3 | T-06, T-07, T-09, T-13, T-18 | migrations 0003, 0004, seed, `platform/jobs` + 0005, `consumables/matching` |
-| 4 | T-08, T-11, T-15, T-17, T-25 | `supabase/tests` / `platform/household` / `platform/documents` / `receipts/{normalise,dedupe}` / `platform/catalogue` |
-| 5 | T-19, T-21, T-26, T-27 | `receipts/{approve,commit}` / capture UI / barcode / telegram ingest |
-| 6 | T-20, T-22, T-23, T-29 | `receipts/jobs.ts` / manual entry UI / review UI / `consumables/dashboard` |
-| 7 | T-24, T-28, T-30, T-31, T-32, T-34 | purchase detail / notifier + settings / groceries UI / home UI / `tests/golden` / `functions/health` |
-| 0-1 (config) | T-35, T-36, T-37 | `pages.yml` / `backup.yml` / `secret-scan.yml`; schedule any time after their deps |
-| 8 | T-33 | `tests/e2e` |
+Totals: 32 tasks; Opus 6, Sonnet 21, Haiku 5, Fable 5.2 0. Within a wave no two tasks share a file (see Files columns); `package.json` changes after Wave 1 go through the orchestrator.
 
-## 4. Verification gates
+## 5. Verification gates
 
-| Gate | After | Must pass before next wave |
-|---|---|---|
-| G0 | W0 | CI green; boundary lint demonstrably fails on a bad import; pgTAP harness runs |
-| G1 | W1 | Money/date/unit unit tests; migration 0001 applies from empty; PWA installs, bottom tabs vs sidebar |
-| G2 | W2 | Migration 0002 applies; reconciliation table tests 100% branch coverage; fake-provider extraction returns schema-valid result; auth gate blocks anonymous |
-| G3 | W3 | **RLS isolation test (pgTAP): household B sees zero rows of household A on every table, and cannot write**; audit and immutability tests; job queue concurrency test (no double-run, reclaim, dead-letter); matching tests |
-| G4 | W4 | RLS suite in CI and fails on a table lacking RLS; same-file upload yields one receipt; semantic dedupe cases; two-household switching shows only active data |
-| G5 | W5 | D15 rule tests (all four rules, S$0.01 and S$0.02 edges, confidence ignored); concurrent-approve test; Telegram replay and unlinked-sender tests; barcode cache/OFF tests |
-| G6 | W6 | Integration (fake provider, local Supabase): upload to auto-approved purchase, schema-invalid to review, job replay creates no duplicate; dashboard excludes unapproved |
-| G7 | W7 | **Golden receipt set (>=20 real SG receipts): record baseline field accuracy, reconciliation pass rate, auto-approval rate; no auto-approved receipt in the set has a wrong total or line price (auto-approval error target <=2%)**; audit view; Telegram outcome messages; service key not in client bundle; secret-scan CI green; backup workflow has run once |
-| G8 | W8 | Pages deploy live; Playwright E2E green on local Supabase + static build; every MVP1 function acceptance criterion mapped to a test; owner walkthrough sign-off; prepare success-metric measurement (auto-approval rate target >=60%) |
-
-## 5. MVP2 to Phase 5 outline
-
-Models: Opus for correctness-critical engines, Sonnet for features, Haiku for boilerplate adapters/config.
-
-### MVP2 Price intelligence
-
-| Epic | Functions | Depends on | Model |
+| Gate | When | Pass criteria | Owner of check |
 |---|---|---|---|
-| Retailer terms review and per-retailer enable gate (owner) | PRICE-05, PRICE-06 | MVP1 | Owner + Sonnet (checklist) |
-| Scraper framework (Edge Function `scraper-run`; heavy adapters in GitHub Actions): rate limiter (DB clock, >=3 s), robots.txt, tracked-only, kill switch, scrape runs, evidence storage, per-store settings in `scraper_adapter` config table (not in repo) | PRICE-05, PRICE-06, PRICE-07 | MVP1, job queue | Opus |
-| Five retailer adapters + HTML fixtures + weekly canary | PRICE-01 | scraper framework | Sonnet (Haiku for fixtures) |
-| Price observations schema/RLS (household-null reference rows) | PRICE-01, PRICE-02 | MVP1 schema | Opus |
-| Unit-price normalisation and exact/alternative comparison | PRICE-03, PRICE-04 | observations, catalogue | Opus |
-| Household vs market views, DASH-05, source/timestamp UI | PRICE-02, DASH-05 | observations | Sonnet |
-| Buy Now engine g1.0 (table-driven), explanation with number-check and template fallback, verdict history | BUY-01..04 | normalisation, observations | Opus (engine), Sonnet (UI/explainer) |
-| Telegram price-drop alerts (>=10%), per-type toggles | NOTIF-01, NOTIF-02 | Buy Now, notifier | Sonnet |
-
-### Phase 3 Grocery optimisation
-
-| Epic | Functions | Depends on | Model |
-|---|---|---|---|
-| Replenishment estimates (min history, range) | LIST-02 | MVP1 history | Opus (statistics edge cases) |
-| Shared shopping list | LIST-01 | MVP2 prices | Sonnet |
-| Smart suggestions with verdicts | LIST-03 | replenishment, Buy Now | Sonnet |
-| Basket optimisation (potential savings only) | LIST-04 | prices, list | Opus |
-| Spending views and insights | SPEND-01, SPEND-03 | MVP1 purchases | Sonnet |
-| Potential vs realised savings ledger | SPEND-02 | Buy Now, purchases | Opus |
-| Weekly digest | NOTIF-03 | savings, replenishment | Sonnet |
-
-### Phase 4 Appliance intelligence
-
-| Epic | Functions | Depends on | Model |
-|---|---|---|---|
-| Durables schema, specs, RLS | APP-01 | MVP2 schema | Opus |
-| Appliance catalogue and search (fridges, washers/dryers, ACs) | APP-01 | durables schema | Sonnet |
-| Appliance online price adapters | APP-02 | scraper framework | Sonnet |
-| In-store manual quote (photo to extraction, labelled) | APP-03 | provider abstraction | Sonnet |
-| Shortlist and spec/cost comparison | APP-04, APP-05 | catalogue | Sonnet |
-| Appliance Buy Now a1.0 | APP-06 | prices, Buy Now framework | Opus |
-| Purchase to asset hand-off | APP-07 | Phase 5 asset register | Sonnet |
-
-### Phase 5 Home asset management
-
-| Epic | Functions | Depends on | Model |
-|---|---|---|---|
-| Asset register and documents (private storage) | ASSET-01, ASSET-02 | durables schema | Sonnet |
-| Warranty tracking and alerts | ASSET-03, NOTIF-04 | register, notifier | Sonnet |
-| Maintenance and service history, reminders | ASSET-04, NOTIF-05 | register | Sonnet |
-| Asset insights | ASSET-05 | register | Haiku |
-
-## 6. Owner prerequisites
-
-| # | Needed | By | Used for |
-|---|---|---|---|
-| 1 | Supabase project, free plan (region `ap-southeast-1`), URL, anon key, service-role key, DB password; enable `pg_cron`, `pg_net`; install Supabase CLI | T-02 / W0 | Database, auth, storage, Edge Functions, jobs |
-| 2 | Anthropic API key with prepaid credits (and approval of model and monthly budget); stored as Supabase secret, never in repo | T-14 / W2 | Receipt extraction (D8) |
-| 3 | Telegram bot token from BotFather (free), plus bot username; webhook secret chosen; stored as Supabase secret | T-27 / W5 | Telegram capture (D14) |
-| 4 | Make the GitHub repo `Vibe-coder-Milo/TEGO` public; set Pages source to "GitHub Actions"; add Actions secrets (DB connection string for backup, etc.) | T-35, T-36, T-37 | Hosting (D19), public repo (D21) |
-| 5 | At least 20 (target 30+) real SG receipts across FairPrice, Sheng Siong, Cold Storage, Giant, RedMart (photos and e-receipt PDFs), personal details redacted; consent to use as test fixtures | T-32 / W7 | Golden set; accuracy gate |
-| 6 | Chosen Home-screen visual variant (D7) | T-12 / W1 | Design tokens |
-| 7 | Retailer terms review per retailer (D11) before any scraper is enabled; scraper settings entered in the config table, not committed | MVP2 start | Scraping legality gate |
-| 8 | Confirmation of D13 thresholds, GST handling assumptions, and custom domain decision (optional; default is the github.io URL) | before MVP2 / launch | Alerts, production URL |
+| G1 | after Wave 1 | engine tests green from `src/core`; boundary lint; build | orchestrator |
+| G2 | after Wave 2 | pure modules green; Opus review R-01, C-01, P-01; injection spike result recorded | orchestrator (Opus) |
+| G3 | after Wave 3 | sync suite incl. two-device + interleave; R-03 fixtures exact; scraper stop rules; workflows `actionlint` clean; Opus review S-01, R-03, W-01, K-02 | orchestrator (Opus) |
+| G4 | after Wave 5 + E-01 | E2E green on Chromium + WebKit; zero CSP violations; Home JS ≤ 180 KB gz; works offline | orchestrator |
+| G5 | D-01 live | public repo refused (tested with a throwaway public repo); real receipt result in ≤ 3 min; FairPrice + RedMart observations after one night, Sheng Siong outcome recorded and shown; one Telegram alert; Actions minutes on track (< 400/month) | owner + orchestrator |
+| G6 | 30 days after go-live (owner's success test) | receipts captured for every shop; golden-set and live field accuracy reported; at least one realised saving vs usual price shown with evidence | owner |
