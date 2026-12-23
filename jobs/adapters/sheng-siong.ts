@@ -6,7 +6,6 @@ export const shengsiong = liveAdapter({
   retailerId: "sheng-siong",
   adapterKey: "sheng-siong",
   storeId: "shengsiong",
-  hosts: ["shengsiong.com.sg"],
-  pathOk: (p) => p.length > 1,
+  pathOk: (p) => p.length > 1, // any product path; search, login, cart and checkout are refused for every store
   probeUrl: "https://shengsiong.com.sg/",
 });

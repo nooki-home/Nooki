@@ -1,14 +1,17 @@
 // Barcode lookup job (architecture section 6.1, data-contract 4.8). Runs in a nooki-data checkout.
 // For every lookups/<gtin14>.json request with no lookups/<gtin14>.result.json, asks Open Food Facts once
-// and writes the result record. Requests are at least one second apart. A failed HTTP call or an
-// unexpected body writes nothing for that barcode, so the next run retries it. Commits once at the end.
+// and writes the result record. Every request goes through one StopPolicy (jobs/lib/stopPolicy.ts): at least
+// one second apart, 20 s timeout, and 403, 429 or a challenge stops the run (nothing more is requested; what was
+// written so far is committed). A failed HTTP call or an unexpected body writes nothing for that barcode, so the
+// next run retries it. Commits once at the end.
 //
 // Usage: node --experimental-strip-types jobs/barcode-lookup.ts [path-to-nooki-data-checkout]
 
 import { buildPath } from "../src/core/paths.ts";
 import { validateRecord } from "../src/core/schema/index.ts";
 import { DataRepo } from "./lib/dataRepo.ts";
-import { lookupOpenFoodFacts, OffHttpError, OffResponseError, type FetchLike, type OffOutcome } from "./lib/openFoodFacts.ts";
+import { lookupOpenFoodFacts, offPolicy, OffHttpError, OffResponseError, OffStopError, type FetchLike, type OffOutcome } from "./lib/openFoodFacts.ts";
+import type { StopReason } from "./lib/stopPolicy.ts";
 
 /** The part of DataRepo this job uses. Tests pass an in-memory double. */
 export interface LookupRepo {
@@ -36,6 +39,8 @@ export interface BarcodeLookupSummary {
   invalidRequests: number;
   written: number;
   committed: boolean;
+  /** Set when the run stopped early (403, 429, challenge, TLS or repeated failures); the rest wait for the next run. */
+  stopped?: StopReason;
 }
 
 const REQUEST_RE = /^(\d{14})\.json$/;
@@ -46,7 +51,7 @@ export async function runBarcodeLookup(opts: BarcodeLookupOptions): Promise<Barc
   const { repo, fetch } = opts;
   const now = opts.now ?? (() => new Date());
   const sleep = opts.sleep ?? defaultSleep;
-  const minIntervalMs = opts.minIntervalMs ?? 1000;
+  const policy = offPolicy(fetch, { now: () => now().getTime(), sleep }, opts.minIntervalMs ?? 1000);
 
   const names = await repo.list("lookups/");
   const resolved = new Set<string>();
@@ -65,7 +70,6 @@ export async function runBarcodeLookup(opts: BarcodeLookupOptions): Promise<Barc
     invalidResponses: 0, invalidRequests: 0, written: 0, committed: false,
   };
 
-  let requestsMade = 0;
   for (const gtin14 of pending) {
     const req = await repo.read(`lookups/${gtin14}.json`);
     const checked = validateRecord("lookup.request", req);
@@ -76,13 +80,14 @@ export async function runBarcodeLookup(opts: BarcodeLookupOptions): Promise<Barc
     }
     const requestId = checked.data.id;
 
-    if (requestsMade > 0) await sleep(minIntervalMs);
-    requestsMade++;
-
     let outcome: OffOutcome;
     try {
-      outcome = await lookupOpenFoodFacts(gtin14, fetch);
+      outcome = await lookupOpenFoodFacts(gtin14, policy);
     } catch (e) {
+      if (e instanceof OffStopError) {
+        summary.stopped = e.reason;
+        break;
+      }
       if (e instanceof OffHttpError) {
         summary.httpErrors++;
         continue;

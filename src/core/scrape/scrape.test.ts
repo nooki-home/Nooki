@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ScrapeError, extractPackText, isChallenge, parseNextDataProduct, parseStorePage, toObservation, validateObservation,
+  STORE_HOSTS, ScrapeError, challengeVendor, classifyResponse, extractPackText, isChallenge, isChallengeUrl, packTokens,
+  parseNextDataProduct, parseStorePage, toObservation, validateObservation,
 } from "./index.ts";
 import type { ParsedOffer } from "./index.ts";
 
@@ -120,4 +121,61 @@ test("validateObservation rejects bad input", () => {
   for (const v of [null, undefined, "x", 5, [], [good]]) assert.throws(() => validateObservation(v), code("invalid_observation"));
   assert.throws(() => toObservation({ ...offer("fairprice", "fairprice-product.html"), packText: null }, "fairprice", FP_URL, AT), code("invalid_observation"));
   assert.throws(() => validateObservation({ ...good, store: "redmart", url: FP_URL }), code("invalid_observation"));
+});
+
+test("challenge vendors recognised: Cloudflare, DataDome, Akamai, reCAPTCHA/hCaptcha (review P5)", () => {
+  const cases: Array<[string, string]> = [
+    ["<title>Just a moment...</title>", "cloudflare"],
+    ["<script>window._cf_chl_opt={}</script>", "cloudflare"],
+    ["<form action='/?__cf_chl_f_tk=x'>", "cloudflare"],
+    ["<script src='/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1'></script>", "cloudflare"],
+    ["<script src='https://ct.captcha-delivery.com/c.js'></script>", "datadome"],
+    ["<h1>Access Denied</h1>You don't have permission. Reference #18.2f3e4d5c.1766282520.abc", "akamai"],
+    ["<div class='g-recaptcha' data-sitekey='x'></div>", "captcha"],
+    ["<div class=\"h-captcha\" data-sitekey='x'></div>", "captcha"],
+    [fx("lazada-challenge.html"), "lazada"],
+    [fx("shengsiong-challenge.html"), "incapsula"],
+  ];
+  for (const [html, vendor] of cases) assert.equal(challengeVendor(html), vendor, html.slice(0, 60));
+  // Not challenges: the passive Cloudflare beacon, a bare reCAPTCHA script, "Access Denied" alone, real pages.
+  for (const html of [
+    "<script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>",
+    "<script src='https://www.google.com/recaptcha/api.js'></script>",
+    "<p>Access denied to the staff room</p>",
+    fx("fairprice-product.html"), fx("redmart-product.html"), fx("fairprice-nextdata-only.html"),
+  ]) assert.equal(challengeVendor(html), null, html.slice(0, 60));
+});
+
+test("challenge URLs (redirect targets) are recognised", () => {
+  assert.equal(isChallengeUrl("https://redmart.lazada.sg/_____tmd_____/punish?x5secdata=abc"), true);
+  assert.equal(isChallengeUrl("https://geo.captcha-delivery.com/captcha/?initialCid=1"), true);
+  assert.equal(isChallengeUrl("/cdn-cgi/challenge-platform/h/b/x"), true);
+  assert.equal(isChallengeUrl("/%5F%5F%5F%5F%5Ftmd%5F%5F%5F%5F%5F/punish"), true);
+  assert.equal(isChallengeUrl("https://www.fairprice.com.sg/product/milk-1"), false);
+});
+
+test("classifyResponse: 3xx Location, headers and body all count", () => {
+  const h = (o: Record<string, string>) => new Headers(o);
+  assert.deepEqual(classifyResponse({ status: 302, headers: h({ location: "/_____tmd_____/punish?x5secdata=1" }), body: "" }), { action: "stop", reason: "blocked_by_site", detail: "redirect to a challenge page" });
+  assert.equal(classifyResponse({ status: 302, headers: h({ location: "/product/b" }), body: "" }).action, "continue");
+  assert.equal(classifyResponse({ status: 200, headers: h({ "cf-mitigated": "challenge" }), body: "" }).action, "stop");
+  assert.equal(classifyResponse({ status: 429, body: "" }).action, "stop");
+  assert.equal(classifyResponse({ status: 502, body: "bad gateway" }).action, "pause");
+  assert.equal(classifyResponse({ status: 404, body: "gone" }).action, "continue");
+  assert.equal(classifyResponse({ status: 200, body: "<html>ok</html>" }).action, "continue");
+});
+
+test("packTokens: more than one pack token in a name (review p11)", () => {
+  assert.deepEqual(packTokens("Dutch Lady Milk 1L Twin Pack (2 x 1L)"), ["1L", "2 x 1L"]);
+  assert.deepEqual(packTokens("Nescafe Gold 100g + 50g Free"), ["100g", "50g"]);
+  for (const one of ["Pokka Green Tea 500ml x 6", "Meiji Milk 3 x 946ml", "Milo 3in1 18 x 33g", "A2 Milk 1L"]) assert.equal(packTokens(one).length, 1, one);
+});
+
+test("STORE_HOSTS is the one host list (observation validation uses it)", () => {
+  for (const [store, hosts] of Object.entries(STORE_HOSTS)) {
+    for (const h of hosts) {
+      const o = validateObservation({ store, url: `https://${h}/product/x`, priceCents: 100, packText: "1L", availability: "in_stock", seenAt: AT });
+      assert.equal(o.store, store);
+    }
+  }
 });

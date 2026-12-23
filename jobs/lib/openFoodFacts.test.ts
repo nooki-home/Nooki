@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lookupOpenFoodFacts, mapOffResponse, OffHttpError, OffResponseError, offUrl, OFF_USER_AGENT, type FetchLike } from "./openFoodFacts.ts";
+import { lookupOpenFoodFacts as lookupWith, mapOffResponse, offPolicy, OffHttpError, OffResponseError, OffStopError, offUrl, OFF_USER_AGENT, type FetchLike } from "./openFoodFacts.ts";
+
+const lookupOpenFoodFacts = (gtin: string, fetch: FetchLike) => lookupWith(gtin, offPolicy(fetch, { sleep: async () => {} }));
 
 const GTIN = "09556001012345";
 
-function fakeFetch(status: number, body: unknown, calls: Array<{ url: string; headers: Record<string, string> }> = []): FetchLike {
+function fakeFetch(status: number, body: unknown, calls: Array<{ url: string; headers: Record<string, string>; signal?: AbortSignal }> = []): FetchLike {
   return async (url, init) => {
-    calls.push({ url, headers: init.headers });
-    return { ok: status >= 200 && status < 300, status, json: async () => body };
+    calls.push({ url, headers: init.headers, signal: init.signal });
+    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
   };
 }
 
@@ -41,7 +43,7 @@ test("HTTP 500 throws OffHttpError", async () => {
 });
 
 test("network failure throws OffHttpError", async () => {
-  const boom: FetchLike = async () => { throw new Error("ECONNRESET"); };
+  const boom: FetchLike = async () => { throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }); };
   await assert.rejects(lookupOpenFoodFacts(GTIN, boom), OffHttpError);
 });
 
@@ -61,11 +63,28 @@ test("invalid response shape throws OffResponseError", async () => {
 });
 
 test("non-JSON body throws OffResponseError", async () => {
-  const bad: FetchLike = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("bad json"); } });
+  const bad: FetchLike = async () => new Response("{ not json", { status: 200 });
   await assert.rejects(lookupOpenFoodFacts(GTIN, bad), OffResponseError);
 });
 
 test("offUrl rejects anything but a GTIN-14", () => {
   assert.throws(() => offUrl("12345"), RangeError);
   assert.throws(() => offUrl("0955600101234X"), RangeError);
+});
+
+test("every request carries a 20 s timeout signal (AbortSignal.timeout)", async () => {
+  const calls: Array<{ url: string; headers: Record<string, string>; signal?: AbortSignal }> = [];
+  await lookupOpenFoodFacts(GTIN, fakeFetch(200, { status: 0 }, calls));
+  assert.ok(calls[0].signal instanceof AbortSignal);
+  assert.equal(calls[0].signal!.aborted, false);
+});
+
+test("HTTP 404 with the JSON body {status: 0} is not_found; a bare 404 is an HTTP error", async () => {
+  assert.deepEqual(await lookupOpenFoodFacts(GTIN, fakeFetch(404, { code: GTIN, status: 0, status_verbose: "product not found" })), { status: "not_found" });
+  await assert.rejects(lookupOpenFoodFacts(GTIN, fakeFetch(404, "<html>Not Found</html>")), (e: unknown) => e instanceof OffHttpError && e.code === "http_404");
+});
+
+test("429 and 403 throw OffStopError (the run must stop)", async () => {
+  await assert.rejects(lookupOpenFoodFacts(GTIN, fakeFetch(429, {})), (e: unknown) => e instanceof OffStopError && e.reason === "rate_limited");
+  await assert.rejects(lookupOpenFoodFacts(GTIN, fakeFetch(403, {})), (e: unknown) => e instanceof OffStopError && e.reason === "blocked_by_site");
 });

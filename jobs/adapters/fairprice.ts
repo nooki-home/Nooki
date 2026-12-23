@@ -6,7 +6,6 @@ export const fairprice = liveAdapter({
   retailerId: "fairprice",
   adapterKey: "fairprice",
   storeId: "fairprice",
-  hosts: ["fairprice.com.sg"],
   pathOk: (p) => p.startsWith("/product/"),
   probeUrl: "https://www.fairprice.com.sg/",
 });

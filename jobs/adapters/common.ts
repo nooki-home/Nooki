@@ -1,8 +1,15 @@
-import { parseStorePage } from "../../src/core/scrape/index.ts";
+import { STORE_HOSTS, parseStorePage } from "../../src/core/scrape/index.ts";
 import type { StoreId } from "../../src/core/scrape/index.ts";
 import type { StoreAdapter } from "./types.ts";
 
-/** https on one of `hosts` (or a subdomain), no credentials, path must satisfy `pathOk` and never a search page. */
+/** Paths no store adapter ever requests: search, account, login and checkout pages. */
+const NEVER = /^\/(?:search|login|logout|signin|sign-in|signup|sign-up|register|account|my-account|cart|checkout|basket)(?:[/?#.]|$)/i;
+
+/**
+ * https on one of `hosts` (or a subdomain), no credentials, and a path that satisfies `pathOk` and is never a
+ * search, login, account, cart or checkout page. The path is percent-decoded first, so "/%73earch" is "/search";
+ * a path that does not decode is refused.
+ */
 export function hostPathAllowed(url: string, hosts: readonly string[], pathOk: (path: string) => boolean): boolean {
   let u: URL;
   try {
@@ -13,15 +20,21 @@ export function hostPathAllowed(url: string, hosts: readonly string[], pathOk: (
   if (u.protocol !== "https:" || u.username || u.password) return false;
   const h = u.hostname.toLowerCase();
   if (!hosts.some((d) => h === d || h.endsWith("." + d))) return false;
-  if (/^\/search\b/i.test(u.pathname)) return false;
-  return pathOk(u.pathname);
+  let path: string;
+  try {
+    path = decodeURIComponent(u.pathname);
+  } catch {
+    return false;
+  }
+  if (/\/\/|\\|\/\.\.?(?:\/|$)/.test(path)) return false; // encoded "//", backslashes or dot segments
+  if (NEVER.test(path)) return false;
+  return pathOk(path);
 }
 
 export function liveAdapter(a: {
   retailerId: string;
   adapterKey: string;
   storeId: StoreId;
-  hosts: readonly string[];
   pathOk: (path: string) => boolean;
   probeUrl: string;
   version?: string;
@@ -33,7 +46,7 @@ export function liveAdapter(a: {
     storeId: a.storeId,
     enabledInCode: true,
     probeUrl: a.probeUrl,
-    urlAllowed: (url) => hostPathAllowed(url, a.hosts, a.pathOk),
+    urlAllowed: (url) => hostPathAllowed(url, STORE_HOSTS[a.storeId], a.pathOk),
     parse: (html, _url, status) => parseStorePage(a.storeId, html, status),
   };
 }

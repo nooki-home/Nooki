@@ -2,19 +2,22 @@
 // Run from a `nooki-data` checkout:  node --experimental-strip-types jobs/scrape.ts --data <dir> [--store <slug>] [--probe]
 //
 // Only starred products with an owner-confirmed listing URL at an enabled store are fetched. Every request goes
-// through PoliteStoreClient (jobs/lib/http.ts), which owns robots.txt, the 3 s rate, the stop rules and the
-// breaker. This file turns pages into records and writes them through DataRepo (owned-path guard).
+// through PoliteStoreClient (jobs/lib/http.ts), which owns robots.txt and sends each request through the
+// StopPolicy (jobs/lib/stopPolicy.ts: the 3 s rate, the stop rules, the breaker). Whether a price is valid,
+// quarantined or rejected is decided by the pure classifyObservation() (jobs/lib/classify.ts). This file turns
+// pages into records and writes them through DataRepo (owned-path guard).
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { sgtDate, sgtMonthKey, toSgtIso, parseIsoTimestamp } from "../src/core/dates.ts";
-import { makePackSize, unitPriceFor } from "../src/core/domain/units.ts";
 import { monthKeyFromId, newId } from "../src/core/ids.ts";
 import { centsToNumber } from "../src/core/money.ts";
 import { buildPath } from "../src/core/paths.ts";
 import { ScrapeError, toObservation } from "../src/core/scrape/index.ts";
 import { validateRecord } from "../src/core/schema/index.ts";
-import { ADAPTERS, parsePackText } from "./adapters/index.ts";
+import { ADAPTERS } from "./adapters/index.ts";
 import type { StoreAdapter } from "./adapters/index.ts";
+import { classifyObservation } from "./lib/classify.ts";
+import type { PriorObservation } from "./lib/classify.ts";
 import { DataRepo } from "./lib/dataRepo.ts";
 import { PoliteStoreClient, assertStrictTls, defaultDeps, readVersion } from "./lib/http.ts";
 import type { HttpDeps, StopReason } from "./lib/http.ts";
@@ -49,6 +52,8 @@ export interface StoreResult {
   observationsRejected: number;
   httpErrors: number;
   blockedByRobots: number;
+  /** Pages that redirected to a different product: nothing stored for them. */
+  redirected: number;
   stop?: StopReason;
 }
 
@@ -64,7 +69,13 @@ const STOP_OUTCOME: Record<StopReason, Outcome> = {
   blocked_by_site: "blocked_by_site",
   tls_error: "tls_error",
   robots_unavailable: "robots_disallowed",
+  crawl_delay_too_long: "robots_disallowed",
   too_many_errors: "partial",
+};
+
+const STOP_REASON_TEXT: Partial<Record<StopReason, string>> = {
+  robots_unavailable: "robots.txt could not be fetched; store skipped for the night",
+  crawl_delay_too_long: "robots.txt Crawl-delay is above 60 s; store stopped for the night",
 };
 
 interface StoreConfig {
@@ -88,7 +99,7 @@ interface StateEntry {
 function emptyResult(retailerId: string, outcome: Outcome, skipped?: string): StoreResult {
   return {
     retailerId, outcome, skipped, requests: 0, fetched: 0, observationsValid: 0, observationsQuarantined: 0,
-    observationsRejected: 0, httpErrors: 0, blockedByRobots: 0,
+    observationsRejected: 0, httpErrors: 0, blockedByRobots: 0, redirected: 0,
   };
 }
 
@@ -120,13 +131,21 @@ async function loadListings(repo: DataRepo, retailerId: string): Promise<Listing
   return out;
 }
 
-function median(xs: number[]): number {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+/**
+ * The listings to check tonight: all of them when within the cap, else `cap` of them taken round-robin from a
+ * start that moves by `cap` each SGT night, so every listing gets its turn instead of the same ones always
+ * being skipped. Deterministic for a given night (a re-run checks the same ones).
+ */
+export function listingsForNight<T>(sorted: readonly T[], cap: number, sgtDay: string): T[] {
+  const n = sorted.length;
+  if (cap <= 0) return [];
+  if (n <= cap) return [...sorted];
+  const night = Math.floor(Date.parse(`${sgtDay}T00:00:00Z`) / DAY_MS);
+  const start = (((night * cap) % n) + n) % n;
+  return Array.from({ length: cap }, (_, i) => sorted[(start + i) % n]);
 }
 
-type Obs = Json & { observedAt: string; validationStatus: string; unitPrice: { perBaseUnit: number; baseUnit: string } };
+type Obs = Json & PriorObservation;
 
 /** Existing month files for this listing (this month and last), as plain observation lists. */
 async function readMonthObs(repo: DataRepo, retailerId: string, productId: string, month: string): Promise<{ obs: Obs[]; ok: boolean }> {
@@ -153,9 +172,11 @@ async function runStore(opts: ScrapeOptions, adapter: StoreAdapter, cfg: StoreCo
   });
   const res = emptyResult(adapter.retailerId, "ok");
   res.runId = runId;
-  const listings = (await loadListings(repo, adapter.retailerId))
-    .sort((a, b) => a.productId.localeCompare(b.productId))
-    .slice(0, Math.min(cfg.maxListingsPerRun, MAX_LISTINGS_PER_STORE));
+  const listings = listingsForNight(
+    (await loadListings(repo, adapter.retailerId)).sort((a, b) => a.productId.localeCompare(b.productId)),
+    Math.min(cfg.maxListingsPerRun, MAX_LISTINGS_PER_STORE),
+    sgtDate(startMs),
+  );
   const promos = new Map<string, Json[]>(); // month -> promotions
   let notFound = 0;
 
@@ -195,24 +216,18 @@ async function runStore(opts: ScrapeOptions, adapter: StoreAdapter, cfg: StoreCo
     if (!cur.ok) { res.observationsRejected++; continue; } // existing file unreadable: never overwrite it
     const prev = await readMonthObs(repo, adapter.retailerId, listing.productId, prevMonth(month));
 
-    const flags: string[] = [];
-    let pack = parsePackText(observed.packText);
-    if (!pack) {
-      flags.push("pack_unparsed");
-      pack = makePackSize(1, "unit", 1, "pack");
-    }
+    const verdict = classifyObservation({
+      listingUrl: listing.url,
+      finalUrl: out.url,
+      name: parsed.name,
+      packText: parsed.packText,
+      shelfSgd: centsToNumber(observed.priceCents),
+      nowMs,
+      history: [...prev.obs, ...cur.obs],
+    });
+    if (verdict.status === "rejected") { res.redirected++; res.observationsRejected++; continue; }
+    const { pack, unitPrice: unit, flags } = verdict;
     const shelf = centsToNumber(observed.priceCents);
-    const unit = unitPriceFor(shelf, pack.baseQuantity, pack.baseUnit);
-    if (!flags.includes("pack_unparsed")) {
-      const cutoff = nowMs - 90 * DAY_MS;
-      const history = [...prev.obs, ...cur.obs]
-        .filter((o) => o.validationStatus === "valid" && o.unitPrice.baseUnit === pack.baseUnit && (parseIsoTimestamp(o.observedAt) ?? 0) >= cutoff)
-        .map((o) => o.unitPrice.perBaseUnit);
-      if (history.length >= 5) {
-        const ratio = unit.perBaseUnit / median(history);
-        if (ratio < 0.4 || ratio > 2.5) flags.push("unit_price_outlier");
-      }
-    }
 
     // Promotions the adapter can read off the page.
     const drafts = adapter.promotions?.(out.body, out.url) ?? [];
@@ -237,7 +252,7 @@ async function runStore(opts: ScrapeOptions, adapter: StoreAdapter, cfg: StoreCo
       }
     }
 
-    const status = flags.length > 0 ? "quarantined" : "valid";
+    const status = verdict.status;
     const entry: Json = {
       id: newId("po", nowMs),
       retailerId: adapter.retailerId,
@@ -302,7 +317,7 @@ async function runStore(opts: ScrapeOptions, adapter: StoreAdapter, cfg: StoreCo
   let disabledReason: string | undefined;
   if (client.stopped && client.stopped !== "too_many_errors") {
     outcome = STOP_OUTCOME[client.stopped];
-    if (client.stopped === "robots_unavailable") disabledReason = "robots.txt could not be fetched; store skipped for the night";
+    disabledReason = STOP_REASON_TEXT[client.stopped];
   } else if (res.blockedByRobots > 0) {
     outcome = "robots_disallowed";
     disabledReason = "robots.txt disallows a listing path; owner review needed";
@@ -340,6 +355,7 @@ async function runStore(opts: ScrapeOptions, adapter: StoreAdapter, cfg: StoreCo
         requests: res.requests,
         ...(res.stop !== undefined && { stopped: res.stop }),
         ...(notFound > 0 && { notFound }),
+        ...(res.redirected > 0 && { redirected: res.redirected }),
         ...(robots && prior?.robotsSha256 !== undefined && { robotsChanged: robots.sha256 === prior.robotsSha256 ? "no" : "yes" }),
       },
       scrape: {

@@ -1,12 +1,7 @@
 import { isCents, isWithinMoneyLimit } from "../money.ts";
 import { AVAILABILITIES, STORE_IDS, ScrapeError } from "./types.ts";
 import type { Availability, Observation, ParsedOffer, StoreId } from "./types.ts";
-
-const STORE_HOSTS: Record<StoreId, readonly string[]> = {
-  fairprice: ["fairprice.com.sg"],
-  redmart: ["redmart.lazada.sg", "lazada.sg"],
-  shengsiong: ["shengsiong.com.sg"],
-};
+import { hostBelongsTo } from "./hosts.ts";
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const MAX_PACK_TEXT = 120;
@@ -25,7 +20,7 @@ function hostMatches(store: StoreId, url: string): boolean {
   } catch {
     return false;
   }
-  return STORE_HOSTS[store].some((d) => host === d || host.endsWith("." + d));
+  return hostBelongsTo(store, host);
 }
 
 /** Validate untrusted input into an Observation; throws ScrapeError("invalid_observation"). */
