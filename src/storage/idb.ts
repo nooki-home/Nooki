@@ -53,6 +53,9 @@ export interface ConflictCopy {
   lostAt: number;
   /** updatedAt of the version that won (absent when the file was removed). */
   winnerUpdatedAt?: number;
+  /** "local": this device's change lost. "remote": a version on GitHub (from another device or by hand) that
+   *  this device's commit overwrote. Absent on copies logged before this field existed (they are local). */
+  from?: "local" | "remote";
 }
 
 /** Credentials of this device. Never in records, exports, logs or the Dataset. */
@@ -96,6 +99,8 @@ export interface LocalDb {
   commit(batch: Batch): Promise<void>;
   readFile(path: string): Promise<FileEntry | undefined>;
   readRecords(paths: string[]): Promise<RecordEntry[]>;
+  /** Current values of some meta keys (another tab may have changed them). */
+  readMeta(keys: string[]): Promise<Record<string, unknown>>;
   close(): void;
 }
 
@@ -125,9 +130,18 @@ function openRaw(factory: IDBFactory, name: string, upgrade: (db: IDBDatabase) =
   return new Promise((resolve, reject) => {
     const r = factory.open(name, DB_VERSION);
     r.onupgradeneeded = () => upgrade(r.result);
-    r.onsuccess = () => resolve(r.result);
+    r.onsuccess = () => {
+      const db = r.result;
+      // Another tab (a newer app version, or a quarantine deleting this database) needs this connection
+      // gone: close it at once instead of blocking that tab. This tab then reloads its data on next open.
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     r.onerror = () => reject(r.error ?? new Error("cannot open IndexedDB"));
-    r.onblocked = () => reject(new Error("IndexedDB open blocked by another tab"));
+    // Blocked: an older connection in another tab has not closed yet. The request is still queued and
+    // succeeds once that tab closes (every connection closes itself on versionchange), so keep waiting;
+    // rejecting here would leak the connection that opens a moment later.
+    r.onblocked = () => undefined;
   });
 }
 
@@ -193,9 +207,21 @@ class IdbLocalDb implements LocalDb {
     };
   }
 
+  /** All of the batch, or nothing: a put that throws (e.g. a value that cannot be cloned) aborts the transaction. */
   async commit(b: Batch): Promise<void> {
     const tx = this.#db.transaction([...STORES], "readwrite");
     const finished = done(tx);
+    try {
+      this.#write(tx, b);
+    } catch (e) {
+      try { tx.abort(); } catch { /* already finished */ }
+      await finished.catch(() => undefined);
+      throw e;
+    }
+    await finished;
+  }
+
+  #write(tx: IDBTransaction, b: Batch): void {
     const records = tx.objectStore("records");
     for (const p of b.deleteRecords ?? []) records.delete(p);
     for (const e of b.putRecords ?? []) records.put(e);
@@ -212,7 +238,11 @@ class IdbLocalDb implements LocalDb {
       const r = files.get(e.path);
       r.onsuccess = () => {
         const old = r.result as FileEntry | undefined;
-        files.put(old?.bytes !== undefined ? { ...value, bytes: old.bytes } : value);
+        try {
+          files.put(old?.bytes !== undefined ? { ...value, bytes: old.bytes } : value);
+        } catch {
+          try { tx.abort(); } catch { /* already finished */ }
+        }
       };
     }
     if (b.trees) {
@@ -235,7 +265,6 @@ class IdbLocalDb implements LocalDb {
       if (b.device === null) device.delete("token");
       else device.put(b.device, "token");
     }
-    await finished;
   }
 
   async readFile(path: string): Promise<FileEntry | undefined> {
@@ -249,6 +278,15 @@ class IdbLocalDb implements LocalDb {
     const store = tx.objectStore("records");
     const got = await Promise.all(paths.map((p) => req(store.get(p) as IDBRequest<RecordEntry | undefined>)));
     return got.filter((e): e is RecordEntry => isRecordEntry(e));
+  }
+
+  async readMeta(keys: string[]): Promise<Record<string, unknown>> {
+    const tx = this.#db.transaction("meta", "readonly");
+    const store = tx.objectStore("meta");
+    const values = await Promise.all(keys.map((k) => req(store.get(k))));
+    const out: Record<string, unknown> = {};
+    keys.forEach((k, i) => { if (values[i] !== undefined) out[k] = values[i]; });
+    return out;
   }
 
   close(): void {

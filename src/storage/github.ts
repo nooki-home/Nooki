@@ -16,6 +16,7 @@ export type GitHubErrorKind =
   | "rate_limited" // 429, or 403 with x-ratelimit-remaining: 0
   | "server" // 5xx or a malformed answer
   | "network" // fetch rejected (offline, dropped connection)
+  | "moved" // 301/302/307/308: the repo was renamed or transferred (the redirect is never followed)
   | "budget"; // our own content-creation budget is spent (sync-design section 7)
 
 export class GitHubError extends Error {
@@ -246,10 +247,26 @@ export class GitHubClient {
   }
 
   async createTree(baseTree: string | null, entries: NewTreeEntry[]): Promise<string> {
+    return (await this.createTreeListing(baseTree, entries)).sha;
+  }
+
+  /** POST /git/trees, also returning the new tree's top-level entries from the answer (empty if absent). */
+  async createTreeListing(baseTree: string | null, entries: NewTreeEntry[]): Promise<TreeListing> {
     const body: Record<string, unknown> = { tree: entries };
     if (baseTree) body.base_tree = checkSha(baseTree);
     const a = await this.#call("POST", "/git/trees", body);
-    return shaFrom(a, (a.body as { sha?: unknown })?.sha);
+    const b = a.body as { sha?: unknown; truncated?: unknown; tree?: unknown };
+    const sha = shaFrom(a, b?.sha);
+    const listed: TreeEntry[] = [];
+    if (Array.isArray(b.tree)) {
+      for (const raw of b.tree as Array<Record<string, unknown>>) {
+        const { path, mode, type, sha: s } = raw ?? {};
+        if (typeof path !== "string" || typeof mode !== "string" || typeof s !== "string" || !SHA_RE.test(s)) continue;
+        if (type !== "blob" && type !== "tree" && type !== "commit") continue;
+        listed.push({ path, mode, type, sha: s });
+      }
+    }
+    return { sha, truncated: b.truncated === true || !Array.isArray(b.tree), entries: listed };
   }
 
   async createCommit(message: string, tree: string, parents: string[]): Promise<string> {
@@ -287,7 +304,7 @@ export class GitHubClient {
       Authorization: `Bearer ${this.#token}`,
       ...extra,
     };
-    const init: RequestInit = { method, headers, cache: "no-store", redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" };
+    const init: RequestInit = { method, headers, cache: "no-store", redirect: "manual", credentials: "omit", referrerPolicy: "no-referrer" };
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(body);
@@ -298,6 +315,11 @@ export class GitHubClient {
     } catch (e) {
       if (e instanceof GitHubError) throw e;
       throw new GitHubError("network", 0, "network error");
+    }
+    // A renamed or transferred repo answers 301 (browsers report an opaque redirect with status 0). The
+    // redirect is never followed, so the token is never sent to another URL; the owner is told to update it.
+    if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400 && res.status !== 304)) {
+      throw new GitHubError("moved", res.status, "the repository has moved");
     }
     const exp = parseTokenExpiry(res.headers.get("github-authentication-token-expiration"));
     if (exp !== undefined) this.#tokenExpiresAt = exp;

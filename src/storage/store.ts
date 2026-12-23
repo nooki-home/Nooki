@@ -62,7 +62,8 @@ export interface NookiStore<D = Dataset> {
   remove(kind: Kind, id: Id): Promise<void>;
   putFile(path: string, bytes: Uint8Array, mime: string): Promise<void>;
   file(path: string): Promise<Blob>;
-  /** Remote files ignored because they failed validation (Settings › Data health). */
+  /** Remote files ignored because they failed validation, and local changes held back because they no
+   *  longer pass it (`local: true`) (Settings › Data health). */
   dataHealth(): HealthIssue[];
   sync: NookiSync;
 }
@@ -275,6 +276,32 @@ class LocalStore<D> implements OpenedStore<D>, SyncHost {
   device(): DeviceCredentials | null { return this.#device; }
   newConflictId(): string { return newId("ct", this.#nowFn()); }
 
+  async refreshShared(): Promise<{ uploadTimes: number[] }> {
+    const m = await this.#db.readMeta(["uploadTimes", "lastHead"]);
+    if (m.lastHead !== this.#meta.get("lastHead")) {
+      // Another tab synced since this one last looked: take its working copy, trees and head as a whole.
+      await this.exclusive(() => this.#reloadAll());
+    }
+    const times = m.uploadTimes;
+    return { uploadTimes: Array.isArray(times) ? times.filter((t): t is number => typeof t === "number") : [] };
+  }
+
+  /** Replace the in-memory copy with what IndexedDB holds. Call inside exclusive. */
+  async #reloadAll(): Promise<void> {
+    const snap = await this.#db.load();
+    this.#records.clear();
+    for (const e of snap.records) this.#records.set(e.path, e);
+    this.#files.clear();
+    for (const f of snap.files) this.#files.set(f.path, f);
+    this.#trees = snap.trees;
+    this.#meta.clear();
+    for (const [k, v] of Object.entries(snap.meta)) this.#meta.set(k, v);
+    this.#conflicts = snap.conflicts;
+    this.#device = snap.device;
+    this.#dataset = this.#build();
+    this.#notify();
+  }
+
   async readFileBytes(path: string): Promise<Uint8Array | undefined> {
     return (await this.#db.readFile(path))?.bytes;
   }
@@ -473,7 +500,10 @@ class LocalStore<D> implements OpenedStore<D>, SyncHost {
   }
 
   dataHealth(): HealthIssue[] {
-    return [...((this.#meta.get("health") as HealthIssue[] | undefined) ?? [])];
+    return [
+      ...((this.#meta.get("health") as HealthIssue[] | undefined) ?? []),
+      ...((this.#meta.get("stuck") as HealthIssue[] | undefined) ?? []),
+    ];
   }
 
   async #restoreConflict(id: string): Promise<void> {
@@ -495,18 +525,8 @@ class LocalStore<D> implements OpenedStore<D>, SyncHost {
   async #onBroadcast(msg: unknown): Promise<void> {
     const m = msg as { paths?: unknown; full?: unknown };
     if (m?.full === true) {
-      const snap = await this.#db.load();
-      await this.exclusive(async () => {
-        this.#records.clear();
-        for (const e of snap.records) this.#records.set(e.path, e);
-        this.#files.clear();
-        for (const f of snap.files) this.#files.set(f.path, f);
-        this.#trees = snap.trees;
-        this.#meta.clear();
-        for (const [k, v] of Object.entries(snap.meta)) this.#meta.set(k, v);
-        this.#conflicts = snap.conflicts;
-        this.#device = snap.device;
-      });
+      await this.exclusive(() => this.#reloadAll());
+      return;
     } else if (Array.isArray(m?.paths)) {
       const paths = (m.paths as unknown[]).filter((p): p is string => typeof p === "string").slice(0, 10_000);
       const got = await this.#db.readRecords(paths);

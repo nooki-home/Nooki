@@ -13,7 +13,7 @@ import { gitBlobSha } from "../core/gitsha.ts";
 import { parseRecordFile } from "../core/schema/index.ts";
 import type { FileFailureCode } from "../core/schema/index.ts";
 import { GitHubClient, GitHubError } from "./github.ts";
-import type { NewTreeEntry } from "./github.ts";
+import type { NewTreeEntry, TreeListing } from "./github.ts";
 import type { Batch, ConflictCopy, DeviceCredentials, FileEntry, RecordEntry } from "./idb.ts";
 import { mergeRecord, versionOf } from "./merge.ts";
 import type { ConflictReason, Version } from "./merge.ts";
@@ -26,7 +26,7 @@ export type SyncState = "local" | "idle" | "syncing" | "waiting" | "offline" | "
 
 export type SyncErrorCode =
   // auth: stops until fixed
-  | "token_refused" | "token_expired" | "read_only" | "repo_not_found"
+  | "token_refused" | "token_expired" | "read_only" | "repo_not_found" | "repo_moved"
   // error, stop
   | "public_repo" | "not_nooki_repo" | "remote_newer" | "tree_too_big"
   // error, retried
@@ -74,10 +74,14 @@ export interface SetupResult {
 /** A remote file this device ignored because it failed validation (Settings › Data health). */
 export interface HealthIssue {
   path: string;
+  /** Git blob sha of the remote file; "" for a local record (`local: true`). */
   sha: string;
   code: FileFailureCode | "invalid_utf8";
   message: string;
   seenAt: number;
+  /** A record changed on this device that no longer passes validation: it is not sent until it is fixed
+   *  (edited again, or restored from a conflict copy). */
+  local?: true;
 }
 
 /** What the sync engine needs from the local store. Implemented by store.ts. */
@@ -96,6 +100,11 @@ export interface SyncHost {
   /** Commit `batch` to IndexedDB, then to memory; rebuild the Dataset and notify if records changed. Call inside exclusive. */
   apply(batch: Batch): Promise<void>;
   newConflictId(): string;
+  /**
+   * Called inside the cross-tab lock at the start of each run: bring the in-memory copy up to date with
+   * IndexedDB (another tab may have synced since) and return the shared rate-budget call times.
+   */
+  refreshShared?(): Promise<{ uploadTimes: number[] }>;
 }
 
 export interface Timers {
@@ -190,6 +199,19 @@ export class RateBudget {
     this.#times.push(this.#now());
   }
 
+  /** Add calls recorded elsewhere (another tab): each time counts as often as the list that holds it most. */
+  merge(other: readonly unknown[]): void {
+    const count = new Map<number, number>();
+    for (const t of this.#times) count.set(t, (count.get(t) ?? 0) + 1);
+    const theirs = new Map<number, number>();
+    for (const t of other) if (typeof t === "number" && Number.isFinite(t)) theirs.set(t, (theirs.get(t) ?? 0) + 1);
+    for (const [t, n] of theirs) {
+      for (let i = count.get(t) ?? 0; i < n; i++) this.#times.push(t);
+    }
+    this.#times.sort((a, b) => a - b);
+    this.#prune();
+  }
+
   /** Earliest time at which `n` calls fit in both windows. */
   resumesAt(n: number): number {
     this.#prune();
@@ -238,7 +260,7 @@ class WaitError extends Error {
   }
 }
 
-const AUTH_CODES: ReadonlySet<SyncErrorCode> = new Set(["token_refused", "token_expired", "read_only", "repo_not_found"]);
+const AUTH_CODES: ReadonlySet<SyncErrorCode> = new Set(["token_refused", "token_expired", "read_only", "repo_not_found", "repo_moved"]);
 const STOP_CODES: ReadonlySet<SyncErrorCode> = new Set(["public_repo", "not_nooki_repo", "tree_too_big"]);
 
 const MESSAGES: Record<SyncErrorCode, string> = {
@@ -246,6 +268,7 @@ const MESSAGES: Record<SyncErrorCode, string> = {
   token_expired: "Your GitHub key has expired. Make a new one and paste it in Settings, Sync.",
   read_only: "This token can't write here. Give it Contents: Read and write.",
   repo_not_found: "Repo not found, or the token can't see it.",
+  repo_moved: "This repo was renamed or moved on GitHub. Enter its new owner and name in Settings, Sync.",
   public_repo: "This repo is public. Nooki only stores data in a private repo.",
   not_nooki_repo: "This repo is not a Nooki data repo.",
   remote_newer: "This repo was written by a newer Nooki. Update Nooki to make changes.",
@@ -298,7 +321,9 @@ export class SyncEngine {
   readonly #random: () => number;
   readonly #timers: Timers;
   readonly #env: SyncEnvironment | null;
-  readonly #branch: string;
+  /** Set by SyncOptions.branch (tests); otherwise the repo's default branch, read on every run. */
+  readonly #fixedBranch: string | undefined;
+  #branch: string;
   readonly #budget: RateBudget;
   readonly #listeners = new Set<(s: SyncStatus) => void>();
 
@@ -321,6 +346,8 @@ export class SyncEngine {
   #backoffMs = 0;
   #blockedUntil = 0;
   #watches: Watch[] = [];
+  /** Dirty records the last plan held back because they fail validation; null before the first plan. */
+  #stuck: HealthIssue[] | null = null;
   #unsubscribeEnv: Array<() => void> = [];
 
   constructor(host: SyncHost, opts: SyncOptions = {}) {
@@ -334,7 +361,8 @@ export class SyncEngine {
       clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
     };
     this.#env = opts.env ?? null;
-    this.#branch = opts.branch ?? "main";
+    this.#fixedBranch = opts.branch;
+    this.#branch = opts.branch ?? (typeof host.meta("branch") === "string" ? (host.meta("branch") as string) : "main");
     const times = host.meta("uploadTimes");
     this.#budget = new RateBudget(Array.isArray(times) ? (times as number[]) : [], this.#now);
     const creds = host.device();
@@ -421,10 +449,12 @@ export class SyncEngine {
       return result(false, "token_refused", MESSAGES.token_refused);
     }
     // Steps 2-4: the repo must be visible, private and writable. Nothing else is read before this passes.
+    let branch: string;
     try {
       const info = await client.getRepo();
       if (info.private !== true) return result(false, "public_repo", MESSAGES.public_repo);
       if (info.push !== true) return result(false, "read_only", MESSAGES.read_only);
+      branch = this.#fixedBranch ?? info.defaultBranch;
     } catch (e) {
       return result(false, this.#setupCode(e), this.#setupMessage(e));
     }
@@ -432,7 +462,7 @@ export class SyncEngine {
     let needMarker = false;
     let marker: { sha: string; format: string; version: number } | undefined;
     try {
-      const ref = await client.getRef(this.#branch);
+      const ref = await client.getRef(branch);
       if (ref.kind === "ok") {
         const tree = await client.getTree(await client.getCommitTree(ref.sha), false);
         const m = tree.entries.find((e) => e.path === MARKER_PATH && e.type === "blob");
@@ -460,34 +490,40 @@ export class SyncEngine {
     const exp = client.tokenExpiresAt ?? typed;
     if (exp !== undefined) creds.expiresAt = exp;
 
+    // The repo this device last synced with survives clear() (meta.lastRepo), so forgetting the key and
+    // pasting a new one for the same repo is not a repo switch.
     const prev = this.#host.device();
-    const sameRepo = prev !== null && prev.owner === owner && prev.repo === repo;
+    const last = prev ? `${prev.owner}/${prev.repo}` : this.#host.meta("lastRepo");
+    const sameRepo = last === `${owner}/${repo}`;
     await this.#host.exclusive(async () => {
-      const batch: Batch = { device: creds, meta: { needMarker: needMarker || undefined, marker } };
+      const batch: Batch = { device: creds, meta: { needMarker: needMarker || undefined, marker, lastRepo: `${owner}/${repo}`, branch } };
       if (!sameRepo) {
-        // Another repo: what this device knew about the old remote no longer applies. Every local record
-        // becomes "new on both sides" and is merged with the repo's data on the first sync (step 8).
+        // Another repo: what this device knew about the old remote no longer applies. Copies of the old
+        // repo's files that this device did not change (clean records, Action-owned results, records of a
+        // newer app, fetched photos) belong to the old repo and are dropped; they are still there. Local
+        // changes not yet pushed become "new on both sides" and are merged with the new repo's data on the
+        // first sync (step 8).
         const putRecords: RecordEntry[] = [];
+        const deleteRecords: string[] = [];
         for (const e of this.#host.records().values()) {
           if (e.remoteSha === undefined && e.dirty) continue;
+          if (!e.dirty || e.future || isActionOwned(e.path)) {
+            deleteRecords.push(e.path);
+            continue;
+          }
           const { remoteSha: _drop, ...rest } = e;
           void _drop;
-          putRecords.push({ ...rest, dirty: !isActionOwned(e.path) && !e.future });
+          putRecords.push(rest);
         }
-        const putFiles: FileEntry[] = [];
         const deleteFiles: string[] = [];
-        for (const f of this.#host.files().values()) {
-          if (f.remoteSha === undefined) continue;
-          if (!f.cached) { deleteFiles.push(f.path); continue; }
-          const { remoteSha: _drop, ...rest } = f;
-          void _drop;
-          putFiles.push({ ...rest, dirty: true });
-        }
-        Object.assign(batch, { putRecords, putFiles, deleteFiles, trees: {} });
-        Object.assign(batch.meta as Record<string, unknown>, { lastHead: undefined, headTree: undefined, health: undefined });
+        for (const f of this.#host.files().values()) if (!f.dirty) deleteFiles.push(f.path);
+        Object.assign(batch, { putRecords, deleteRecords, deleteFiles, trees: {} });
+        Object.assign(batch.meta as Record<string, unknown>, { lastHead: undefined, headTree: undefined, health: undefined, stuck: undefined });
       }
       await this.#host.apply(batch);
     });
+    this.#branch = branch;
+    this.#stuck = null;
     this.#client = client;
     this.#clientFor = creds;
     this.#sessionChecked = true;
@@ -512,6 +548,7 @@ export class SyncEngine {
     if (e instanceof GitHubError) {
       if (e.kind === "auth") return "token_refused";
       if (e.kind === "not_found" || e.kind === "forbidden") return "repo_not_found";
+      if (e.kind === "moved") return "repo_moved";
     }
     return "server";
   }
@@ -562,6 +599,13 @@ export class SyncEngine {
   }
 
   async #runOnce(): Promise<void> {
+    // Inside the cross-tab lock: adopt what another tab synced and the call times it spent.
+    if (this.#host.refreshShared) {
+      try {
+        const shared = await this.#host.refreshShared();
+        this.#budget.merge(shared.uploadTimes);
+      } catch { /* a failed read only costs this run the other tab's updates */ }
+    }
     const creds = this.#host.device();
     if (!creds) {
       this.#set("local");
@@ -593,6 +637,12 @@ export class SyncEngine {
         if (info.private !== true) throw new StopError("public_repo", MESSAGES.public_repo);
         if (info.push !== true) throw new StopError("read_only", MESSAGES.read_only);
         this.#sessionChecked = true;
+        const branch = this.#fixedBranch ?? info.defaultBranch;
+        if (branch !== this.#branch) {
+          this.#branch = branch;
+          this.#refEtag = null;
+          await this.#host.exclusive(() => this.#host.apply({ meta: { branch } }));
+        }
       }
       await this.#passes(client);
       this.#backoffMs = 0;
@@ -608,6 +658,8 @@ export class SyncEngine {
 
   async #saveRunMeta(client: GitHubClient, creds: DeviceCredentials, extra: Record<string, unknown>): Promise<void> {
     const batch: Batch = { meta: { ...extra, uploadTimes: this.#budget.times() } };
+    const stuck = this.#stuckChanged();
+    if (stuck !== null) batch.meta!.stuck = stuck.length ? stuck : undefined;
     if (client.tokenExpiresAt !== undefined && client.tokenExpiresAt !== creds.expiresAt) {
       const next = { ...creds, expiresAt: client.tokenExpiresAt };
       batch.device = next;
@@ -648,6 +700,9 @@ export class SyncEngine {
           return;
         case "not_found":
           this.#set("auth", "repo_not_found");
+          return;
+        case "moved":
+          this.#set("auth", "repo_moved");
           return;
         case "rate_limited":
         case "budget": {
@@ -722,6 +777,7 @@ export class SyncEngine {
       if (this.#budget.available() < 3 + toUpload.length) throw new WaitError(this.#budget.resumesAt(3 + toUpload.length));
 
       const outcome = await this.#writePass(client, head.sha, plan, uploaded);
+      if (outcome === "empty") return; // nothing could be sent: another pass would send nothing either
       if (outcome === "ok") {
         attempt = 0;
         continue; // more may be dirty (cap per pass) or written meanwhile
@@ -817,8 +873,8 @@ export class SyncEngine {
       const putFiles: FileEntry[] = [];
       const deleteFiles: string[] = [];
       const conflicts: ConflictCopy[] = [];
-      const lose = (e: { path: string; kind: RecordEntry["kind"]; json: string }, reason: ConflictReason, winner?: Version) => {
-        const c: ConflictCopy = { id: host.newConflictId(), path: e.path, kind: e.kind, json: e.json, reason, lostAt: now };
+      const lose = (e: { path: string; kind: RecordEntry["kind"]; json: string }, reason: ConflictReason, winner?: Version, from: ConflictCopy["from"] = "local") => {
+        const c: ConflictCopy = { id: host.newConflictId(), path: e.path, kind: e.kind, json: e.json, reason, lostAt: now, from };
         if (winner) c.winnerUpdatedAt = winner.updatedAt;
         conflicts.push(c);
       };
@@ -854,15 +910,18 @@ export class SyncEngine {
           localIsNew: local !== undefined && local.remoteSha === undefined,
         });
         const remoteEntry: RecordEntry = { path: f.path, kind: res.kind, json: f.text, remoteSha: f.sha, dirty: false, localU: local?.localU ?? 0, deleted: res.deleted };
-        if (d.take === "remote" || d.take === "same") {
-          putRecords.push(remoteEntry);
-          if (d.take === "remote" && d.conflict && local) {
-            if (d.conflict === "create_once_collision") this.#createOnceCollision(local, now, putRecords, lose);
-            else lose(local, d.conflict, remote);
+        if (d.take === "remote" || d.take === "same") putRecords.push(remoteEntry);
+        else if (d.take === "local" && local) putRecords.push({ ...local, remoteSha: f.sha });
+        // Every version this merge discards is kept here, on the device doing the overwrite: a losing local
+        // edit, or a remote version (possibly already pushed by another device) that this device's next
+        // commit replaces. Which device syncs first never decides whether a copy survives.
+        for (const o of d.overwritten) {
+          if (o.side === "local" && local) {
+            if (o.reason === "create_once_collision") this.#createOnceCollision(local, now, putRecords, lose);
+            else lose(local, o.reason, remote);
+          } else if (o.side === "remote") {
+            lose({ path: f.path, kind: res.kind, json: f.text }, o.reason, lv ?? undefined, "remote");
           }
-        } else if (d.take === "local" && local) {
-          putRecords.push({ ...local, remoteSha: f.sha });
-          if (d.keepRemote) lose({ path: f.path, kind: res.kind, json: f.text }, d.keepRemote, lv ?? undefined);
         }
       }
 
@@ -879,7 +938,7 @@ export class SyncEngine {
         const local = records.get(path);
         if (local) {
           const d = mergeRecord({ local: versionOf(JSON.parse(local.json)), dirty: local.dirty && !local.future, remote: null });
-          if (d.take === "drop" && d.conflict) lose(local, d.conflict);
+          for (const o of d.overwritten) lose(local, o.reason);
           deleteRecords.push(path);
           continue;
         }
@@ -935,10 +994,21 @@ export class SyncEngine {
       g.order = Math.min(g.order, order);
       return g;
     };
+    const stuck = new Map<string, HealthIssue>();
+    const before = new Map(((host.meta("stuck") as HealthIssue[] | undefined) ?? []).map((h) => [h.path, h]));
     for (const e of records.values()) {
       if (!e.dirty || e.future || !appCanWrite(e.path)) continue;
+      // A changed record that no longer passes validation (written by an older app, or a schema that got
+      // stricter) is never sent: it is listed in data health instead of being retried on every pass.
+      const res = parseRecordFile(e.path, e.json);
+      if (!res.ok) {
+        const seenAt = before.get(e.path)?.seenAt ?? host.now();
+        stuck.set(e.path, { path: e.path, sha: "", code: res.code, message: res.message, seenAt, local: true });
+        continue;
+      }
       groupOf(e.path, e.localU).records.push({ ...e });
     }
+    this.#stuck = [...stuck.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
     for (const f of files.values()) {
       if (!f.dirty || !appCanWrite(f.path)) continue;
       groupOf(f.path, f.lastUsed).files.push({ ...f });
@@ -981,8 +1051,16 @@ export class SyncEngine {
     return true;
   }
 
-  /** Section 6 steps 3-6. Returns "retry" when someone else committed first. */
-  async #writePass(client: GitHubClient, head: string, plan: Plan, uploaded: Map<string, string>): Promise<"ok" | "retry"> {
+  /** Local records held back by the last plan (failed validation), when that differs from meta.stuck; else null. */
+  #stuckChanged(): HealthIssue[] | null {
+    if (this.#stuck === null) return null;
+    const saved = (this.#host.meta("stuck") as HealthIssue[] | undefined) ?? [];
+    const key = (l: HealthIssue[]) => l.map((h) => `${h.path}\n${h.code}\n${h.message}`).join("\n");
+    return key(saved) === key(this.#stuck) ? null : this.#stuck;
+  }
+
+  /** Section 6 steps 3-6. "retry" when someone else committed first; "empty" when nothing could be sent. */
+  async #writePass(client: GitHubClient, head: string, plan: Plan, uploaded: Map<string, string>): Promise<"ok" | "retry" | "empty"> {
     const host = this.#host;
     const baseTree = host.meta("headTree");
     if (typeof baseTree !== "string") throw new GitHubError("server", 0, "head tree unknown");
@@ -1014,9 +1092,10 @@ export class SyncEngine {
       entries.push({ path: MARKER_PATH, mode: "100644", type: "blob", content: text });
       markerSha = await gitBlobSha(text);
     }
-    if (entries.length === 0) return "ok";
+    if (entries.length === 0) return "empty";
 
-    const tree = await client.createTree(baseTree, entries);
+    const listing = await client.createTreeListing(baseTree, entries);
+    const tree = listing.sha;
     const n = written.length;
     const parts = [`${n} ${n === 1 ? "record" : "records"}`];
     if (sentFiles.length) parts.push(`${sentFiles.length} ${sentFiles.length === 1 ? "file" : "files"}`);
@@ -1048,7 +1127,7 @@ export class SyncEngine {
         meta.needMarker = undefined;
         meta.marker = { sha: markerSha, format: MARKER_FORMAT, version: MARKER_VERSION };
       }
-      await host.apply({ putRecords, putFiles, meta });
+      await host.apply({ putRecords, putFiles, meta, trees: treesAfterPush(host.trees(), tree, listing) });
     });
     this.#refEtag = null;
     return "ok";
@@ -1158,6 +1237,29 @@ export class SyncEngine {
     }
     return client.getBlob(sha);
   }
+}
+
+/**
+ * Folder shas after our own commit, so the next read does not list the folders we just wrote. The new tree
+ * is the head we had fully read plus our own entries, so its top-level folders hold nothing this device
+ * has not seen. Deeper folders keep their previous sha: if one changes later it is listed again (one
+ * extra request, never a missed file). Without a usable listing only the root is unknown, so the old map stays.
+ */
+function treesAfterPush(prev: Record<string, string>, rootTree: string, listing: TreeListing): Record<string, string> {
+  if (listing.truncated) return prev;
+  const out: Record<string, string> = { ...prev, "": rootTree };
+  const top = new Set<string>();
+  for (const e of listing.entries) {
+    if (e.type !== "tree" || e.path.includes("/") || e.path.startsWith(".")) continue;
+    out[e.path] = e.sha;
+    top.add(e.path);
+  }
+  // A top-level folder that is no longer in the new root is gone, with everything under it.
+  for (const k of Object.keys(out)) {
+    if (k === "") continue;
+    if (!top.has(k.split("/")[0])) delete out[k];
+  }
+  return out;
 }
 
 /** New id with the same prefix for a re-queued create-once record. */
