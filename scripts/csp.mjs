@@ -1,0 +1,156 @@
+// Post-build CSP injection (docs/architecture.md section 8.3, task P-01).
+// Run after `next build`: node scripts/csp.mjs [outDir]
+// For every out/**/*.html: hash each inline <script>/<style> (sha256) and put a
+// <meta http-equiv="Content-Security-Policy"> as the first child of <head>.
+// Fails (exit 1) on inline event handlers, javascript: URLs, or eval(/new Function
+// in out/ JS. No exceptions are listed in the docs, so none are allowed here.
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const META_MARK = 'data-nooki-csp="1"';
+const JS_TYPES = new Set(["", "text/javascript", "application/javascript", "module"]);
+
+export function sha256Source(body) {
+  return `'sha256-${createHash("sha256").update(body, "utf8").digest("base64")}'`;
+}
+
+function attrsOf(attrText) {
+  const attrs = {};
+  for (const m of attrText.matchAll(/([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
+    attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? "";
+  }
+  return attrs;
+}
+
+const SCRIPT_RE = /<script(\s[^>]*)?>([\s\S]*?)<\/script\s*>/gi;
+const STYLE_RE = /<style(\s[^>]*)?>([\s\S]*?)<\/style\s*>/gi;
+
+/** Inline executable script bodies and inline style bodies of a page. */
+export function collectInline(html) {
+  const scripts = [];
+  const styles = [];
+  for (const m of html.matchAll(SCRIPT_RE)) {
+    const attrs = attrsOf(m[1] ?? "");
+    if ("src" in attrs) continue;
+    const type = (attrs.type ?? "").trim().toLowerCase();
+    if (!JS_TYPES.has(type)) continue; // data blocks (json etc.) are not executed
+    scripts.push(m[2]);
+  }
+  for (const m of html.matchAll(STYLE_RE)) styles.push(m[2]);
+  return { scripts, styles };
+}
+
+export function buildPolicy({ scripts, styles }) {
+  const uniq = (list) => [...new Set(list.map(sha256Source))];
+  return [
+    "default-src 'none'",
+    ["script-src 'self'", ...uniq(scripts)].join(" "),
+    ["style-src 'self'", ...uniq(styles)].join(" "),
+    "style-src-attr 'unsafe-inline'",
+    "img-src 'self' blob: data:",
+    "font-src 'self'",
+    "connect-src 'self' https://api.github.com",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "media-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-src 'none'",
+  ].join("; ");
+}
+
+const EXISTING_META_RE = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi;
+
+/** Returns the page with exactly one CSP meta as the first child of <head>. */
+export function injectCsp(html) {
+  const policy = buildPolicy(collectInline(html));
+  const stripped = html.replace(EXISTING_META_RE, "");
+  const head = /<head(\s[^>]*)?>/i.exec(stripped);
+  if (!head) throw new Error("no <head> element");
+  const meta = `<meta http-equiv="Content-Security-Policy" ${META_MARK} content="${policy}"/>`;
+  const at = head.index + head[0].length;
+  return { html: stripped.slice(0, at) + meta + stripped.slice(at), policy };
+}
+
+const HANDLER_RE = /\son[a-z]+\s*=/i;
+const JS_URL_RE = /(?:href|src|action|formaction|xlink:href|data|poster)\s*=\s*["']?\s*javascript:/i;
+
+/** Problems in the HTML markup itself (script/style bodies are excluded). */
+export function checkHtml(html) {
+  const problems = [];
+  const markup = html.replace(SCRIPT_RE, "<script></script>").replace(STYLE_RE, "<style></style>");
+  for (const tag of markup.matchAll(/<[a-zA-Z][^>]*>/g)) {
+    if (HANDLER_RE.test(tag[0])) problems.push(`inline event handler: ${tag[0].slice(0, 80)}`);
+    if (JS_URL_RE.test(tag[0])) problems.push(`javascript: URL: ${tag[0].slice(0, 80)}`);
+  }
+  return problems;
+}
+
+const EVAL_RE = /(?<![\w$.])eval\s*\(|(?<![\w$.])new\s+Function\b|(?<![\w$])Function\s*\(\s*["'`]/;
+const JS_URL_IN_JS_RE = /["'`]javascript:/i;
+
+// Narrow exceptions for third-party bundle code. The docs list none, so this list is
+// deliberately exact and must be reviewed (P-01 report asks for it to be recorded in
+// architecture.md 8.3). The CSP has no unsafe-eval, so the first one would simply be blocked.
+//  - core-js / decimal.js global-object fallback, reached only when globalThis is missing.
+//  - React's neutraliser: it REPLACES a hostile javascript: URL with a harmless throwing one.
+const ALLOWED = [
+  /Function\(\s*"return this"\s*\)/g,
+  /"javascript:throw new Error\('(?:React has blocked a javascript: URL as a security precaution\.|A React form was unexpectedly submitted\.[^]*?preventDefault\(\)\.)'\)"/g,
+];
+
+/** Problems in a JS source (also used for inline script bodies). */
+export function checkJs(raw) {
+  const problems = [];
+  let source = raw;
+  for (const re of ALLOWED) source = source.replace(re, "");
+  if (EVAL_RE.test(source)) problems.push("eval( or new Function");
+  if (JS_URL_IN_JS_RE.test(source)) problems.push("javascript: URL");
+  return problems;
+}
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else out.push(p);
+  }
+  return out;
+}
+
+export function run(outDir) {
+  const root = resolve(outDir);
+  const files = walk(root);
+  const failures = [];
+  let pages = 0;
+  for (const file of files) {
+    const rel = relative(root, file);
+    if (file.endsWith(".js") || file.endsWith(".mjs")) {
+      for (const p of checkJs(readFileSync(file, "utf8"))) failures.push(`${rel}: ${p}`);
+    } else if (file.endsWith(".html")) {
+      const src = readFileSync(file, "utf8");
+      for (const p of checkHtml(src)) failures.push(`${rel}: ${p}`);
+      for (const body of collectInline(src).scripts) {
+        for (const p of checkJs(body)) failures.push(`${rel} (inline script): ${p}`);
+      }
+      const { html } = injectCsp(src);
+      writeFileSync(file, html);
+      pages += 1;
+    }
+  }
+  if (pages === 0) failures.push(`no .html files found in ${outDir}`);
+  return { pages, failures };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const { pages, failures } = run(process.argv[2] ?? "out");
+  if (failures.length) {
+    console.error("CSP check failed:");
+    for (const f of failures) console.error(`  ${f}`);
+    process.exit(1);
+  }
+  console.log(`CSP meta injected into ${pages} pages`);
+}

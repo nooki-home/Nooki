@@ -6,6 +6,11 @@ import "./globals.css";
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"], weight: ["400", "500", "600"] });
 const hedvig = Hedvig_Letters_Serif({ variable: "--font-hedvig", subsets: ["latin"] });
 
+// Clickjacking guard (architecture S11): a meta CSP cannot set frame-ancestors, so hide
+// the app when framed. Inline and hash-covered by scripts/csp.mjs; keep it free of
+// characters React would escape so the hash matches the emitted text.
+const FRAME_BUSTER = "try{if(top!==self)document.documentElement.style.display='none'}catch(e){document.documentElement.style.display='none'}";
+
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 export const metadata: Metadata = {
@@ -34,6 +39,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${geist.variable} ${hedvig.variable} h-full antialiased`}>
+      <head>
+        <script>{FRAME_BUSTER}</script>
+      </head>
       <body className="min-h-full">
         <AppShell>{children}</AppShell>
       </body>
