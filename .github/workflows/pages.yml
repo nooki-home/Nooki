@@ -42,6 +42,11 @@ jobs:
         env:
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
 
+      - name: Apply strict CSP (hash inline scripts, fail on eval or inline handlers)
+        run: |
+          node --test scripts/csp.test.mjs
+          node scripts/csp.mjs out
+
       - name: Disable Jekyll processing
         run: touch out/.nojekyll
 
