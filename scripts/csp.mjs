@@ -81,23 +81,28 @@ export function injectCsp(html) {
   return { html: stripped.slice(0, at) + meta + stripped.slice(at), policy };
 }
 
-// An attribute can follow whitespace, "/" (<img/onerror=…>) or a closing quote (<a href="x"onclick=…>).
-const HANDLER_RE = /[\s/"'`]on[a-z]+\s*=/i;
+// Event handlers are judged by attribute NAME only (attrsOf also copes with "/" and closing-quote
+// separators: <img/onerror=…>, <a href="x"onclick=…>), so text inside a value (alt="turn on = x") is fine.
+const HANDLER_NAME_RE = /^on[a-z]+$/;
+// A tag ends at the first ">" outside quotes.
+const TAG_RE = /<[a-zA-Z](?:"[^"]*"|'[^']*'|[^>"'])*>/g;
 const JS_URL_RE = /(?:href|src|action|formaction|xlink:href|data|poster)\s*=\s*["']?\s*javascript:/i;
 
 /** Problems in the HTML markup itself (script/style bodies are excluded). */
 export function checkHtml(html) {
   const problems = [];
   const markup = html.replace(SCRIPT_RE, "<script></script>").replace(STYLE_RE, "<style></style>");
-  for (const tag of markup.matchAll(/<[a-zA-Z][^>]*>/g)) {
-    if (HANDLER_RE.test(tag[0])) problems.push(`inline event handler: ${tag[0].slice(0, 80)}`);
+  for (const tag of markup.matchAll(TAG_RE)) {
+    const attrText = tag[0].replace(/^<[a-zA-Z][^\s\/>]*/, "");
+    if (Object.keys(attrsOf(attrText)).some((name) => HANDLER_NAME_RE.test(name))) problems.push(`inline event handler: ${tag[0].slice(0, 80)}`);
     if (JS_URL_RE.test(tag[0])) problems.push(`javascript: URL: ${tag[0].slice(0, 80)}`);
   }
   return problems;
 }
 
 // `Function(code)` without `new` is the same as `new Function(code)`, whatever the argument.
-const EVAL_RE = /(?<![\w$.])eval\s*\(|(?<![\w$.])new\s+Function\b|(?<![\w$.])Function\s*\(/;
+// Also indirect eval: window.eval(, globalThis.eval(, self.eval( and (0,eval)(.
+const EVAL_RE = /(?<![\w$.])eval\s*\(|(?<![\w$])(?:window|globalThis|self)\s*\.\s*eval\s*\(|\(\s*0\s*,\s*eval\s*\)\s*\(|(?<![\w$.])new\s+Function\b|(?<![\w$.])Function\s*\(/;
 const JS_URL_IN_JS_RE = /["'`]javascript:/i;
 
 // Narrow exceptions for third-party bundle code. The docs list none, so this list is

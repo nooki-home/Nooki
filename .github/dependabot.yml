@@ -4,6 +4,16 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      next:
+        patterns:
+          - "next"
+          - "eslint-config-next"
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react*"
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

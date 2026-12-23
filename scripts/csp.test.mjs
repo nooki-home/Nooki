@@ -77,6 +77,23 @@ test("G2: bare Function(code), slash/quote-separated handlers and other JS scrip
   assert.ok(injectCsp(page).policy.includes(sha256Source("self.z=3")));
 });
 
+test("indirect eval forms are detected, other .eval( stays allowed", () => {
+  for (const code of ["window.eval('1')", "globalThis.eval('1')", "self.eval ('1')", "window . eval('1')", "(0,eval)('1')", "(0, eval) ('1')"]) {
+    assert.equal(checkJs(code).length, 1, code);
+  }
+  assert.deepEqual(checkJs("foo.eval(1);myself.eval(2)"), []);
+});
+
+test("handlers are judged by attribute name, not by text inside values", () => {
+  assert.deepEqual(checkHtml('<img alt="turn on = x" src="a.png"/>'), []);
+  assert.deepEqual(checkHtml('<img alt="a > b onclick=1" src="a.png"/>'), []);
+  assert.deepEqual(checkHtml("<p title='x onerror=y'>t</p>"), []);
+  assert.equal(checkHtml('<img alt="ok" onerror=alert(1)>').length, 1);
+  assert.equal(checkHtml("<img/onerror=alert(1) src=x>").length, 1);
+  assert.equal(checkHtml('<a href="x"onclick="go()">x</a>').length, 1);
+  assert.equal(checkHtml('<a href="x" ONCLICK="go()">x</a>').length, 1);
+});
+
 test("G2: policy is exactly architecture 8.3 (plus hashes)", () => {
   const { policy } = injectCsp("<html><head></head><body></body></html>");
   assert.equal(
