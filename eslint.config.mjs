@@ -1,20 +1,31 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { builtinModules } from "node:module";
 
-// Import boundaries from docs/architecture.md section 2. Each block names the
-// folder it applies to and the imports that folder may not make. Both the
-// "@/" alias and relative paths are matched, so "../storage/x" is caught too.
+// Import boundaries from docs/architecture.md section 2. Each block names the folder it applies to and the
+// imports that folder may not make. Both the "@/" alias and the relative forms ("../storage/x") are matched.
+// Under src/core the folder name "domain" is a real sub-folder, so "@/domain" (the retired shim) is only
+// blocked in its alias form.
 const UI_FRAMEWORK = ["react", "react/**", "react-dom", "react-dom/**", "next", "next/**"];
-const NODE_BUILTINS = [
-  "node:*",
-  "fs", "fs/**", "path", "path/**", "os", "os/**", "child_process", "net", "http", "https",
-  "crypto", "stream", "stream/**", "url", "worker_threads", "zlib",
-];
-const restrict = (group, message) => ({
-  group,
-  message,
-});
+
+// Every Node built-in, bare and with the node: scheme. Exact names go in `paths`, the scheme in `patterns`.
+const NODE_BUILTIN_PATHS = [...new Set(builtinModules.flatMap((m) => [{ name: m }, { name: `node:${m}` }]))].map((p) => ({
+  ...p,
+  message: "Node built-ins are not available in the browser; src/core, src/storage, src/components and src/app run there.",
+}));
+const NODE_SCHEME = "node:*";
+
+/** "@/x", "@/x/**", and the relative forms "../x", "../../x/y". */
+const layer = (name) => [`@/${name}`, `@/${name}/**`, `**/${name}`, `**/${name}/**`];
+/** Only the alias forms of a retired folder. */
+const retired = (name) => [`@/${name}`, `@/${name}/**`];
+const restrict = (group, message, extra = {}) => ({ group, message, ...extra });
+
+const SHIM_GROUP = [...retired("data"), ...retired("domain")];
+const SHIM_MESSAGE = "The sample-data shims (@/data, @/domain) are gone: read the dataset through useDataset() and import types from @/core/domain/types.";
+const shims = restrict(SHIM_GROUP, SHIM_MESSAGE);
+const NO_UP = ["../*", "../**"];
 
 const boundaries = [
   {
@@ -23,19 +34,23 @@ const boundaries = [
     ignores: ["src/core/**/*.test.ts"],
     rules: {
       "no-restricted-imports": ["error", {
+        paths: NODE_BUILTIN_PATHS,
         patterns: [
           restrict(
             [
-              "@/storage", "@/storage/**", "**/storage", "**/storage/**",
-              "@/features", "@/features/**", "**/features/**",
-              "@/components", "@/components/**", "**/components/**",
-              "@/app", "@/app/**", "**/app/**",
-              "@/lib/**", "**/jobs/**",
+              ...layer("storage"),
+              ...layer("features"),
+              ...layer("components"),
+              ...layer("app"),
+              ...layer("lib"),
+              "**/jobs/**",
               ...UI_FRAMEWORK,
-              ...NODE_BUILTINS,
+              NODE_SCHEME,
             ],
             "src/core may import only src/core and zod (architecture section 2).",
           ),
+          shims,
+          restrict(layer("data"), "src/core has no data folder: sample data lives in src/core/testing/sample and is read through the store."),
         ],
       }],
     },
@@ -43,18 +58,24 @@ const boundaries = [
   {
     // The GitHub client, IndexedDB and sync layer. Depends on core only.
     files: ["src/storage/**/*.{ts,tsx}"],
+    ignores: ["src/storage/**/*.test.ts", "src/storage/testing/**"],
     rules: {
       "no-restricted-imports": ["error", {
+        paths: NODE_BUILTIN_PATHS,
         patterns: [
           restrict(
             [
-              "@/features", "@/features/**", "**/features/**",
-              "@/components", "@/components/**", "**/components/**",
-              "@/app", "@/app/**", "**/app/**",
+              ...layer("features"),
+              ...layer("components"),
+              ...layer("app"),
+              ...layer("lib"),
               ...UI_FRAMEWORK,
+              NODE_SCHEME,
             ],
             "src/storage may import only src/core (architecture section 2).",
           ),
+          shims,
+          restrict(layer("data"), "src/storage may import only src/core (architecture section 2)."),
         ],
       }],
     },
@@ -71,46 +92,57 @@ const boundaries = [
               "@/storage/treeDiff", "@/storage/fake", "@/storage/paths",
               "**/storage/github", "**/storage/idb", "**/storage/sync", "**/storage/merge",
               "**/storage/treeDiff", "**/storage/fake", "**/storage/paths",
-              "@/app", "@/app/**", "**/app/**",
+              ...layer("app"),
             ],
-            "src/features may import src/core, the NookiStore interface and src/components only.",
+            "src/features may import src/core, the NookiStore interface and src/components only; screens get data from useDataset().",
           ),
+          shims,
         ],
       }],
     },
   },
   {
-    // Design system: nothing app-specific.
+    // Components: no climbing out of the folder by relative path, no storage, no routes, no Node.
+    // Type-only imports from src/core are allowed (props are typed with the domain types).
     files: ["src/components/**/*.{ts,tsx}"],
+    ignores: ["src/components/**/*.test.ts"],
     rules: {
       "no-restricted-imports": ["error", {
+        paths: NODE_BUILTIN_PATHS,
         patterns: [
+          restrict(["@/core", "@/core/**", "**/core/**"], "src/components may import src/core types only (import type).", { allowTypeImports: true }),
           restrict(
             [
-              "@/core", "@/core/**", "**/core/**",
-              "@/storage", "@/storage/**", "**/storage/**",
-              "@/features", "@/features/**", "**/features/**",
-              "@/app", "@/app/**", "**/app/**",
+              ...layer("storage"),
+              ...layer("features"),
+              ...layer("app"),
+              ...NO_UP,
+              NODE_SCHEME,
             ],
-            "src/components must stay app-agnostic (architecture section 2).",
+            "src/components import by the @/ alias, and never storage, features or routes (architecture section 2).",
           ),
+          shims,
         ],
       }],
     },
   },
   {
-    // Routes: thin wrappers around features and components.
+    // Routes: thin wrappers around features. No data layers, no relative climbing, no Node.
     files: ["src/app/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": ["error", {
+        paths: NODE_BUILTIN_PATHS,
         patterns: [
           restrict(
             [
               "@/core", "@/core/**", "**/core/**",
-              "@/storage", "@/storage/**", "**/storage/**",
+              ...layer("storage"),
+              ...NO_UP,
+              NODE_SCHEME,
             ],
             "src/app routes import src/features and src/components only (architecture section 2).",
           ),
+          shims,
         ],
       }],
     },
@@ -123,10 +155,10 @@ const boundaries = [
         patterns: [
           restrict(
             [
-              "@/storage", "@/storage/**", "**/storage/**",
-              "@/features", "@/features/**", "**/features/**",
-              "@/components", "@/components/**", "**/components/**",
-              "@/app", "@/app/**", "**/app/**",
+              ...layer("storage"),
+              ...layer("features"),
+              ...layer("components"),
+              ...layer("app"),
               ...UI_FRAMEWORK,
             ],
             "jobs/ may import src/core and Node only (architecture section 2).",

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Camera, CheckCircle2, Loader2, ScanBarcode, TriangleAlert } from "lucide-react";
 import clsx from "clsx";
+import { useDataset } from "@/components/data/StoreProvider";
 import { SOURCE_LABEL, resolveBarcode, validateBarcode, type ScanResolution } from "@/lib/groceries";
 
 type Created = { name: string; brand: string; pack: string; category: string };
@@ -24,6 +25,7 @@ const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-
 const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-muted bg-surface px-4 text-[0.9375rem] font-medium text-text hover:border-text";
 
 export function BarcodeScanner({ sample, categories }: Props) {
+  const ds = useDataset();
   const inputId = useId();
   const errId = useId();
   const [text, setText] = useState("");
@@ -33,10 +35,15 @@ export function BarcodeScanner({ sample, categories }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const alive = useRef(true);
 
-  useEffect(() => () => {
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    if (timer.current) clearTimeout(timer.current);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      if (timer.current) clearTimeout(timer.current);
+    };
   }, []);
 
   const lookup = (raw: string) => {
@@ -49,7 +56,7 @@ export function BarcodeScanner({ sample, categories }: Props) {
       setState({
         kind: "result",
         code: v.digits,
-        res: mine ? { found: false } : resolveBarcode(v.digits),
+        res: mine ? { found: false } : resolveBarcode(ds, v.digits),
       });
       if (mine) setState({ kind: "created", code: v.digits, product: mine });
     }, 700);
@@ -60,6 +67,11 @@ export function BarcodeScanner({ sample, categories }: Props) {
     setCam("asking");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      // The page may have been left while the permission prompt was open: release the camera at once.
+      if (!alive.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       setCam("on");
       requestAnimationFrame(() => {

@@ -1,4 +1,4 @@
-import type { NotificationEventType, NotificationPreference } from "@/domain/types";
+import type { NotificationEventType, NotificationPreference } from "@/core/domain/types";
 
 export const SPEND_GROUPS = [
   { key: "fresh", label: "Fresh", color: "var(--chart-ink-1)", cats: ["cat-dairy", "cat-produce", "cat-meat", "cat-bakery"] },
@@ -6,12 +6,6 @@ export const SPEND_GROUPS = [
   { key: "home", label: "Household & baby", color: "var(--chart-ink-3)", cats: ["cat-household", "cat-personal-care", "cat-baby"] },
   { key: "other", label: "Bags & fees", color: "var(--chart-ink-4)", cats: ["other"] },
 ];
-
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-export const monthName = (ym: string, style: "short" | "long" = "long") => {
-  const n = MONTHS[Number(ym.slice(5, 7)) - 1];
-  return style === "short" ? n.slice(0, 3) : n;
-};
 
 export const KIND_LABEL: Record<NotificationEventType, string> = {
   price_drop: "Price drop",

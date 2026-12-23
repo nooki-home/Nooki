@@ -1,17 +1,7 @@
-import { ScreenHeader } from "@/components/layout/Screen";
-import { ProductDashboard, ScanLink } from "@/components/groceries/ProductDashboard";
-import { dashboardData } from "@/lib/groceries";
+import { GroceriesScreen } from "@/features/groceries/GroceriesScreen";
 
 export const metadata = { title: "Groceries" };
 
 export default function GroceriesPage() {
-  const data = dashboardData();
-  return (
-    <div>
-      <ScreenHeader title="Groceries" subline="What you buy, how often, and what you paid.">
-        <ScanLink className="w-full sm:w-auto" />
-      </ScreenHeader>
-      <ProductDashboard data={data} />
-    </div>
-  );
+  return <GroceriesScreen />;
 }

@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { Panel, Section } from "@/components/layout/Screen";
 import { formatDate, formatSGD } from "@/lib/format";
-import { addMonthsIso, dueWords } from "@/lib/appliances";
+import { addMonthsIso, dueWords } from "@/lib/view/dates";
 import { areaCls, inputCls, labelCls, primaryBtn, secondaryBtn } from "./fields";
 
 type Reminder = { id: string; title: string; dueOn: string; intervalMonths?: number };
@@ -67,7 +67,7 @@ export function AssetUpkeep({ reminders: r0, records: s0, today }: { reminders: 
                   <span className="min-w-0 flex-1">
                     <span className="block text-[1rem] font-semibold">{r.title}</span>
                     <span className="block text-[0.875rem] text-muted">
-                      <span className={dueWords(r.dueOn).includes("overdue") ? "font-semibold text-accent-text" : "text-text"}>{dueWords(r.dueOn)}</span>, {formatDate(r.dueOn)}
+                      <span className={dueWords(r.dueOn, today).includes("overdue") ? "font-semibold text-accent-text" : "text-text"}>{dueWords(r.dueOn, today)}</span>, {formatDate(r.dueOn)}
                       {r.intervalMonths && <>, repeats every {r.intervalMonths} months</>}
                     </span>
                   </span>

@@ -1,4 +1,4 @@
-import type { ApprovalRuleId, ReceiptStatus } from "@/domain/types";
+import type { ApprovalRuleId, ReceiptStatus } from "@/core/domain/types";
 
 /** Pure helpers for receipt capture and review (CAP-*, EXT-02, REV-03). No dataset access here. */
 

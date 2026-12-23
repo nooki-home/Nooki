@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { Camera, Refrigerator, Settings } from "lucide-react";
+import { isActive } from "./isActive";
 import { NAV_ITEMS, PHONE_TABS_LEFT, PHONE_TABS_RIGHT, type NavItem } from "./nav";
 
 function PhoneTab({ item, active }: { item: NavItem; active: boolean }) {
@@ -28,10 +29,6 @@ function PhoneTab({ item, active }: { item: NavItem; active: boolean }) {
       {item.label}
     </Link>
   );
-}
-
-function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
 }
 
 function Wordmark({ className }: { className?: string }) {
@@ -71,10 +68,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
           <Link
             href="/settings"
-            aria-current={pathname === "/settings" ? "page" : undefined}
+            aria-current={isActive(pathname, "/settings") ? "page" : undefined}
             className={clsx(
               "mt-auto flex items-center gap-3 rounded-control px-3 py-2.5 text-[0.9375rem] font-medium",
-              pathname === "/settings" ? "bg-rail-2 text-rail-text" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
+              isActive(pathname, "/settings") ? "bg-rail-2 text-rail-text" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
             )}
           >
             <Settings className="size-5" aria-hidden strokeWidth={1.75} />
@@ -112,9 +109,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/settings"
               aria-label="Household settings"
+              aria-current={isActive(pathname, "/settings") ? "page" : undefined}
               className={clsx(
                 "flex size-11 items-center justify-center rounded-full",
-                pathname === "/settings" ? "text-accent-text" : "text-muted hover:text-text",
+                isActive(pathname, "/settings") ? "text-accent-text" : "text-muted hover:text-text",
               )}
             >
               <Settings className="size-5" aria-hidden strokeWidth={1.75} />

@@ -6,6 +6,7 @@ import clsx from "clsx";
 import { ArrowDown, ArrowUp, ArrowUpDown, ScanBarcode, Search } from "lucide-react";
 import { formatDate, formatSGD } from "@/lib/format";
 import type { DashData, DashRow, RowLine } from "@/lib/groceries";
+import { compareAvgPaid } from "@/lib/view/sort";
 
 type SortKey = "purchases" | "last" | "avg" | "change" | "name";
 type Range = "3m" | "6m" | "all";
@@ -69,15 +70,16 @@ export function ProductDashboard({ data }: { data: DashData }) {
     const out: Computed[] = [];
     for (const row of data.rows) {
       if (category && row.categoryId !== category) continue;
-      if (q && !`${row.brand ?? ""} ${row.name} ${row.category}`.toLowerCase().includes(q)) continue;
+      if (q && !`${row.name} ${row.category}`.toLowerCase().includes(q)) continue;
       const lines = row.lines.filter((l) => (!cutoff || l.date >= cutoff) && (!store || l.retailerId === store));
       const c = compute(row, lines, storeName);
       if (c) out.push(c);
     }
     const dir = sort.dir === "asc" ? 1 : -1;
     const val = (c: Computed): number | string =>
-      sort.key === "purchases" ? c.count : sort.key === "last" ? c.last : sort.key === "avg" ? c.avg : sort.key === "change" ? (c.change ?? -Infinity) : c.row.name.toLowerCase();
+      sort.key === "purchases" ? c.count : sort.key === "last" ? c.last : sort.key === "change" ? (c.change ?? -Infinity) : c.row.name.toLowerCase();
     return out.sort((a, b) => {
+      if (sort.key === "avg") return compareAvgPaid({ basis: a.row.basis, avg: a.avg }, { basis: b.row.basis, avg: b.avg }, dir) || b.count - a.count || a.row.name.localeCompare(b.row.name);
       const x = val(a);
       const y = val(b);
       const cmp = typeof x === "string" ? x.localeCompare(y as string) : x - (y as number);
@@ -153,8 +155,8 @@ export function ProductDashboard({ data }: { data: DashData }) {
             >
               <option value="purchases:desc">Most bought</option>
               <option value="last:desc">Bought most recently</option>
-              <option value="avg:desc">Average price, highest first</option>
-              <option value="avg:asc">Average price, lowest first</option>
+              <option value="avg:desc">Average price, highest first, by unit</option>
+              <option value="avg:asc">Average price, lowest first, by unit</option>
               <option value="change:desc">Price change, biggest rise first</option>
               <option value="change:asc">Price change, biggest drop first</option>
               <option value="name:asc">Name, A to Z</option>
@@ -186,7 +188,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
                 <Link href={`/groceries/${c.row.id}`} className="block px-4 py-3.5 hover:bg-surface-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-[1.0625rem] font-semibold leading-snug">{c.row.brand ? `${c.row.brand} ${c.row.name}` : c.row.name}</p>
+                      <p className="text-[1.0625rem] font-semibold leading-snug">{c.row.name}</p>
                       <p className="text-[0.875rem] text-muted">{c.row.pack}, {c.row.category}</p>
                     </div>
                     <p className="shrink-0 text-right text-[0.875rem] text-muted">
@@ -240,8 +242,8 @@ export function ProductDashboard({ data }: { data: DashData }) {
                 {items.map((c) => (
                   <tr key={c.row.id} className="hover:bg-surface-2">
                     <td className="px-3 py-3 align-top">
-                      <Link href={`/groceries/${c.row.id}`} className="font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
-                        {c.row.brand ? `${c.row.brand} ${c.row.name}` : c.row.name}
+                      <Link href={`/groceries/${c.row.id}`} className="hit-24 font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
+                        {c.row.name}
                       </Link>
                       <span className="block text-[0.8125rem] text-muted">{c.row.pack}, per {c.row.basis}</span>
                       {c.row.rising && <span className="block text-[0.8125rem] font-semibold text-accent-text">Price rising, {pct(c.row.rising.pct)} lately</span>}

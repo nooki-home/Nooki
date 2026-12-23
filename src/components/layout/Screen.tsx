@@ -63,7 +63,7 @@ export function Section({
         {action && (
           <Link
             href={action.href}
-            className="shrink-0 text-[0.9375rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text"
+            className="hit-24 shrink-0 text-[0.9375rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text"
           >
             {action.label}
           </Link>

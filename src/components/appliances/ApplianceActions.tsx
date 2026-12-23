@@ -57,7 +57,7 @@ export function ApplianceActions({ title, shortlists }: { title: string; shortli
       {bought && (
         <p role="status" className="border-t border-hairline pt-3 text-[0.9375rem]">
           Added to the asset register as incomplete: serial number, warranty and receipt still to add.{" "}
-          <Link href="/appliances/assets" className="font-medium underline decoration-accent decoration-2 underline-offset-[0.2em]">Open the register</Link>
+          <Link href="/appliances/assets" className="hit-24 font-medium underline decoration-accent decoration-2 underline-offset-[0.2em]">Open the register</Link>
         </p>
       )}
     </div>

@@ -162,10 +162,10 @@ function Result({ flow, onReset }: { flow: Extract<Flow, { step: "done" }>; onRe
               <p className="mt-1 text-[0.9375rem] text-muted">{meta}</p>
               {r.duplicateOfId && (
                 <p className="mt-1 text-[0.9375rem] text-muted">
-                  Same file as <Link href={`/capture/review/${r.duplicateOfId}`} className={linkCls}>{r.duplicateOfLabel ?? "the existing receipt"}</Link>.
+                  Same file as <Link href={`/capture/review/${r.duplicateOfId}`} className={clsx("hit-24", linkCls)}>{r.duplicateOfLabel ?? "the existing receipt"}</Link>.
                 </p>
               )}
-              <Link href={`/capture/review/${r.id}`} className={clsx("mt-3 inline-block", linkCls)}>See the set-aside copy</Link>
+              <Link href={`/capture/review/${r.id}`} className={clsx("mt-3 inline-block py-0.5", linkCls)}>See the set-aside copy</Link>
             </>
           )}
           <button type="button" onClick={onReset} className="mt-3 block min-h-11 text-[0.9375rem] font-medium text-accent-text underline underline-offset-[0.2em]">

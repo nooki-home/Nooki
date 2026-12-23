@@ -1,5 +1,5 @@
-import type { Dataset } from "@/data";
-import type { HouseholdInvite, Member, NotificationEventType, NotificationPreference, ScrapeRun, ScraperAdapterConfig } from "@/domain/types";
+import type { Dataset } from "@/core/domain/dataset";
+import type { HouseholdInvite, Member, NotificationEventType, NotificationPreference, ScrapeRun, ScraperAdapterConfig } from "@/core/domain/types";
 import { formatDate, formatRelative } from "@/lib/format";
 
 /** Pure helpers for the household settings screen (src/app/settings). Figures come from the dataset only. */
@@ -106,7 +106,7 @@ export interface StoreRow {
   terms: string;
 }
 
-export function storeRows(ds: Dataset, now: Date): StoreRow[] {
+export function storeRows(ds: Dataset): StoreRow[] {
   return ds.scraperConfigs.map((c: ScraperAdapterConfig) => {
     const name = ds.retailers.find((r) => r.id === c.retailerId)?.name ?? "Unknown store";
     const run = c.lastRun;
@@ -120,7 +120,7 @@ export function storeRows(ds: Dataset, now: Date): StoreRow[] {
       on: c.enabled,
       offReason: c.enabled ? undefined : c.disabledReason,
       runWindow: `Runs between ${c.runWindow.replace("-", " and ")}.`,
-      lastRun: run ? `Last run ${formatRelative(run.startedAt, now)} at ${clockTime(run.startedAt)}.` : "No run yet.",
+      lastRun: run ? `Last run ${formatRelative(run.startedAt, ds.now)} at ${clockTime(run.startedAt)}.` : "No run yet.",
       result: run
         ? `${RESULT_WORDS[run.status]}${run.httpErrors > 0 ? `, ${run.httpErrors} pages failed to load` : ""}.`
         : undefined,
