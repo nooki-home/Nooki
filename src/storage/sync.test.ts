@@ -339,10 +339,11 @@ test("one commit per sync with base_tree, parent = head read, message without re
   const treePost = w.fake.log.filter((e) => e.method === "POST" && e.path === "/git/trees").at(-1)!;
   assert.ok((treePost.body as { base_tree?: string }).base_tree);
   assert.equal(d.store.sync.status().pending, 0);
-  // remoteSha computed locally equals GitHub's: a quiet sync changes nothing and only checks the ref.
+  // remoteSha computed locally equals GitHub's: a quiet sync changes nothing; it re-checks the repo is
+  // still private (S7, every run) and checks the ref.
   const before = w.fake.log.length;
   await d.store.sync.syncNow();
-  assert.deepEqual(w.fake.log.slice(before).map((e) => `${e.method} ${e.path} ${e.status}`), ["GET /git/ref/heads/main 304"]);
+  assert.deepEqual(w.fake.log.slice(before).map((e) => `${e.method} ${e.path} ${e.status}`), ["GET  200", "GET /git/ref/heads/main 304"]);
 });
 
 test("records are validated on write; only owned, app-writable paths", async () => {
