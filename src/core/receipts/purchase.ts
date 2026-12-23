@@ -1,0 +1,90 @@
+// Purchase from an approved or auto-approved receipt (data-contract §4.4, architecture §4 step 9).
+// Receipt-level adjustments are allocated to lines in cents (allocate.ts); nothing is lost:
+//   Σ(lineTotalPaid + allocatedAdjustment) + gstAmount(if exclusive) == computed total.
+import type { GstMode, Id, PackSize, PriceChannel, Purchase, PurchaseLine, ReceiptAdjustment, ReviewLine } from "../domain/types.ts";
+import { unitPriceFor } from "../domain/units.ts";
+import { addCents, centsToNumber } from "../money.ts";
+import { allocateAdjustments } from "./allocate.ts";
+import { moneyOrUndefined } from "./normalise.ts";
+import { adjustmentsToCents, reviewLinesToCents } from "./reconcile.ts";
+
+export interface BuildPurchaseInput {
+  purchaseId: Id;
+  receiptId: Id;
+  householdId: Id;
+  retailerId: Id;
+  channel: PriceChannel;
+  purchasedAt: string;
+  reviewLines: readonly ReviewLine[];
+  adjustments: readonly ReceiptAdjustment[];
+  gstMode?: GstMode;
+  gstAmount?: number;
+  approvedVia: "auto" | "member";
+  approvedByMemberId?: Id;
+  createdAt: string;
+  /** Pack size of a product, for baseQuantity and unit price (omitted when unknown). */
+  packSizeOf?: (productId: Id) => PackSize | undefined;
+}
+
+function baseQuantityOf(line: ReviewLine, pack: PackSize | undefined): number | undefined {
+  if (!pack) return undefined;
+  if (pack.baseUnit === "g" && line.quantityUnit === "kg") return Math.round(line.quantity * 1000 * 1000) / 1000;
+  if (pack.baseUnit === "g" && line.quantityUnit === "g") return line.quantity;
+  return Math.round(pack.baseQuantity * line.quantity * 1000) / 1000;
+}
+
+export function buildPurchase(input: BuildPurchaseInput): Purchase {
+  const lines = reviewLinesToCents(input.reviewLines);
+  const bad = lines.find((l) => l.amountMissing);
+  if (bad) throw new TypeError(`line ${bad.lineNo} has an invalid amount`);
+  const adj = adjustmentsToCents(input.adjustments);
+  if (adj.unreadable.length) throw new TypeError(adj.unreadable.join("; "));
+
+  const adjustmentsTotal = addCents(...adj.adjustments.map((a) => a.amount));
+  const allocated = allocateAdjustments(lines, adjustmentsTotal);
+  const subtotal = addCents(...lines.map((l) => l.lineTotal));
+  const gstCents = input.gstAmount === undefined ? 0 : moneyOrUndefined(input.gstAmount);
+  if (gstCents === undefined) throw new TypeError("GST amount is not a valid amount");
+  const total = addCents(subtotal, adjustmentsTotal, input.gstMode === "exclusive" ? gstCents : 0);
+
+  const purchaseLines: PurchaseLine[] = input.reviewLines.map((rl, i) => {
+    const pack = rl.productId ? input.packSizeOf?.(rl.productId) : undefined;
+    const baseQuantity = rl.kind === "product" ? baseQuantityOf(rl, pack) : undefined;
+    const paid = lines[i].lineTotal + allocated[i];
+    return {
+      id: `${input.purchaseId}.l${rl.lineNo}`,
+      purchaseId: input.purchaseId,
+      lineNo: rl.lineNo,
+      kind: rl.kind,
+      productId: rl.productId,
+      description: rl.description,
+      identification: rl.identification,
+      quantity: rl.quantity,
+      baseQuantity,
+      unitPricePaid: rl.unitPrice ?? centsToNumber(lines[i].lineTotal + lines[i].lineDiscount) / rl.quantity,
+      lineDiscount: centsToNumber(lines[i].lineDiscount),
+      allocatedAdjustment: centsToNumber(allocated[i]),
+      lineTotalPaid: centsToNumber(lines[i].lineTotal),
+      unitPrice: baseQuantity && pack && paid > 0 ? unitPriceFor(paid / 100, baseQuantity, pack.baseUnit) : undefined,
+      priceKind: "paid",
+    };
+  });
+
+  return {
+    id: input.purchaseId,
+    householdId: input.householdId,
+    receiptId: input.receiptId,
+    source: "receipt",
+    retailerId: input.retailerId,
+    channel: input.channel,
+    purchasedAt: input.purchasedAt,
+    subtotal: centsToNumber(subtotal),
+    adjustmentsTotal: centsToNumber(adjustmentsTotal),
+    gstAmount: centsToNumber(gstCents),
+    total: centsToNumber(total),
+    approvedVia: input.approvedVia,
+    approvedByMemberId: input.approvedByMemberId,
+    lines: purchaseLines,
+    createdAt: input.createdAt,
+  };
+}
