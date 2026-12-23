@@ -2,10 +2,14 @@
 //
 // | Local        | Remote             | Result                                                                  |
 // | clean        | edit or tombstone  | take remote                                                             |
-// | dirty edit   | edit               | larger updatedAt wins; tie: larger canonical text wins. Local loser: log |
+// | dirty edit   | edit               | larger updatedAt wins; tie: larger canonical text wins                  |
 // | dirty edit   | tombstone          | tombstone wins unless local.restoredFrom >= tombstone.updatedAt          |
 // | dirty tomb   | edit               | tombstone wins unless remote.restoredFrom >= local tombstone.updatedAt   |
 // | new both     | (natural keys)     | as dirty edit vs edit                                                   |
+//
+// Whichever side loses, the losing version is returned in `overwritten` so the device doing the overwrite
+// keeps a conflict copy (a losing local edit, or a remote edit this device's commit is about to replace).
+// The order in which devices sync therefore never decides whether a copy survives.
 //
 // Create-once files are never merged: remote wins and a differing local copy is reported. Action-owned
 // paths: remote always wins (the app never has a dirty version of them).
@@ -22,11 +26,13 @@ export interface Version {
 }
 
 export type ConflictReason =
-  /** A local edit lost to a newer (or tie-winning) remote edit. */
+  /** An edit lost to a newer (or tie-winning) edit. */
   | "edit_lost"
   /** A local edit lost to a remote tombstone. */
   | "deleted_elsewhere"
-  /** A local delete lost to a deliberate remote restore. */
+  /** A remote edit lost to this device's tombstone (it is deleted by this device's next commit). */
+  | "deleted_here"
+  /** A delete lost to a deliberate restore. */
   | "delete_lost"
   /** A create-once file already existed remotely with other content. */
   | "create_once_collision"
@@ -48,16 +54,26 @@ export interface MergeInput {
   localIsNew?: boolean;
 }
 
-export type MergeDecision =
-  /** Store the remote version as the clean local copy. */
-  | { take: "remote"; conflict?: ConflictReason }
-  /** Keep the local version dirty; it overwrites the remote one on the next commit. `keepRemote`: the
-   *  overwritten remote version is also kept as a copy (setup step 8: "the other is kept as a copy"). */
-  | { take: "local"; keepRemote?: ConflictReason }
-  /** Both sides already agree (same canonical text): store remote as clean. */
-  | { take: "same" }
-  /** Path removed remotely: drop the local copy. */
-  | { take: "drop"; conflict?: ConflictReason };
+/** A version that the merge discards and that differs from the winner: the engine keeps it as a conflict copy. */
+export interface Overwritten {
+  side: "local" | "remote";
+  reason: ConflictReason;
+}
+
+/**
+ * Which version survives, plus every version it overwrites.
+ * - `remote`: store the remote version as the clean local copy.
+ * - `local`: keep the local version dirty; it overwrites the remote one on the next commit.
+ * - `same`: both sides already agree (same canonical text): store remote as clean.
+ * - `drop`: the path was removed remotely: drop the local copy.
+ * `overwritten` lists the discarded versions that carry content nobody else may hold any more (a dirty
+ * local version, or a remote version this device is about to replace). It never lists a clean local copy
+ * (that text is the previous remote state, in git history) and never a tombstone overwritten by a tombstone.
+ */
+export interface MergeDecision {
+  take: "remote" | "local" | "same" | "drop";
+  overwritten: Overwritten[];
+}
 
 /** Read the envelope facts out of a file's JSON text. Text is re-serialised canonically for the tie rule. */
 export function versionOf(value: unknown): Version {
@@ -86,31 +102,34 @@ function restores(write: Version, tomb: Version): boolean {
   return write.restoredFrom !== undefined && write.restoredFrom >= tomb.updatedAt;
 }
 
-/** Which version survives at one path. */
+const win = (take: MergeDecision["take"], ...overwritten: Overwritten[]): MergeDecision => ({ take, overwritten });
+const lost = (side: Overwritten["side"], reason: ConflictReason): Overwritten => ({ side, reason });
+
+/** Which version survives at one path, and which versions it overwrites. */
 export function mergeRecord(input: MergeInput): MergeDecision {
   const { local, remote, dirty } = input;
 
   // Path gone from the remote tree (owner removed the file on github.com): treated as a tombstone that
   // nothing can outrank. A dirty local edit is kept in the conflict log so it can be restored.
   if (remote === null) {
-    if (local && dirty && !local.deleted) return { take: "drop", conflict: "removed_on_github" };
-    return { take: "drop" };
+    if (local && dirty && !local.deleted) return win("drop", lost("local", "removed_on_github"));
+    return win("drop");
   }
-  if (local === null || !dirty || input.actionOwned) return { take: "remote" };
-  if (local.text === remote.text) return { take: "same" };
+  if (local === null || !dirty || input.actionOwned) return win("remote");
+  if (local.text === remote.text) return win("same");
 
-  if (input.createOnce) return { take: "remote", conflict: "create_once_collision" };
+  if (input.createOnce) return win("remote", lost("local", "create_once_collision"));
 
   if (!local.deleted && !remote.deleted) {
-    if (compareEdits(local, remote) > 0) return input.localIsNew ? { take: "local", keepRemote: "setup_copy" } : { take: "local" };
-    return { take: "remote", conflict: input.localIsNew ? "setup_copy" : "edit_lost" };
+    const reason: ConflictReason = input.localIsNew ? "setup_copy" : "edit_lost";
+    return compareEdits(local, remote) > 0 ? win("local", lost("remote", reason)) : win("remote", lost("local", reason));
   }
   if (!local.deleted && remote.deleted) {
-    return restores(local, remote) ? { take: "local" } : { take: "remote", conflict: "deleted_elsewhere" };
+    return restores(local, remote) ? win("local", lost("remote", "delete_lost")) : win("remote", lost("local", "deleted_elsewhere"));
   }
   if (local.deleted && !remote.deleted) {
-    return restores(remote, local) ? { take: "remote", conflict: "delete_lost" } : { take: "local" };
+    return restores(remote, local) ? win("remote", lost("local", "delete_lost")) : win("local", lost("remote", "deleted_here"));
   }
   // Both tombstones: same outcome either way; pick deterministically, nothing to log.
-  return compareEdits(local, remote) > 0 ? { take: "local" } : { take: "remote" };
+  return compareEdits(local, remote) > 0 ? win("local") : win("remote");
 }

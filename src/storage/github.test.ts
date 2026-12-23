@@ -27,7 +27,7 @@ test("requests go only to https://api.github.com/repos/<owner>/<repo> with the d
   assert.equal(h.Accept, "application/vnd.github+json");
   assert.equal(h["X-GitHub-Api-Version"], "2022-11-28");
   assert.equal(r.seen[0].init.cache, "no-store");
-  assert.equal(r.seen[0].init.redirect, "error");
+  assert.equal(r.seen[0].init.redirect, "manual", "redirects are never followed (a moved repo is reported, not chased)");
   assert.equal(c.tokenHint, "wxyz");
 });
 

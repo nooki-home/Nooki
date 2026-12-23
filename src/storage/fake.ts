@@ -2,6 +2,7 @@
 // The prototype and all UI tests run on it. Writes are validated exactly like the real store
 // (prepareWrite: owned path, hybrid clock, schema); nothing touches IndexedDB or the network.
 
+import { canonicalJson } from "../core/canonical.ts";
 import type { Dataset } from "../core/domain/dataset.ts";
 import { dataset as sampleDataset } from "../core/testing/sample/index.ts";
 import { isRecordKind } from "../core/schema/index.ts";
@@ -92,14 +93,26 @@ export class FakeStore<D = Dataset> implements NookiStore<D> {
   }
 
   async remove(kind: Kind, id: Id): Promise<void> {
-    const hit = [...this.#records.entries()].find(([, e]) => e.kind === kind && !e.deleted && (JSON.parse(e.json) as { id: string }).id === id);
-    if (!hit) throw new StoreError("not_found", `no ${kind} record ${id}`);
-    this.#write(kind, hit[0], { id, deleted: true });
+    // Same rules as the real store: removing an already deleted record is a no-op.
+    const matches = [...this.#records.entries()].filter(([, e]) => e.kind === kind && (JSON.parse(e.json) as { id: string }).id === id);
+    const live = matches.filter(([, e]) => !e.deleted);
+    if (live.length === 0) {
+      if (matches.length) return;
+      throw new StoreError("not_found", `no ${kind} record ${id}`);
+    }
+    if (live.length > 1) throw new StoreError("not_writable", `${kind} ${id} is not a single record`);
+    this.#write(kind, live[0][0], { id, deleted: true });
   }
 
   #write(kind: Kind, path: string, next: { id: string; data?: unknown; deleted?: boolean; restoredFrom?: number }): void {
     const prev = this.#records.get(path);
-    if (pathInfo(path)?.createOnce && prev) throw new StoreError("create_once", `${path} already exists`);
+    if (pathInfo(path)?.createOnce && prev) {
+      // Same rules as the real store: the identical create-once write again is a no-op.
+      if (next.deleted) throw new StoreError("create_once", `${path} is create-once and cannot be deleted`);
+      const old = JSON.parse(prev.json) as { deleted?: boolean; data?: unknown };
+      if (!old.deleted && canonicalJson(old.data) === canonicalJson(next.data)) return;
+      throw new StoreError("create_once", `${path} already exists`);
+    }
     const { json } = prepareWrite(kind, path, next, prev?.json, this.#deviceId, this.#now());
     this.#records.set(path, { kind, json, deleted: next.deleted === true });
     this.#changed();

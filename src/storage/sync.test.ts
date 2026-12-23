@@ -587,7 +587,7 @@ test("merge row: dirty edit vs remote edit, larger updatedAt wins, loser in the 
   assert.equal((remoteJson(w, shopPath(id))!.data as { quantity: number }).quantity, 3);
 });
 
-test("merge row: dirty edit vs remote edit, the local newer edit overwrites the remote", async () => {
+test("merge row: dirty edit vs remote edit, the local newer edit overwrites the remote, which is kept as a copy", async () => {
   const w = world();
   const id = sl(1);
   const { a, b } = await pair(w, id);
@@ -598,7 +598,12 @@ test("merge row: dirty edit vs remote edit, the local newer edit overwrites the 
   await a.store.sync.syncNow();
   await b.store.sync.syncNow();
   assert.equal((remoteJson(w, shopPath(id))!.data as { quantity: number }).quantity, 2);
-  assert.deepEqual(b.store.sync.conflicts(), []);
+  // A's edit was already pushed, so A has no copy of it; B, which overwrites it, keeps it.
+  const c = b.store.sync.conflicts();
+  assert.equal(c.length, 1);
+  assert.equal(c[0].reason, "edit_lost");
+  assert.equal(c[0].from, "remote");
+  assert.equal((JSON.parse(c[0].json).data as { quantity: number }).quantity, 3);
   await a.store.sync.syncNow();
   assert.equal(qty(a.store, id), 2);
 });
