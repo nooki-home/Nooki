@@ -7,7 +7,8 @@ import type { ExtractedReceiptV1, Purchase } from "../domain/types.ts";
 import { makePackSize } from "../domain/units.ts";
 import { buildPath } from "../paths.ts";
 import { canonicalJson } from "../canonical.ts";
-import { extractedReceiptV1, parseRecordFile, validateRecord } from "../schema/index.ts";
+import { extractedReceiptV1, fitsRecordCap, parseRecordFile, validateRecord } from "../schema/index.ts";
+import { slimExtraction } from "./slim.ts";
 import { proposeReceipt, type ProposeInput } from "./pipeline.ts";
 import { buildPurchase } from "./purchase.ts";
 import { extracted, matchContext, NOW_MS, PR_MILK, RC, run, xline } from "./testing/fixtures.ts";
@@ -15,6 +16,7 @@ import type { ExtractionData } from "./types.ts";
 
 const PU = "pu_01jfz3k9q8w2c7d5x0m4t6v1bn";
 const T = "2026-12-21T19:01:00+08:00";
+const RUN_ID = run().id;
 
 /** The R-01 fixture; it is in the shape the model must return (checked below). */
 const schemaExtracted = (over: Partial<ExtractedReceiptV1> = {}): ExtractedReceiptV1 => extracted(over);
@@ -134,16 +136,28 @@ test("120-line receipt (the cap) with unmatched lines: details within caps, file
   roundTrip("receipt.extraction", extractionPath, extractionRecord(out, x));
 });
 
-test("OPEN: 120 lines with maximum-length strings is schema-valid but over the 256 KB file cap", () => {
-  // R-03 must check the size of the extraction file before writing and treat an oversize one as failed.
+test("120 lines with maximum-length strings: the slimmed extraction file fits the 256 KB cap (fitsRecordCap)", () => {
   const x = schemaExtracted({
     lines: Array.from({ length: 120 }, (_, i) => xline({ lineNo: i + 1, description: "d".repeat(200), rawText: "r".repeat(500), amount: 1 })),
     totals: { subtotal: 120, gstMode: "inclusive", gstAmount: 9.91, gstRate: 0.09, total: 120, confidence: 1 },
   });
-  const rec = extractionRecord(proposeReceipt(input(x)), x);
-  assert.ok(validateRecord("receipt.extraction", rec).success);
-  const r = parseRecordFile(extractionPath, canonicalJson(rec));
-  assert.equal(r.ok ? "ok" : r.code, "too_large");
+  const out = proposeReceipt(input(x));
+  const full = JSON.parse(canonicalJson(env("receipt.extraction", RUN_ID, { run: run(), extracted: x, ...out })));
+  assert.ok(validateRecord("receipt.extraction", full).success);
+  assert.equal(fitsRecordCap(extractionPath, full), false, "both copies of the lines are over the cap");
+  const slim = JSON.parse(canonicalJson(env("receipt.extraction", RUN_ID, slimExtraction({ run: run(), extracted: x, ...out }))));
+  assert.equal(slim.data.extracted.lines.length, 0);
+  assert.equal(slim.data.extractedLines.length, 120);
+  assert.ok(validateRecord("receipt.extraction", slim).success);
+  assert.equal(fitsRecordCap(extractionPath, slim), true);
+  const r = parseRecordFile(extractionPath, canonicalJson(slim));
+  assert.ok(r.ok, r.ok ? "" : r.code);
+});
+
+test("slimExtraction keeps the file as it is when it has nothing to drop", () => {
+  const failedRun = run({ status: "schema_invalid", error: "bad json" });
+  const d: ExtractionData = { run: failedRun, ...proposeReceipt(input(schemaExtracted(), { run: failedRun, extracted: undefined })) };
+  assert.equal(slimExtraction(d), d);
 });
 
 test("model output beyond the caps is schema-invalid (121 lines, description 201)", () => {

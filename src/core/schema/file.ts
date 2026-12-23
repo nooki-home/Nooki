@@ -1,6 +1,7 @@
 // Validate one file read from the data repo (docs/data-contract.md section 7): path, size, plain JSON,
 // version, schema, then agreement between the path and the record. Never "fixes" anything.
 
+import { canonicalJson } from "../canonical.ts";
 import { parsePath } from "../paths.ts";
 import type { PathInfo } from "../paths.ts";
 import { checkPlainJson, LIMITS } from "./guard.ts";
@@ -43,6 +44,14 @@ function factsOf(kind: RecordKind, data: Record<string, unknown>): Partial<Recor
 /** Validate an already-parsed value against the schema of `kind` (no path, size or guard checks). */
 export function validateRecord(kind: RecordKind, value: unknown) {
   return RECORD_SCHEMAS[kind].file.safeParse(value);
+}
+
+/**
+ * True when the record, written as canonical JSON (what the app and the jobs write), is within the loader's file cap.
+ * A writer calls this before it writes: a file over the cap is skipped by the loader as `too_large`.
+ */
+export function fitsRecordCap(_path: string, value: unknown): boolean {
+  return new TextEncoder().encode(canonicalJson(value)).length <= LIMITS.maxFileBytes;
 }
 
 export function parseRecordFile(path: string, text: string): FileResult {

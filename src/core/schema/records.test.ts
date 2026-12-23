@@ -307,3 +307,18 @@ test("G2 M7: folder month agrees with content; observation ids are unique in a m
   const r = parseRecordFile(`purchases/2026-12/pu_zzzzzzzzzzzzzzzzzzzzzzzzzz.json`, "{}");
   assert.equal(r.ok, false);
 });
+
+test("month price observations take strictly validated appliance extras", () => {
+  const extras = { bundledItems: ["Installation"], deliveryFee: 0, landedPrice: 899 };
+  ok("prices.month", withData("prices.month", (d) => { d.observations[0].extras = extras; }));
+  rejects("prices.month", withData("prices.month", (d) => { d.observations[0].extras = { ...extras, landedPrice: -1 }; }));
+  rejects("prices.month", withData("prices.month", (d) => { d.observations[0].extras = { bundledItems: [] }; }));
+  rejects("prices.month", withData("prices.month", (d) => { d.observations[0].extras = { ...extras, surprise: 1 }; }));
+  rejects("prices.month", withData("prices.month", (d) => { d.observations[0].extras = { ...extras, deliveryFee: 1.234 }; }));
+});
+
+test("a review header key set to null means cleared; other values are still validated", () => {
+  ok("receipt.review", withData("receipt.review", (d) => { d.header.receiptNumber = null; d.header.printedTotal = null; d.header.gstMode = null; }));
+  rejects("receipt.review", withData("receipt.review", (d) => { d.header.printedTotal = "x"; }));
+  rejects("receipt.review", withData("receipt.review", (d) => { d.header.unknownKey = null; }));
+});

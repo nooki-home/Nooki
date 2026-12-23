@@ -60,3 +60,22 @@ test("month names and formatting", () => {
   assert.equal(formatDate("2026-12-01"), "1 Dec 2026");
   assert.equal(monthKeyOfDate("2026-12-21"), "2026-12");
 });
+
+test("parseIsoTimestamp rejects impossible calendar dates and times", () => {
+  assert.equal(parseIsoTimestamp("2026-02-30T10:00:00+08:00"), null);
+  assert.equal(parseIsoTimestamp("2026-13-01T10:00:00Z"), null);
+  assert.equal(parseIsoTimestamp("2026-12-21T24:00:00+08:00"), null);
+  assert.equal(parseIsoTimestamp("2026-12-21T10:60:00Z"), null);
+  assert.equal(parseIsoTimestamp("2026-12-21T10:00:60Z"), null);
+  assert.equal(parseIsoTimestamp("2026-12-21T10:00:00+24:00"), null);
+  assert.equal(parseIsoTimestamp("2028-02-29T10:00:00Z"), t("2028-02-29T10:00:00Z"));
+  assert.equal(parseIsoTimestamp("2027-02-29T10:00:00Z"), null);
+});
+
+test("dates are exact for years 0-99 (no 1900s mapping)", () => {
+  assert.equal(addDays("0099-12-31", 1), "0100-01-01");
+  assert.equal(addDays("0001-01-01", 1), "0001-01-02");
+  assert.equal(daysBetween("0050-01-01", "0050-01-11"), 10);
+  assert.equal(daysInMonth(99, 2), 28);
+  assert.equal(daysInMonth(4, 2), 29);
+});
