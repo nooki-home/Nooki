@@ -8,7 +8,8 @@ const TIME_LEN = 10;
 const RANDOM_LEN = 16;
 const MAX_TIME = 2 ** 48 - 1;
 
-export const ID_REGEX = /^[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}$/;
+// First character 0-7: a ULID time is 48 bits, so "8…"-"z…" would overflow (G2 L1).
+export const ID_REGEX = /^[a-z]{2,3}_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
 const PREFIX_RE = /^[a-z]{2,3}$/;
 
 export type RandomBytes = (length: number) => Uint8Array;

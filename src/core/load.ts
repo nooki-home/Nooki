@@ -200,8 +200,15 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
   const promotionById = new Map(promotions.map((p) => [p.id, p]));
   const applianceExtras: Record<Id, ApplianceOfferExtras> = {};
   const observations: PriceObservation[] = [];
+  // G2 M7: an observation id is unique across all price files; a repeat is reported and the first (by path) kept.
+  const observationIds = new Set<string>();
   for (const r of of<{ observations: Array<Json> }>("prices.month")) {
     for (const o of r.data.observations) {
+      if (observationIds.has(o.id as string)) {
+        issues.push({ path: r.info.path, code: "path_mismatch", message: `observation ${String(o.id)} is already in another price file` });
+        continue;
+      }
+      observationIds.add(o.id as string);
       const { promotionId, scrapeRunId: _run, ...rest } = o as Json & { promotionId?: string; scrapeRunId?: string };
       void _run;
       const promotion = promotionId !== undefined ? promotionById.get(promotionId) : undefined;
@@ -217,12 +224,15 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
 
   const applianceIds = new Set(appliances.map((a) => a.id));
   const listingById = new Map(retailerListings.map((l) => [l.id, l]));
+  // Latest VALID observation per appliance and store (G2 H4): quarantined/rejected prices are never offered,
+  // and instants are compared as instants ("…01:00Z" is later than "…08:30+08:00"), ties broken by id.
   const latest = new Map<string, PriceObservation>();
+  const instant = (o: PriceObservation) => Date.parse(o.observedAt);
   for (const o of observations) {
-    if (!applianceIds.has(o.productId)) continue;
+    if (!applianceIds.has(o.productId) || o.validationStatus !== "valid" || !Number.isFinite(instant(o))) continue;
     const k = `${o.productId}|${o.retailerId}`;
     const cur = latest.get(k);
-    if (!cur || cur.observedAt < o.observedAt) latest.set(k, o);
+    if (!cur || instant(cur) < instant(o) || (instant(cur) === instant(o) && cur.id < o.id)) latest.set(k, o);
   }
   const applianceListings: ApplianceListing[] = [...latest.values()]
     .sort((a, b) => a.productId.localeCompare(b.productId) || a.retailerId.localeCompare(b.retailerId))
@@ -269,9 +279,9 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
     return { ...a, documents: a.documents.map((d) => compact({ ...d, document: documentById.get(d.documentId) })) } as Asset;
   }).sort(byId);
 
-  // ---- purchases ----
-  const purchases = of<Purchase>("purchase").map((r) => r.data).sort(byId);
-  const purchaseById = new Map(purchases.map((p) => [p.id, p]));
+  // ---- purchases (filtered below to the ones the receipts' current decisions point at) ----
+  const allPurchases = of<Purchase>("purchase").map((r) => r.data).sort(byId);
+  const purchaseById = new Map(allPurchases.map((p) => [p.id, p]));
 
   // ---- receipts: capture + retries + extractions + review, status derived ----
   type Cap = { receiptId: string; captureChannel: Receipt["captureChannel"]; pages: Array<Json>; capturedAt: string };
@@ -285,7 +295,15 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
   };
   for (const r of of<Cap>("receipt.capture")) slot(r.info.receiptId as string).capture = r.data;
   for (const r of of<Json>("receipt.retry")) slot(r.info.receiptId as string).retries.push(r.info.n as number);
-  for (const r of of<Ext>("receipt.extraction")) slot(r.info.receiptId as string).extractions.push({ n: r.info.n as number, data: r.data });
+  for (const r of of<Ext>("receipt.extraction")) {
+    const g = slot(r.info.receiptId as string);
+    // G2 M2: each extraction-<n>.json is its own run; a copy of another run's file is not a new read.
+    if (g.extractions.some((e) => e.data.run.id === r.data.run.id)) {
+      issues.push({ path: r.info.path, code: "path_mismatch", message: "extraction run id already used by another extraction of this receipt" });
+      continue;
+    }
+    g.extractions.push({ n: r.info.n as number, data: r.data });
+  }
   for (const r of of<Rev>("receipt.review")) slot(r.info.receiptId as string).review = r.data;
 
   const receipts: Receipt[] = [...group.entries()].map(([id, g]) => {
@@ -300,7 +318,8 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
     const rev = g.review;
     const header: Json = { ...pick(prop, HEADER_KEYS), ...(rev?.header ?? {}) };
     const useReview = rev !== undefined && rev.reviewLines.length > 0;
-    const purchaseId = latestExt?.purchaseId ?? rev?.decision?.purchaseId;
+    // G2 H3: only the current decision's purchase counts (a retry that ends in review retires the old one).
+    const purchaseId = status === "approved" ? rev?.decision?.purchaseId : status === "auto_approved" ? latestExt?.purchaseId : undefined;
     const purchase = purchaseId !== undefined ? purchaseById.get(purchaseId) : undefined;
     const approvedAt = status === "approved" ? rev?.decision?.at : status === "auto_approved" ? purchase?.createdAt : undefined;
     const run = latestExt?.run;
@@ -332,6 +351,9 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
       createdAt: g.capture?.capturedAt ?? idTimeIso(id),
     }) as Receipt;
   }).sort(byId);
+
+  const currentPurchase = new Map(receipts.filter((r) => r.purchaseId !== undefined).map((r) => [r.purchaseId as string, r.id]));
+  const purchases = allPurchases.filter((p) => p.source === "manual" || (p.receiptId !== undefined && currentPurchase.get(p.id) === p.receiptId));
 
   // ---- notifications, channel, preferences ----
   const alertsSettings = of<{ telegramEnabled: boolean; quietStart: string; quietEnd: string; rules: Array<{ eventType: NotificationPreference["eventType"]; enabled: boolean; params: NotificationPreference["params"] }> }>("settings.alerts")[0]?.data;

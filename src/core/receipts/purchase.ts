@@ -3,7 +3,7 @@
 //   Σ(lineTotalPaid + allocatedAdjustment) + gstAmount(if exclusive) == computed total.
 import type { GstMode, Id, PackSize, PriceChannel, Purchase, PurchaseLine, ReceiptAdjustment, ReviewLine } from "../domain/types.ts";
 import { unitPriceFor } from "../domain/units.ts";
-import { addCents, centsToNumber } from "../money.ts";
+import { addCents, centsToNumber, scaleCents } from "../money.ts";
 import { allocateAdjustments } from "./allocate.ts";
 import { moneyOrUndefined } from "./normalise.ts";
 import { adjustmentsToCents, reviewLinesToCents } from "./reconcile.ts";
@@ -28,15 +28,26 @@ export interface BuildPurchaseInput {
 
 function baseQuantityOf(line: ReviewLine, pack: PackSize | undefined): number | undefined {
   if (!pack) return undefined;
-  if (pack.baseUnit === "g" && line.quantityUnit === "kg") return Math.round(line.quantity * 1000 * 1000) / 1000;
-  if (pack.baseUnit === "g" && line.quantityUnit === "g") return line.quantity;
-  return Math.round(pack.baseQuantity * line.quantity * 1000) / 1000;
+  let q: number;
+  if (pack.baseUnit === "g" && line.quantityUnit === "kg") q = Math.round(line.quantity * 1000 * 1000) / 1000;
+  else if (pack.baseUnit === "g" && line.quantityUnit === "g") q = line.quantity;
+  else q = Math.round(pack.baseQuantity * line.quantity * 1000) / 1000;
+  return q > 0 ? q : undefined; // a quantity that rounds to 0 has no base quantity
+}
+
+/** Printed price per unit in cents: gross ÷ quantity, half-up to the cent (money is 2 dp, C6). */
+function unitPricePaidCents(grossCents: number, quantity: number): number {
+  const q = Math.round(quantity * 1000);
+  if (q <= 0) throw new TypeError("quantity must be positive");
+  return scaleCents(grossCents, 1000, q);
 }
 
 export function buildPurchase(input: BuildPurchaseInput): Purchase {
   const lines = reviewLinesToCents(input.reviewLines);
   const bad = lines.find((l) => l.amountMissing);
   if (bad) throw new TypeError(`line ${bad.lineNo} has an invalid amount`);
+  const noQty = input.reviewLines.find((l) => !(Number.isFinite(l.quantity) && l.quantity > 0));
+  if (noQty) throw new TypeError(`line ${noQty.lineNo} has no positive quantity`);
   const adj = adjustmentsToCents(input.adjustments);
   if (adj.unreadable.length) throw new TypeError(adj.unreadable.join("; "));
 
@@ -61,7 +72,7 @@ export function buildPurchase(input: BuildPurchaseInput): Purchase {
       identification: rl.identification,
       quantity: rl.quantity,
       baseQuantity,
-      unitPricePaid: rl.unitPrice ?? centsToNumber(lines[i].lineTotal + lines[i].lineDiscount) / rl.quantity,
+      unitPricePaid: rl.unitPrice ?? centsToNumber(unitPricePaidCents(lines[i].lineTotal + lines[i].lineDiscount, rl.quantity)),
       lineDiscount: centsToNumber(lines[i].lineDiscount),
       allocatedAdjustment: centsToNumber(allocated[i]),
       lineTotalPaid: centsToNumber(lines[i].lineTotal),

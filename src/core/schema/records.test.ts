@@ -137,7 +137,12 @@ test("string limits", () => {
 
 test("enums, urls, dates, probabilities", () => {
   rejects("purchase", withData("purchase", (d) => { d.channel = "phone"; }));
-  rejects("purchase", withData("purchase", (d) => { d.purchasedAt = "2026-12-21"; }));
+  // Date-only when the receipt prints no time (R-01 never invents one); still a real date, nothing looser.
+  ok("purchase", withData("purchase", (d) => { d.purchasedAt = "2026-12-21"; }));
+  rejects("purchase", withData("purchase", (d) => { d.purchasedAt = "2026-02-30"; }));
+  rejects("purchase", withData("purchase", (d) => { d.purchasedAt = "2026-12-21T"; }));
+  rejects("purchase", withData("purchase", (d) => { d.purchasedAt = "2026-12-21 10:00"; }));
+  rejects("purchase", withData("purchase", (d) => { d.purchasedAt = "21/12/2026"; }));
   rejects("purchase", withData("purchase", (d) => { d.purchasedAt = "2026-02-30T10:00:00+08:00"; }));
   rejects("purchase", withData("purchase", (d) => { d.purchasedAt = "2026-12-21T10:00:00+09:00"; }));
   ok("purchase", withData("purchase", (d) => { d.purchasedAt = "2026-12-21T02:00:00Z"; }));
@@ -154,9 +159,14 @@ test("enums, urls, dates, probabilities", () => {
   rejects("quote", withData("quote", (d) => { d.sourceUrl = "nooki://documents/not-an-id"; }));
 });
 
+/** Same prefix, different id: flips the last ULID character to a value it is guaranteed not to have. */
+const otherId = (x: string) => x.slice(0, -1) + (x.endsWith("z") ? "y" : "z");
+
 test("array caps and cross-record rules", () => {
+  assert.notEqual(otherId(ids.pu), ids.pu);
+  assert.notEqual(otherId("pu_" + "z".repeat(26)), "pu_" + "z".repeat(26));
   rejects("product", withData("product", (d) => { d.barcodes = Array.from({ length: 21 }, () => ({})); }));
-  rejects("purchase", withData("purchase", (d) => { d.lines[0].purchaseId = ids.pu.replace(/.$/, "z"); }));
+  rejects("purchase", withData("purchase", (d) => { d.lines[0].purchaseId = otherId(ids.pu); }));
   rejects("purchase", withData("purchase", (d) => { d.receiptId = undefined; }));
   rejects("receipt.extraction", withData("receipt.extraction", (d) => { d.purchaseId = ids.pu; }));
   rejects("receipt.extraction", withData("receipt.extraction", (d) => { d.run.status = "failed"; }));
@@ -248,6 +258,9 @@ test("path and record must agree", () => {
   // lookups: gtin in file differs from file name
   r = parseRecordFile("lookups/09556001099999.json", text(SAMPLES["lookup.request"].value));
   assert.equal(r.ok === false && r.code, "path_mismatch");
+  // retry-2.json must carry n = 2 (G2: n was not compared with the path)
+  r = parseRecordFile(`inbox/2026-12/${ids.rc}/retry-2.json`, text(SAMPLES["receipt.retry"].value));
+  assert.equal(r.ok === false && r.code, "path_mismatch");
   // bad path
   r = parseRecordFile("../products/x.json", "{}");
   assert.equal(r.ok === false && r.code, "bad_path");
@@ -258,4 +271,39 @@ test("path and record must agree", () => {
   r = parseRecordFile("nooki.json", text({ format: "nooki-data", version: 1, createdAt: T, timezone: "Asia/Singapore", extra: 1 }));
   assert.equal(r.ok, false);
   assert.ok(RECORD_SCHEMAS.product);
+});
+
+test("G2 H2: an extraction claiming auto_approved must carry passing checks (verifyAutoApproval)", () => {
+  const allPass = (d: Rec) => {
+    d.decision = "auto_approved";
+    d.purchaseId = ids.pu;
+    d.proposed.retailerId = "fairprice";
+    d.proposed.purchasedAt = T;
+    d.proposed.printedTotal = 4.95;
+    d.proposed.approvalChecks = ["R1_total_reconciles", "R2_retailer_and_date", "R3_not_duplicate", "R4_all_lines_matched"].map((rule) => ({ rule, passed: true }));
+  };
+  ok("receipt.extraction", withData("receipt.extraction", allPass));
+  // the reviewer's probe: auto_approved with a failed R4 and totals out of tolerance
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); d.proposed.reconciliation.withinTolerance = false; d.proposed.approvalChecks = [{ rule: "R4_all_lines_matched", passed: false }]; }));
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); d.proposed.approvalChecks.pop(); }));
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); d.proposed.approvalChecks[2].passed = false; }));
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); d.proposed.reconciliation.difference = 0.02; }));
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); delete d.proposed.purchasedAt; }));
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); d.proposed.printedTotal = 0; }));
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); d.proposed.reviewLines[0].identification.source = "receipt_fuzzy"; }));
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); d.proposed.reviewLines[0].kind = "fee"; delete d.proposed.reviewLines[0].productId; }));
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); d.proposed.reviewLines[0].kind = "other"; }));
+  rejects("receipt.extraction", withData("receipt.extraction", (d) => { allPass(d); d.proposed.duplicateOfReceiptId = id("rc", 901); }));
+});
+
+test("G2 M7: folder month agrees with content; observation ids are unique in a month file", () => {
+  rejects("receipt.capture", withData("receipt.capture", (d) => { d.pages[0].path = `inbox/2020-01/${ids.rc}/p1.jpg`; }));
+  rejects("document", withData("document", (d) => { d.storagePath = `files/2020-01/${ids.dc}.pdf`; }));
+  rejects("prices.month", withData("prices.month", (d) => { d.observations[0].observedAt = "2027-03-05T10:00:00+08:00"; }));
+  // 30 Nov 16:30Z is 1 Dec 00:30 SGT: belongs to December
+  ok("prices.month", withData("prices.month", (d) => { d.observations[0].observedAt = "2026-11-30T16:30:00Z"; }));
+  rejects("prices.month", withData("prices.month", (d) => { d.observations[0].observedAt = "2026-11-30T15:59:59Z"; }));
+  rejects("prices.month", withData("prices.month", (d) => { d.observations.push({ ...d.observations[0] }); }));
+  const r = parseRecordFile(`purchases/2026-12/pu_zzzzzzzzzzzzzzzzzzzzzzzzzz.json`, "{}");
+  assert.equal(r.ok, false);
 });

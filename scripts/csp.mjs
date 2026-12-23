@@ -2,15 +2,21 @@
 // Run after `next build`: node scripts/csp.mjs [outDir]
 // For every out/**/*.html: hash each inline <script>/<style> (sha256) and put a
 // <meta http-equiv="Content-Security-Policy"> as the first child of <head>.
-// Fails (exit 1) on inline event handlers, javascript: URLs, or eval(/new Function
-// in out/ JS. No exceptions are listed in the docs, so none are allowed here.
+// Fails (exit 1) on inline event handlers, javascript: URLs, or eval(/Function( in out/ JS.
+// The only exceptions are the exact strings in ALLOWED, as listed in architecture.md 8.3.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const META_MARK = 'data-nooki-csp="1"';
-const JS_TYPES = new Set(["", "text/javascript", "application/javascript", "module"]);
+// Every type a browser executes as classic script (WHATWG "JavaScript MIME type essence matches"), plus module.
+const JS_TYPES = new Set([
+  "", "module", "application/ecmascript", "application/javascript", "application/x-ecmascript",
+  "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1",
+  "text/javascript1.2", "text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript",
+  "text/livescript", "text/x-ecmascript", "text/x-javascript",
+]);
 
 export function sha256Source(body) {
   return `'sha256-${createHash("sha256").update(body, "utf8").digest("base64")}'`;
@@ -75,7 +81,8 @@ export function injectCsp(html) {
   return { html: stripped.slice(0, at) + meta + stripped.slice(at), policy };
 }
 
-const HANDLER_RE = /\son[a-z]+\s*=/i;
+// An attribute can follow whitespace, "/" (<img/onerror=…>) or a closing quote (<a href="x"onclick=…>).
+const HANDLER_RE = /[\s/"'`]on[a-z]+\s*=/i;
 const JS_URL_RE = /(?:href|src|action|formaction|xlink:href|data|poster)\s*=\s*["']?\s*javascript:/i;
 
 /** Problems in the HTML markup itself (script/style bodies are excluded). */
@@ -89,7 +96,8 @@ export function checkHtml(html) {
   return problems;
 }
 
-const EVAL_RE = /(?<![\w$.])eval\s*\(|(?<![\w$.])new\s+Function\b|(?<![\w$])Function\s*\(\s*["'`]/;
+// `Function(code)` without `new` is the same as `new Function(code)`, whatever the argument.
+const EVAL_RE = /(?<![\w$.])eval\s*\(|(?<![\w$.])new\s+Function\b|(?<![\w$.])Function\s*\(/;
 const JS_URL_IN_JS_RE = /["'`]javascript:/i;
 
 // Narrow exceptions for third-party bundle code. The docs list none, so this list is
@@ -97,16 +105,22 @@ const JS_URL_IN_JS_RE = /["'`]javascript:/i;
 // architecture.md 8.3). The CSP has no unsafe-eval, so the first one would simply be blocked.
 //  - core-js / decimal.js global-object fallback, reached only when globalThis is missing.
 //  - React's neutraliser: it REPLACES a hostile javascript: URL with a harmless throwing one.
+// Each pattern matches one fixed string only (no wildcards): bundle text cannot widen what is skipped.
+// The React form message is spelled out in full; only the escaping of "you're" may vary with the minifier.
 const ALLOWED = [
-  /Function\(\s*"return this"\s*\)/g,
-  /"javascript:throw new Error\('(?:React has blocked a javascript: URL as a security precaution\.|A React form was unexpectedly submitted\.[^]*?preventDefault\(\)\.)'\)"/g,
+  /Function\("return this"\)/g,
+  /"javascript:throw new Error\('React has blocked a javascript: URL as a security precaution\.'\)"/g,
+  /"javascript:throw new Error\('A React form was unexpectedly submitted\. If you called form\.submit\(\) manually, consider using form\.requestSubmit\(\) instead\. If you\\{1,2}'re trying to use event\.stopPropagation\(\) in a submit event handler, consider also calling event\.preventDefault\(\)\.'\)"/g,
 ];
+// Replaced by a neutral token rather than "", so removing an exception can never splice two halves of
+// surrounding text into something that looks clean (or hide anything between them).
+const ALLOWED_TOKEN = " 0 ";
 
 /** Problems in a JS source (also used for inline script bodies). */
 export function checkJs(raw) {
   const problems = [];
   let source = raw;
-  for (const re of ALLOWED) source = source.replace(re, "");
+  for (const re of ALLOWED) source = source.replace(re, ALLOWED_TOKEN);
   if (EVAL_RE.test(source)) problems.push("eval( or new Function");
   if (JS_URL_IN_JS_RE.test(source)) problems.push("javascript: URL");
   return problems;

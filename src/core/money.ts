@@ -37,7 +37,9 @@ export function numberToCents(n: number): Cents {
   if (typeof n !== "number" || !Number.isFinite(n)) throw new TypeError(`invalid money number: ${String(n)}`);
   const scaled = n * 100;
   const cents = Math.round(scaled);
-  if (Math.abs(scaled - cents) > 1e-6 * Math.max(1, Math.abs(scaled)) || !Number.isSafeInteger(cents)) {
+  // Absolute tolerance (G2 M4): a relative one grew with the amount, so 6000.004 was silently rounded to 6000.00.
+  // Float noise in a 2-dp amount within the money range is far below 1e-6 of a cent.
+  if (Math.abs(scaled - cents) > 1e-6 || !Number.isSafeInteger(cents)) {
     throw new TypeError(`money must have at most 2 decimals: ${n}`);
   }
   return cents === 0 ? 0 : cents;

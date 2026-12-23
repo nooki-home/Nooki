@@ -5,9 +5,10 @@
 //   R4 every line matched to a known product.
 // Otherwise manual review. Model confidence is not an input here: it is shown, never decides.
 import type { ApprovalCheck, Id, Identification, LineKind } from "../domain/types.ts";
-import { isIsoDate, parseIsoTimestamp } from "../dates.ts";
+import { addDays, isIsoDate, parseIsoTimestamp, sgtDate, todaySgt } from "../dates.ts";
 import { centsToDecimalString } from "../money.ts";
 import { RETAILER_IDS } from "../reference/retailers.ts";
+import { EARLIEST_PURCHASE_DATE, MAX_CHECK_DETAIL_CHARS, MAX_PURCHASE_DATE_AHEAD_DAYS } from "./rules.ts";
 import type { DuplicateResult, ExtractionDecision, ReconciliationCents } from "./types.ts";
 
 export interface D15Line {
@@ -26,6 +27,8 @@ export interface D15Input {
   knownProductIds: ReadonlySet<Id>;
   /** Defaults to the reference retailers. */
   knownRetailerIds?: ReadonlySet<Id>;
+  /** Clock reading (epoch ms) for the R2 date window; core never reads the clock itself. */
+  nowMs: number;
 }
 
 export interface D15Result {
@@ -33,11 +36,22 @@ export interface D15Result {
   passed: boolean;
 }
 
-/** A purchase date is present when it is a real `YYYY-MM-DD` date, optionally with a valid timestamp. */
-export function isPresentDate(purchasedAt: string | undefined): boolean {
+/**
+ * A purchase date is present when it is a real `YYYY-MM-DD` date, optionally with a valid timestamp, and its
+ * Singapore date lies in [2000-01-01, today (SGT) + 1 day]. A receipt "from 2099" or "0001" is not dated.
+ */
+export function isPresentDate(purchasedAt: string | undefined, nowMs: number): boolean {
   if (!purchasedAt) return false;
-  if (purchasedAt.length === 10) return isIsoDate(purchasedAt);
-  return isIsoDate(purchasedAt.slice(0, 10)) && parseIsoTimestamp(purchasedAt) !== null;
+  let date: string;
+  if (purchasedAt.length === 10) {
+    if (!isIsoDate(purchasedAt)) return false;
+    date = purchasedAt;
+  } else {
+    const ms = isIsoDate(purchasedAt.slice(0, 10)) ? parseIsoTimestamp(purchasedAt) : null;
+    if (ms === null) return false;
+    date = sgtDate(ms);
+  }
+  return date >= EARLIEST_PURCHASE_DATE && date <= addDays(todaySgt(nowMs), MAX_PURCHASE_DATE_AHEAD_DAYS);
 }
 
 /** Sources that identify a product exactly; fuzzy and LLM suggestions never count. */
@@ -59,6 +73,16 @@ export function isLineMatched(l: D15Line, knownProductIds: ReadonlySet<Id>): boo
 
 const money = (c: number) => `S$${centsToDecimalString(c)}`;
 
+/** Detail text within the contract's cap, so a hostile 500-line receipt still yields a valid file. */
+function clip(s: string): string {
+  return s.length <= MAX_CHECK_DETAIL_CHARS ? s : `${s.slice(0, MAX_CHECK_DETAIL_CHARS - 1)}…`;
+}
+
+function listNos(nos: readonly number[]): string {
+  const shown = nos.slice(0, 20).join(", ");
+  return nos.length > 20 ? `${shown} and ${nos.length - 20} more` : shown;
+}
+
 export function evaluateD15(input: D15Input): D15Result {
   const r = input.reconciliation;
   const r1 = r.withinTolerance;
@@ -70,13 +94,15 @@ export function evaluateD15(input: D15Input): D15Result {
     )})`;
 
   const retailerOk = input.retailerId !== undefined && (input.knownRetailerIds ?? RETAILER_IDS).has(input.retailerId);
-  const dateOk = isPresentDate(input.purchasedAt);
+  const dateOk = isPresentDate(input.purchasedAt, input.nowMs);
   const r2Missing = [retailerOk ? "" : "retailer", dateOk ? "" : "date"].filter(Boolean);
 
   const unmatched = input.lines.filter((l) => !isLineMatched(l, input.knownProductIds));
+  // "Every line matched to a known product" is never true of a receipt with no product line at all.
+  const noProduct = !input.lines.some((l) => l.kind === "product");
 
   const checks: ApprovalCheck[] = [
-    { rule: "R1_total_reconciles", passed: r1, detail: r1Detail },
+    { rule: "R1_total_reconciles", passed: r1, detail: clip(r1Detail) },
     { rule: "R2_retailer_and_date", passed: r2Missing.length === 0, detail: r2Missing.length ? `Missing ${r2Missing.join(" and ")}` : undefined },
     {
       rule: "R3_not_duplicate",
@@ -85,8 +111,10 @@ export function evaluateD15(input: D15Input): D15Result {
     },
     {
       rule: "R4_all_lines_matched",
-      passed: unmatched.length === 0,
-      detail: unmatched.length ? `Unmatched line(s): ${unmatched.map((l) => l.lineNo).join(", ")}` : undefined,
+      passed: unmatched.length === 0 && !noProduct,
+      detail: unmatched.length
+        ? `Unmatched line(s): ${listNos(unmatched.map((l) => l.lineNo))}`
+        : noProduct ? "No product line" : undefined,
     },
   ];
   return { checks, passed: checks.every((c) => c.passed) };

@@ -293,3 +293,99 @@ describe("loadDataset: repo marker and defaults", () => {
     assert.deepEqual(loadDataset(files, { nowMs: NOW_MS }).issues, []);
   });
 });
+
+describe("loadDataset: G2 review regressions", async () => {
+  const { SAMPLES, ids, id, MONTH, observation, T } = await import("./schema/fixtures.ts");
+  const marker = canonicalJson({ format: "nooki-data", version: 1, createdAt: T, timezone: "Asia/Singapore" });
+  const S = <K extends keyof typeof SAMPLES>(k: K) => clone(SAMPLES[k]) as { path: string; value: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const autoApprove = (v: Record<string, any>) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const d = v.data;
+    d.decision = "auto_approved";
+    d.purchaseId = ids.pu;
+    Object.assign(d.proposed, { retailerId: "fairprice", purchasedAt: T, printedTotal: 4.95 });
+    d.proposed.approvalChecks = ["R1_total_reconciles", "R2_retailer_and_date", "R3_not_duplicate", "R4_all_lines_matched"].map((rule) => ({ rule, passed: true }));
+    return v;
+  };
+
+  test("H3: after a retry ends in needs_review, the old auto-approved purchase is no longer counted", () => {
+    const files = new Map<string, string>([["nooki.json", marker]]);
+    const e1 = autoApprove(S("receipt.extraction").value);
+    files.set(SAMPLES["receipt.extraction"].path, canonicalJson(e1));
+    const p = SAMPLES.purchase;
+    files.set(p.path, canonicalJson({ ...p.value, data: { ...(p.value.data as object), approvedVia: "auto" } }));
+    let r = loadAll(files);
+    assert.equal(r.dataset.receipts[0].status, "auto_approved");
+    assert.equal(r.dataset.purchases.length, 1);
+    const e2 = S("receipt.extraction").value;
+    const ex2 = id("ex", 900);
+    e2.id = ex2;
+    e2.data.run.id = ex2;
+    e2.data.extractedLines[0].id = `${ex2}.l1`;
+    e2.data.extractedLines[0].extractionRunId = ex2;
+    e2.data.proposed.reviewLines[0].extractedLineId = `${ex2}.l1`;
+    files.set(SAMPLES["receipt.extraction"].path.replace("extraction-1", "extraction-2"), canonicalJson(e2));
+    r = loadAll(files);
+    assert.deepEqual(r.issues, []);
+    assert.equal(r.dataset.receipts[0].status, "needs_review");
+    assert.equal(r.dataset.receipts[0].purchaseId, undefined);
+    assert.equal(r.dataset.purchases.length, 0);
+  });
+
+  test("H2: an extraction claiming auto_approved with failed checks is skipped, not believed", () => {
+    const e = autoApprove(S("receipt.extraction").value);
+    e.data.proposed.reconciliation.withinTolerance = false;
+    e.data.proposed.approvalChecks[3].passed = false;
+    const r = loadAll(new Map([["nooki.json", marker], [SAMPLES["receipt.extraction"].path, canonicalJson(e)]]));
+    assert.equal(r.issues.length, 1);
+    assert.equal(r.issues[0].code, "schema");
+    assert.ok(r.dataset.receipts.every((x) => x.status !== "auto_approved"));
+  });
+
+  test("M2: a second extraction file reusing a run id is an issue and ignored", () => {
+    const e = S("receipt.extraction").value;
+    const files = new Map([["nooki.json", marker], [SAMPLES["receipt.extraction"].path, canonicalJson(e)]]);
+    files.set(SAMPLES["receipt.extraction"].path.replace("extraction-1", "extraction-2"), canonicalJson(autoApprove(clone(e))));
+    const r = loadAll(files);
+    assert.equal(r.issues.length, 1);
+    assert.equal(r.issues[0].code, "path_mismatch");
+    assert.equal(r.dataset.receipts[0].status, "needs_review");
+  });
+
+  test("M7: an observation id repeated in a second price file is reported and counted once", () => {
+    const files = new Map<string, string>([["nooki.json", marker]]);
+    const pm = SAMPLES["prices.month"];
+    files.set(pm.path, canonicalJson(pm.value));
+    const v = S("prices.month").value;
+    const p2 = id("pr", 77);
+    v.id = `fairprice.${p2}.${MONTH}`;
+    v.data.productId = p2;
+    v.data.observations[0].productId = p2;
+    files.set(`prices/${MONTH}/fairprice/${p2}.json`, canonicalJson(v));
+    const r = loadAll(files);
+    assert.equal(r.issues.length, 1);
+    assert.equal(r.dataset.observations.length, 1);
+  });
+
+  test("H4: appliance latest price ignores quarantined/rejected observations and compares instants", () => {
+    const files = new Map<string, string>([["nooki.json", marker]]);
+    const ap = SAMPLES.appliance;
+    files.set(ap.path, canonicalJson(ap.value));
+    const apId = (ap.value.data as { id: string }).id;
+    const mk = (n: number, over: object) => ({ ...observation, id: id("po", 100 + n), productId: apId, ...over });
+    const obs = [
+      mk(1, { observedAt: "2026-12-21T01:00:00Z", effectivePrice: 900, shelfPrice: 900 }), // 09:00 SGT: the latest valid
+      mk(2, { observedAt: "2026-12-21T08:30:00+08:00", effectivePrice: 1000, shelfPrice: 1000 }),
+      mk(3, { observedAt: "2026-12-22T00:00:00+08:00", effectivePrice: 1, shelfPrice: 1, validationStatus: "rejected" }),
+      mk(4, { observedAt: "2026-12-22T01:00:00+08:00", effectivePrice: 2, shelfPrice: 2, validationStatus: "quarantined" }),
+    ];
+    const pm = S("prices.month").value;
+    pm.id = `fairprice.${apId}.${MONTH}`;
+    pm.data.productId = apId;
+    pm.data.observations = obs;
+    files.set(`prices/${MONTH}/fairprice/${apId}.json`, canonicalJson(pm));
+    const r = loadAll(files);
+    assert.deepEqual(r.issues, []);
+    assert.equal(r.dataset.applianceListings.length, 1);
+    assert.equal(r.dataset.applianceListings[0].observation.effectivePrice, 900);
+  });
+});

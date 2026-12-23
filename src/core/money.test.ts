@@ -31,6 +31,13 @@ test("numberToCents handles 2-decimal floats exactly and rejects the rest", () =
   assert.throws(() => numberToCents(NaN));
   assert.throws(() => numberToCents(Infinity));
   assert.throws(() => numberToCents(1e300));
+  // G2 M4: no silent rounding of large amounts
+  assert.throws(() => numberToCents(6000.004));
+  assert.throws(() => numberToCents(5000.123456));
+  assert.throws(() => numberToCents(99999.995));
+  assert.equal(numberToCents(99999.99), 9999999);
+  assert.equal(numberToCents(-99999.99), -9999999);
+  assert.equal(numberToCents(1234.56 + 0.01), 123457);
 });
 
 test("centsToNumber and decimal string round trip", () => {

@@ -71,16 +71,25 @@ export function sampleToRecords(sample: Dataset): SampleRecords {
     a.reminders.forEach((r) => reg("rm", r.id));
   }
   for (const d of sample.documents) reg("dc", d.id, d.createdAt);
+  // Receipt and purchase lines have deterministic child ids `<parent>.l<n>` / `<parent>.a<n>` (schema childId).
+  const child = (id: string, value: string): void => {
+    if (!idMap.has(id)) idMap.set(id, value);
+  };
   for (const r of sample.receipts) {
     reg("rc", r.id, r.createdAt);
     if (r.latestExtraction) reg("ex", r.latestExtraction.id);
-    r.extractedLines.forEach((l) => reg("el", l.id));
-    r.reviewLines.forEach((l) => reg("rl", l.id));
-    r.adjustments.forEach((l) => reg("ad", l.id));
+    const rc = idMap.get(r.id) as string;
+    r.extractedLines.forEach((l, i) => {
+      reg("ex", l.extractionRunId);
+      child(l.id, `${idMap.get(l.extractionRunId)}.l${i + 1}`);
+    });
+    r.reviewLines.forEach((l) => child(l.id, `${rc}.l${l.lineNo}`));
+    r.adjustments.forEach((l, i) => child(l.id, `${rc}.a${i + 1}`));
   }
   for (const p of sample.purchases) {
     reg("pu", p.id, p.createdAt);
-    p.lines.forEach((l) => reg("pl", l.id));
+    const pu = idMap.get(p.id) as string;
+    p.lines.forEach((l) => child(l.id, `${pu}.l${l.lineNo}`));
   }
   for (const n of sample.notifications) reg("nt", n.id, n.createdAt);
   sample.audit.forEach((a) => reg("au", `audit#${a.id}`, a.createdAt));

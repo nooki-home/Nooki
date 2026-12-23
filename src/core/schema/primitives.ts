@@ -69,6 +69,27 @@ export const isoDateTime = z
 /** `YYYY-MM-DD`, a real calendar date. */
 export const isoDate = z.string().max(10).refine(isIsoDate, { message: "invalid date" });
 
+/**
+ * A receipt purchase time: a full timestamp, or `YYYY-MM-DD` alone when the receipt prints no time
+ * (the receipt rules never invent a time; src/core/receipts/normalise.ts).
+ */
+export const purchaseTime = z.union([isoDate, isoDateTime]);
+
+// ---- child ids (receipt and purchase lines) ----
+
+const ULID_PART = "[0-7][0-9a-hjkmnp-tv-z]{25}";
+
+/**
+ * Deterministic child id `<parentId>.<letter><n>` (e.g. `rc_….l3`, `rc_….a1`, `ex_….l2`, `pu_….l1`), made by
+ * code from the parent id and a position, never a ULID. The parent must be an id with prefix `parentPrefix`;
+ * that it is THIS record's parent is checked by the record's cross-field rules.
+ */
+export const childId = (parentPrefix: string, letter: "l" | "a") =>
+  z.string().regex(new RegExp(`^${parentPrefix}_${ULID_PART}\\.${letter}[1-9]\\d{0,3}$`), `invalid ${parentPrefix} child id`);
+
+/** Parent part of a child id (`rc_….l3` → `rc_…`). */
+export const parentOf = (childIdValue: string) => childIdValue.slice(0, childIdValue.lastIndexOf("."));
+
 /** `YYYY-MM`. */
 export const monthKey = z.string().max(7).refine(isMonthKey, { message: "invalid month" });
 

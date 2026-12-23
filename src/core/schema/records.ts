@@ -2,18 +2,20 @@
 // unknown keys are rejected. `_v` is 1; a higher version is detected before validation (see file.ts).
 
 import { z } from "zod";
+import { parseIsoTimestamp, sgtMonthKey } from "../dates.ts";
+import { monthKeyFromId } from "../ids.ts";
 import { defineKind, fail } from "./envelope.ts";
 import {
   MAX, anyId, arr, barcodeDigits, clockTime, count, gitSha, gtin14, householdId, httpsUrl, idWith, isoDate,
   isoDateTime, jsonObject, keySlug, maxEntries, money, moneyNonNeg, monthKey, nonEmptyStr, percent,
   positiveQuantity, probability, productRef, quantity, safeRecord, refId, retailerSlug, sha256Hex, str,
-  appLink,
+  appLink, childId, parentOf, purchaseTime,
 } from "./primitives.ts";
 import {
   applianceOfferExtras, approvalCheck, barcodeEntry, captureChannel, deliveryStatus, fieldConfidence,
   gstMode, identification, identificationSource, lineDiscount, lineKind, matchType, notificationEventType,
   observationShape, packSize, promotion, quantityUnit, receiptAdjustment, receiptAdjustmentKind, reconciliation,
-  reviewLine, scrapeRun, unitPrice,
+  reviewLine, scrapeRun, unitPrice, checkReceiptLines,
 } from "./shapes.ts";
 
 const SINGLETON = (name: string) => z.literal(name);
@@ -197,7 +199,7 @@ const storeProductKey = (retailerId: string, productId: string) => `${retailerId
 
 export const listingRecord = defineKind(
   "listing",
-  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}$/, "invalid listing key"),
+  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z]{2,3}_[0-7][0-9a-hjkmnp-tv-z]{25}$/, "invalid listing key"),
   z.strictObject({
     id: anyId,
     retailerId: retailerSlug,
@@ -217,7 +219,7 @@ export const listingRecord = defineKind(
 
 export const candidatesRecord = defineKind(
   "listing.candidates",
-  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}$/, "invalid candidates key"),
+  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z]{2,3}_[0-7][0-9a-hjkmnp-tv-z]{25}$/, "invalid candidates key"),
   z.strictObject({
     productId: productRef,
     retailerId: retailerSlug,
@@ -240,7 +242,7 @@ export const candidatesRecord = defineKind(
 // ---- 4.3 Receipts ----
 
 const capturePage = z.strictObject({
-  path: z.string().regex(/^inbox\/\d{4}-\d{2}\/[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}\/(?:p[1-3]\.jpg|receipt\.pdf)$/, "invalid page path"),
+  path: z.string().regex(/^inbox\/\d{4}-\d{2}\/[a-z]{2,3}_[0-7][0-9a-hjkmnp-tv-z]{25}\/(?:p[1-3]\.jpg|receipt\.pdf)$/, "invalid page path"),
   mimeType: z.enum(["image/jpeg", "application/pdf"]),
   byteSize: z.number().int().min(1).max(MAX_PDF_BYTES),
   sha256: sha256Hex,
@@ -262,8 +264,10 @@ export const receiptCapture = defineKind(
     if ((data.captureChannel === "manual_entry") !== (data.pages.length === 0)) {
       fail(ctx, "pages must be empty exactly for manual_entry", ["data", "pages"]);
     }
+    const month = monthKeyFromId(data.receiptId);
     data.pages.forEach((p, i) => {
-      if (p.path.split("/")[2] !== data.receiptId) fail(ctx, "page path must be under this receipt", ["data", "pages", i, "path"]);
+      // G2 M7: the page sits in this receipt's own inbox folder, whose month is the receipt id's month.
+      if (p.path.split("/")[2] !== data.receiptId || p.path.split("/")[1] !== month) fail(ctx, "page path must be under this receipt", ["data", "pages", i, "path"]);
       if ((p.mimeType === "application/pdf") !== p.path.endsWith(".pdf")) fail(ctx, "mimeType does not match the file", ["data", "pages", i, "mimeType"]);
     });
   },
@@ -301,6 +305,13 @@ const extractionRun = z.strictObject({
 
 const nullable = <T extends z.ZodType>(t: T) => z.union([t, z.null()]);
 
+/**
+ * Model output caps. Strings as architecture §4 step 3 (rawText 500, description 200). Lines: 120, not the
+ * architecture's 200 (G2 M5): each line costs ~1.5 KB of canonical JSON in the extraction file, and 120 typical
+ * lines stay under the 256 KB record cap. Long strings on every line can still exceed it (R-03 checks size).
+ */
+export const EXTRACTED = { rawText: 500, description: 200, lines: 120 } as const;
+
 /** What the model returned (schema v1). Untrusted: validated strictly by code before anything uses it. */
 export const extractedReceiptV1 = z.strictObject({
   retailer: z.strictObject({
@@ -318,18 +329,18 @@ export const extractedReceiptV1 = z.strictObject({
   lines: arr(
     z.strictObject({
       lineNo: count,
-      rawText: str(MAX.short * 2),
-      description: str(MAX.short * 2),
+      rawText: str(EXTRACTED.rawText),
+      description: str(EXTRACTED.description),
       barcode: nullable(barcodeDigits),
       quantity: nullable(quantity),
       quantityUnit: nullable(quantityUnit),
-      unitPrice: nullable(money),
+      unitPrice: nullable(moneyNonNeg),
       amount: nullable(money),
       discounts: arr(lineDiscount, 20),
       isNonProduct: z.boolean(),
       confidence: fieldConfidence,
     }),
-    MAX.list,
+    EXTRACTED.lines,
   ),
   adjustments: arr(z.strictObject({ kind: receiptAdjustmentKind, label: str(), amount: money }), 50),
   totals: z.strictObject({
@@ -350,12 +361,13 @@ export const extractedReceiptV1 = z.strictObject({
 });
 
 const extractedLine = z.strictObject({
-  id: anyId,
+  /** `<extractionRunId>.l<n>` (deterministic). */
+  id: childId("ex", "l"),
   extractionRunId: idWith("ex"),
   receiptId: idWith("rc"),
   lineNo: count,
-  rawText: str(MAX.short * 2),
-  description: str(MAX.short * 2),
+  rawText: str(EXTRACTED.rawText),
+  description: str(EXTRACTED.description),
   barcode: barcodeDigits.optional(),
   quantity: quantity.optional(),
   quantityUnit: quantityUnit.optional(),
@@ -369,7 +381,7 @@ const extractedLine = z.strictObject({
 const proposed = z.strictObject({
   retailerId: retailerSlug.optional(),
   storeLabel: str().optional(),
-  purchasedAt: isoDateTime.optional(),
+  purchasedAt: purchaseTime.optional(),
   receiptNumber: str().optional(),
   printedTotal: moneyNonNeg.optional(),
   gstMode: gstMode.optional(),
@@ -382,13 +394,55 @@ const proposed = z.strictObject({
   duplicateOfReceiptId: idWith("rc").optional(),
 });
 
+const EXACT_SOURCES = new Set(["barcode_off", "barcode_cache", "barcode_paid", "receipt_alias", "manual", "scraper_listing"]);
+const D15_RULES = ["R1_total_reconciles", "R2_retailer_and_date", "R3_not_duplicate", "R4_all_lines_matched"] as const;
+
+/**
+ * G2 H2: what an extraction file must show for `decision: auto_approved` to be believed (pure; used by the
+ * schema, so the loader never counts a file whose own contents contradict its decision). Returns the problems.
+ * It re-checks the stored result, not the arithmetic: each D15 rule present once and passed, totals within
+ * S$0.01, retailer and date present, no duplicate, at least one product line, every product line matched
+ * exactly to a product, no `other` line.
+ */
+export function verifyAutoApproval(data: {
+  decision: string;
+  proposed: {
+    retailerId?: string; purchasedAt?: string; printedTotal?: number; duplicateOfReceiptId?: string;
+    reconciliation: { withinTolerance: boolean; difference?: number };
+    approvalChecks: ReadonlyArray<{ rule: string; passed: boolean }>;
+    reviewLines: ReadonlyArray<{ kind: string; productId?: string; identification?: { matchType: string; source: string } }>;
+  };
+}): string[] {
+  if (data.decision !== "auto_approved") return [];
+  const p = data.proposed;
+  const problems: string[] = [];
+  for (const rule of D15_RULES) {
+    const c = p.approvalChecks.filter((x) => x.rule === rule);
+    if (c.length !== 1 || !c[0].passed) problems.push(`${rule} is not passed`);
+  }
+  if (!p.reconciliation.withinTolerance || p.reconciliation.difference === undefined || Math.abs(p.reconciliation.difference) > 0.01) {
+    problems.push("totals do not reconcile");
+  }
+  if (p.retailerId === undefined || p.purchasedAt === undefined) problems.push("retailer or date missing");
+  if (p.printedTotal === undefined || p.printedTotal <= 0) problems.push("no positive printed total");
+  if (p.duplicateOfReceiptId !== undefined) problems.push("marked as a duplicate");
+  if (!p.reviewLines.some((l) => l.kind === "product")) problems.push("no product line");
+  p.reviewLines.forEach((l, i) => {
+    if (l.kind === "other") problems.push(`line ${i + 1} is not a product, fee or deposit`);
+    if (l.kind === "product" && !(l.productId !== undefined && l.identification?.matchType === "exact" && EXACT_SOURCES.has(l.identification.source))) {
+      problems.push(`line ${i + 1} is not matched exactly`);
+    }
+  });
+  return problems;
+}
+
 export const receiptExtraction = defineKind(
   "receipt.extraction",
   idWith("ex"),
   z.strictObject({
     run: extractionRun,
     extracted: extractedReceiptV1.optional(),
-    extractedLines: arr(extractedLine, MAX.list),
+    extractedLines: arr(extractedLine, EXTRACTED.lines),
     proposed,
     decision: z.enum(["auto_approved", "needs_review", "duplicate", "failed"]),
     purchaseId: idWith("pu").optional(),
@@ -397,9 +451,19 @@ export const receiptExtraction = defineKind(
     if (data.run.id !== id) fail(ctx, "envelope id must be the run id", ["data", "run", "id"]);
     if (data.run.status !== "succeeded" && data.extracted !== undefined) fail(ctx, "extracted is only allowed when the run succeeded", ["data", "extracted"]);
     if ((data.decision === "auto_approved") !== (data.purchaseId !== undefined)) fail(ctx, "purchaseId is set exactly when decision is auto_approved", ["data", "purchaseId"]);
+    const seen = new Set<string>();
     data.extractedLines.forEach((l, i) => {
-      if (l.receiptId !== data.run.receiptId || l.extractionRunId !== data.run.id) fail(ctx, "line belongs to another receipt or run", ["data", "extractedLines", i]);
+      if (l.receiptId !== data.run.receiptId || l.extractionRunId !== data.run.id || parentOf(l.id) !== data.run.id) fail(ctx, "line belongs to another receipt or run", ["data", "extractedLines", i]);
+      if (seen.has(l.id)) fail(ctx, "duplicate extracted line id", ["data", "extractedLines", i, "id"]);
+      seen.add(l.id);
     });
+    checkReceiptLines(data.run.receiptId, data.proposed.reviewLines, data.proposed.adjustments, ctx, ["data", "proposed"]);
+    data.proposed.reviewLines.forEach((l, i) => {
+      if (l.extractedLineId !== undefined && parentOf(l.extractedLineId) !== data.run.id) fail(ctx, "extractedLineId is from another run", ["data", "proposed", "reviewLines", i, "extractedLineId"]);
+    });
+    if (data.proposed.duplicateOfReceiptId === data.run.receiptId) fail(ctx, "a receipt cannot duplicate itself", ["data", "proposed", "duplicateOfReceiptId"]);
+    for (const problem of verifyAutoApproval(data)) fail(ctx, `auto_approved but ${problem}`, ["data", "decision"]);
+    if (data.decision === "auto_approved" && data.run.status !== "succeeded") fail(ctx, "auto_approved needs a succeeded run", ["data", "decision"]);
   },
 );
 
@@ -412,7 +476,7 @@ export const receiptReview = defineKind(
     header: z.strictObject({
       retailerId: retailerSlug.optional(),
       storeLabel: str().optional(),
-      purchasedAt: isoDateTime.optional(),
+      purchasedAt: purchaseTime.optional(),
       receiptNumber: str().optional(),
       printedTotal: moneyNonNeg.optional(),
       gstMode: gstMode.optional(),
@@ -433,13 +497,15 @@ export const receiptReview = defineKind(
   }),
   (id, data, ctx) => {
     if (data.receiptId !== id) fail(ctx, "envelope id must be the receiptId", ["data", "receiptId"]);
+    checkReceiptLines(data.receiptId, data.reviewLines, data.adjustments, ctx, ["data"]);
   },
 );
 
 // ---- 4.4 Purchases ----
 
 const purchaseLine = z.strictObject({
-  id: anyId,
+  /** `<purchaseId>.l<lineNo>` (deterministic, src/core/receipts/purchase.ts). */
+  id: childId("pu", "l"),
   purchaseId: idWith("pu"),
   lineNo: count,
   kind: lineKind,
@@ -466,7 +532,7 @@ export const purchaseRecord = defineKind(
     source: z.enum(["receipt", "manual"]),
     retailerId: retailerSlug,
     channel: z.enum(["online", "in_store"]),
-    purchasedAt: isoDateTime,
+    purchasedAt: purchaseTime,
     subtotal: money,
     adjustmentsTotal: money,
     gstAmount: money,
@@ -478,8 +544,12 @@ export const purchaseRecord = defineKind(
   }),
   (id, data, ctx) => {
     sameId("purchase")(id, data, ctx);
+    const lineNos = new Set<number>();
     data.lines.forEach((l, i) => {
       if (l.purchaseId !== id) fail(ctx, "line purchaseId must be this purchase", ["data", "lines", i, "purchaseId"]);
+      if (l.id !== `${id}.l${l.lineNo}`) fail(ctx, "line id must be <purchaseId>.l<lineNo>", ["data", "lines", i, "id"]);
+      if (lineNos.has(l.lineNo)) fail(ctx, "duplicate lineNo", ["data", "lines", i, "lineNo"]);
+      lineNos.add(l.lineNo);
     });
     if ((data.source === "receipt") !== (data.receiptId !== undefined)) fail(ctx, "receiptId is set exactly for receipt purchases", ["data", "receiptId"]);
   },
@@ -487,7 +557,7 @@ export const purchaseRecord = defineKind(
 
 // ---- 4.5 Quotes, 4.6 Prices ----
 
-const quoteSourceUrl = z.union([httpsUrl, z.string().regex(/^nooki:\/\/documents\/[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}$/, "invalid document link")]);
+const quoteSourceUrl = z.union([httpsUrl, z.string().regex(/^nooki:\/\/documents\/[a-z]{2,3}_[0-7][0-9a-hjkmnp-tv-z]{25}$/, "invalid document link")]);
 
 export const quoteRecord = defineKind(
   "quote",
@@ -513,7 +583,7 @@ const monthObservation = z.strictObject({
 
 export const pricesMonth = defineKind(
   "prices.month",
-  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}\.\d{4}-\d{2}$/, "invalid price file key"),
+  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z]{2,3}_[0-7][0-9a-hjkmnp-tv-z]{25}\.\d{4}-\d{2}$/, "invalid price file key"),
   z.strictObject({
     retailerId: retailerSlug,
     productId: productRef,
@@ -522,8 +592,14 @@ export const pricesMonth = defineKind(
   }),
   (id, data, ctx) => {
     if (id !== `${data.retailerId}.${data.productId}.${data.month}`) fail(ctx, "envelope id must be <retailer>.<productId>.<month>");
+    const seen = new Set<string>();
     data.observations.forEach((o, i) => {
       if (o.retailerId !== data.retailerId || o.productId !== data.productId) fail(ctx, "observation is for another listing", ["data", "observations", i]);
+      // G2 M7: a month file holds that SGT month's observations only, each id once.
+      const ms = parseIsoTimestamp(o.observedAt);
+      if (ms === null || sgtMonthKey(ms) !== data.month) fail(ctx, "observedAt is outside the file's month", ["data", "observations", i, "observedAt"]);
+      if (seen.has(o.id)) fail(ctx, "duplicate observation id", ["data", "observations", i, "id"]);
+      seen.add(o.id);
     });
   },
 );
@@ -702,7 +778,7 @@ export const documentRecord = defineKind(
     id: idWith("dc"),
     householdId,
     kind: z.enum(["receipt", "price_tag", "manual", "warranty_card", "invoice", "service_report", "photo"]),
-    storagePath: z.string().regex(/^files\/\d{4}-\d{2}\/[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}\.(?:jpg|pdf)$/, "invalid storage path"),
+    storagePath: z.string().regex(/^files\/\d{4}-\d{2}\/[a-z]{2,3}_[0-7][0-9a-hjkmnp-tv-z]{25}\.(?:jpg|pdf)$/, "invalid storage path"),
     mimeType: z.enum(["image/jpeg", "application/pdf"]),
     byteSize: z.number().int().min(1).max(10_000_000),
     sha256: sha256Hex,
@@ -712,8 +788,9 @@ export const documentRecord = defineKind(
   }),
   (id, data, ctx) => {
     sameId("document")(id, data, ctx);
-    if (!data.storagePath.endsWith(`/${id}.${data.mimeType === "application/pdf" ? "pdf" : "jpg"}`)) {
-      fail(ctx, "storagePath must be files/YYYY-MM/<id>.<ext> matching mimeType", ["data", "storagePath"]);
+    // G2 M7: the folder month is the id's month (paths.ts files/<month>/<dc>), not any month.
+    if (data.storagePath !== `files/${monthKeyFromId(id)}/${id}.${data.mimeType === "application/pdf" ? "pdf" : "jpg"}`) {
+      fail(ctx, "storagePath must be files/<id month>/<id>.<ext> matching mimeType", ["data", "storagePath"]);
     }
   },
 );

@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import {
-  MAX, anyId, arr, count, gtin14, householdId, httpsUrl, idWith, isoDate, isoDateTime, money,
+  MAX, anyId, arr, childId, count, gtin14, householdId, httpsUrl, idWith, isoDate, isoDateTime, money,
   moneyNonNeg, nonEmptyStr, percent, positiveQuantity, probability, productRef, quantity, rate, refId,
   retailerSlug, str,
 } from "./primitives.ts";
@@ -75,9 +75,11 @@ export const fieldConfidence = z.strictObject({
 });
 
 export const reviewLine = z.strictObject({
-  id: anyId,
+  /** `<receiptId>.l<lineNo>` (deterministic, src/core/receipts/pipeline.ts). */
+  id: childId("rc", "l"),
   receiptId: idWith("rc"),
-  extractedLineId: anyId.optional(),
+  /** `<extractionRunId>.l<n>`. */
+  extractedLineId: childId("ex", "l").optional(),
   lineNo: count,
   kind: lineKind,
   description: str(),
@@ -102,7 +104,8 @@ export const reviewLine = z.strictObject({
 });
 
 export const receiptAdjustment = z.strictObject({
-  id: anyId,
+  /** `<receiptId>.a<n>` (deterministic). */
+  id: childId("rc", "a"),
   receiptId: idWith("rc"),
   kind: receiptAdjustmentKind,
   label: str(),
@@ -196,5 +199,32 @@ export const scrapeRun = z.strictObject({
   httpErrors: count,
   blockedByRobots: count,
 });
+
+/**
+ * Cross-field rules for a receipt's working lines (extraction `proposed`, review): every line and adjustment
+ * belongs to `receiptId`, line ids are `<receiptId>.l<lineNo>`, and ids and line numbers are unique.
+ */
+export function checkReceiptLines(
+  receiptId: string,
+  lines: ReadonlyArray<{ id: string; receiptId: string; lineNo: number }>,
+  adjustments: ReadonlyArray<{ id: string; receiptId: string }>,
+  ctx: z.RefinementCtx,
+  at: Array<string | number>,
+): void {
+  const issue = (message: string, path: Array<string | number>) => ctx.addIssue({ code: "custom", message, path: [...at, ...path] });
+  const lineNos = new Set<number>();
+  lines.forEach((l, i) => {
+    if (l.receiptId !== receiptId) issue("line belongs to another receipt", ["reviewLines", i, "receiptId"]);
+    if (l.id !== `${receiptId}.l${l.lineNo}`) issue("line id must be <receiptId>.l<lineNo>", ["reviewLines", i, "id"]);
+    if (lineNos.has(l.lineNo)) issue("duplicate lineNo", ["reviewLines", i, "lineNo"]);
+    lineNos.add(l.lineNo);
+  });
+  const adjIds = new Set<string>();
+  adjustments.forEach((a, i) => {
+    if (a.receiptId !== receiptId || !a.id.startsWith(`${receiptId}.`)) issue("adjustment belongs to another receipt", ["adjustments", i]);
+    if (adjIds.has(a.id)) issue("duplicate adjustment id", ["adjustments", i, "id"]);
+    adjIds.add(a.id);
+  });
+}
 
 export { isoDate, refId };

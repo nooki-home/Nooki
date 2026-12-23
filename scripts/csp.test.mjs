@@ -54,3 +54,33 @@ test("only the exact third-party exceptions are tolerated", () => {
   assert.equal(checkJs('Function("return process")()').length, 1);
   assert.equal(checkJs('a.href="javascript:alert(1)"').length, 1);
 });
+
+const FORM_MSG = String.raw`"javascript:throw new Error('A React form was unexpectedly submitted. If you called form.submit() manually, consider using form.requestSubmit() instead. If you\\'re trying to use event.stopPropagation() in a submit event handler, consider also calling event.preventDefault().')"`;
+
+test("G2: the React form exception is the exact string and cannot hide code placed inside it", () => {
+  assert.deepEqual(checkJs(`a=${FORM_MSG}`), []);
+  assert.deepEqual(checkJs(`a=${FORM_MSG.replace("\\\\'re", "\\'re")}`), []); // minifier escaping
+  // Old pattern allowed anything between "submitted." and "preventDefault().": an eval hidden there passed.
+  const smuggled = `a="javascript:throw new Error('A React form was unexpectedly submitted.')";eval(atob(x));b="calling event.preventDefault().')"`;
+  assert.ok(checkJs(smuggled).length >= 1);
+  assert.ok(checkJs(`a=${FORM_MSG.replace("form.requestSubmit()", "eval(x)")}`).length >= 1);
+});
+
+test("G2: bare Function(code), slash/quote-separated handlers and other JS script types are caught", () => {
+  assert.equal(checkJs("var f=Function(code)").length, 1);
+  assert.equal(checkJs("var f=Function (a, b)").length, 1);
+  assert.deepEqual(checkJs("isFunction(x);a.Function(x)"), []);
+  assert.equal(checkHtml("<img/onerror=alert(1) src=x>").length, 1);
+  assert.equal(checkHtml(`<a href="x"onclick="go()">x</a>`).length, 1);
+  const page = `<html><head><script type="text/ecmascript">self.z=3</script></head><body></body></html>`;
+  assert.equal(collectInline(page).scripts.length, 1);
+  assert.ok(injectCsp(page).policy.includes(sha256Source("self.z=3")));
+});
+
+test("G2: policy is exactly architecture 8.3 (plus hashes)", () => {
+  const { policy } = injectCsp("<html><head></head><body></body></html>");
+  assert.equal(
+    policy,
+    "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://api.github.com; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'",
+  );
+});

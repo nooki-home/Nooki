@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { proposeReceipt, type ProposeInput } from "./pipeline.ts";
 import { buildPurchase } from "./purchase.ts";
-import { extracted, matchContext, PR_EGGS, PR_MILK, RC, RC_EARLIER, run, xline } from "./testing/fixtures.ts";
+import { extracted, matchContext, NOW_MS, PR_EGGS, PR_MILK, RC, RC_EARLIER, run, xline } from "./testing/fixtures.ts";
 import { makePackSize } from "../domain/units.ts";
 
 const base = (over: Partial<ProposeInput> = {}): ProposeInput => ({
@@ -12,6 +12,7 @@ const base = (over: Partial<ProposeInput> = {}): ProposeInput => ({
   sha256s: ["aa11"],
   others: [],
   match: matchContext(),
+  nowMs: NOW_MS,
   ...over,
 });
 

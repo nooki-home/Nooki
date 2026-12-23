@@ -19,10 +19,12 @@ export type FileResult =
 const bad = (code: FileFailureCode, message: string, info?: PathInfo): FileResult => ({ ok: false, code, message, info });
 
 /** Facts the record carries that the path also states. */
-function factsOf(kind: RecordKind, data: Record<string, unknown>): Partial<Record<"receiptId" | "retailerId" | "productId" | "gtin14" | "month", unknown>> {
+function factsOf(kind: RecordKind, data: Record<string, unknown>): Partial<Record<"receiptId" | "retailerId" | "productId" | "gtin14" | "month" | "n", unknown>> {
   switch (kind) {
-    case "receipt.capture": case "receipt.retry": case "receipt.review":
+    case "receipt.capture": case "receipt.review":
       return { receiptId: data.receiptId };
+    case "receipt.retry":
+      return { receiptId: data.receiptId, n: data.n };
     case "receipt.extraction":
       return { receiptId: (data.run as { receiptId?: unknown } | undefined)?.receiptId };
     case "prices.month": case "listing": case "listing.candidates":

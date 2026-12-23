@@ -38,6 +38,12 @@ function ser(value: unknown, indent: string, stack: unknown[]): string {
       out = "[\n" + items.join(",\n") + "\n" + indent + "]";
     }
   } else {
+    // Plain objects only (G2 L3): a Map, Set or class instance would otherwise serialise as {} and lose data.
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      stack.pop();
+      throw new TypeError(`cannot serialise a non-plain object (${(value as object).constructor?.name ?? "unknown"})`);
+    }
     const obj = value as Record<string, unknown>;
     const keys = Object.keys(obj).filter((k) => obj[k] !== undefined && typeof obj[k] !== "function" && typeof obj[k] !== "symbol");
     keys.sort(); // UTF-16 code unit order, locale independent

@@ -3,7 +3,7 @@
 // rules downstream fail on it.
 import type { ExtractedLine, ExtractedReceiptV1, GstMode, Id, ReceiptAdjustmentKind } from "../domain/types.ts";
 import { isIsoDate } from "../dates.ts";
-import { isWithinMoneyLimit, numberToCents } from "../money.ts";
+import { centsToNumber, isWithinMoneyLimit, numberToCents } from "../money.ts";
 import { classifyLineKind } from "../reference/receiptLines.ts";
 import { resolveRetailerName } from "../reference/retailers.ts";
 import type { AdjustmentCents, Cents, LineCents } from "./types.ts";
@@ -49,7 +49,8 @@ export function moneyOrUndefined(n: number | null | undefined): Cents | undefine
   if (n === null || n === undefined) return undefined;
   try {
     const c = numberToCents(n);
-    return isWithinMoneyLimit(c) ? c : undefined;
+    // Model output is parsed JSON: a 2-dp amount round-trips exactly (same rule as the schema's money).
+    return isWithinMoneyLimit(c) && centsToNumber(c) === (n === 0 ? 0 : n) ? c : undefined;
   } catch {
     return undefined;
   }
@@ -131,7 +132,9 @@ export function normaliseExtraction(x: ExtractedReceiptV1, o: NormaliseOptions):
   const purchasedAt = purchasedAtFrom(x.transaction.date, x.transaction.time);
   if (x.transaction.date && !purchasedAt) warnings.push(`unreadable date "${x.transaction.date}"`);
 
-  const printedTotal = moneyOrUndefined(x.totals.total);
+  // A negative "total" is a refund or a misread, never a purchase to auto-approve: treat it as unreadable.
+  const totalRead = moneyOrUndefined(x.totals.total);
+  const printedTotal = totalRead !== undefined && totalRead >= 0 ? totalRead : undefined;
   if (x.totals.total !== null && printedTotal === undefined) warnings.push("printed total is not a valid amount");
   const gstAmount = moneyOrUndefined(x.totals.gstAmount);
 
@@ -147,6 +150,8 @@ export function normaliseExtraction(x: ExtractedReceiptV1, o: NormaliseOptions):
   // An invalid adjustment cannot be summed: R1 must not pass rather than silently dropping money.
   const unreadable: string[] = [];
   if (adjustments.length !== x.adjustments.length) unreadable.push("a receipt-level adjustment is unreadable");
+  // The model's own verdict can only send a receipt to review, never approve one.
+  if (!x.documentQuality.isReceipt) unreadable.push("the document is not a receipt");
 
   const sorted = [...x.lines].sort((a, b) => a.lineNo - b.lineNo);
   const extractedLines: ExtractedLine[] = [];
@@ -159,11 +164,15 @@ export function normaliseExtraction(x: ExtractedReceiptV1, o: NormaliseOptions):
       const c = moneyOrUndefined(d.amount);
       discount = c === undefined || discount === undefined ? undefined : discount + Math.abs(c);
     }
-    const amountMissing = amount === undefined || discount === undefined;
+    // Net amount must itself be a valid contract amount (20 discounts of S$100,000 would not be).
+    const netOk = amount !== undefined && discount !== undefined && isWithinMoneyLimit(discount) && isWithinMoneyLimit(amount - discount);
+    const amountMissing = !netOk;
     if (amount === undefined) warnings.push(`line ${i + 1}: amount missing or invalid`);
-    if (discount === undefined) warnings.push(`line ${i + 1}: discount invalid`);
+    if (discount === undefined || (amount !== undefined && !netOk)) warnings.push(`line ${i + 1}: discount invalid`);
     const quantity = typeof l.quantity === "number" && Number.isFinite(l.quantity) && l.quantity > 0 ? l.quantity : 1;
-    const unitPrice = typeof l.unitPrice === "number" && Number.isFinite(l.unitPrice) ? l.unitPrice : undefined;
+    // Unit price is a shelf price: a valid, non-negative 2-dp amount, else unknown (it only feeds a warning).
+    const unitCents = moneyOrUndefined(l.unitPrice);
+    const unitPrice = unitCents !== undefined && unitCents >= 0 ? centsToNumber(unitCents) : undefined;
     const barcode = toGtin14(l.barcode);
     extractedLines.push({
       id: extractedLineId,
@@ -181,12 +190,13 @@ export function normaliseExtraction(x: ExtractedReceiptV1, o: NormaliseOptions):
       isNonProduct: l.isNonProduct,
       confidence: l.confidence,
     });
-    const gross = amount ?? 0;
-    const disc = discount ?? 0;
+    const gross = netOk ? amount! : 0;
+    const disc = netOk ? discount! : 0;
     lines.push({
       lineNo: i + 1,
       extractedLineId,
-      kind: classifyLineKind([l.description, l.rawText], l.isNonProduct),
+      // An unreadable amount counts as over every cap: such a line is never a fee (R1 fails on it anyway).
+      kind: classifyLineKind([l.description, l.rawText], l.isNonProduct, netOk ? gross - disc : Number.POSITIVE_INFINITY),
       rawText: l.rawText,
       description: l.description,
       barcode,

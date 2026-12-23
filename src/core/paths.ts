@@ -34,7 +34,7 @@ export interface PathInfo {
 
 export type PathResult = { ok: true; info: PathInfo } | { ok: false; reason: PathRejection };
 
-const ULID = "[0-9a-hjkmnp-tv-z]{26}";
+const ULID = "[0-7][0-9a-hjkmnp-tv-z]{25}";
 const MONTH = "\\d{4}-(?:0[1-9]|1[0-2])";
 const SLUG = "[a-z][a-z0-9-]{1,31}";
 const ANY_ID = `[a-z]{2,3}_${ULID}`;

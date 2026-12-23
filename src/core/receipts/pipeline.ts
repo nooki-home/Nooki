@@ -19,6 +19,8 @@ export interface ProposeInput {
   /** Every other receipt (capture hashes + header + derived status). */
   others: readonly DedupeRecord[];
   match: Omit<MatchContext, "retailerId">;
+  /** Clock reading (epoch ms) for the R2 date window; the job passes its start time. */
+  nowMs: number;
 }
 
 export type ProposeOutput = Pick<ExtractionData, "extractedLines" | "proposed" | "decision">;
@@ -92,6 +94,7 @@ export function proposeReceipt(input: ProposeInput): ProposeOutput {
     duplicate,
     lines: reviewLines,
     knownProductIds: input.match.knownProductIds,
+    nowMs: input.nowMs,
   });
 
   return {

@@ -48,3 +48,12 @@ test("shared (non-circular) references are fine", () => {
   const shared = { x: 1 };
   assert.equal(canonicalJson({ a: shared, b: shared }), '{\n  "a": {\n    "x": 1\n  },\n  "b": {\n    "x": 1\n  }\n}\n');
 });
+
+test("G2 L3: Map, Set and class instances throw instead of becoming {}", () => {
+  assert.throws(() => canonicalJson({ m: new Map([["a", 1]]) }), /non-plain/);
+  assert.throws(() => canonicalJson({ s: new Set([1]) }), /non-plain/);
+  class Box { v = 1; }
+  assert.throws(() => canonicalJson([new Box()]), /non-plain/);
+  assert.equal(canonicalJson({ d: new Date(0) }), '{\n  "d": "1970-01-01T00:00:00.000Z"\n}\n'); // toJSON still honoured
+  assert.equal(canonicalJson(Object.assign(Object.create(null), { a: 1 })), '{\n  "a": 1\n}\n');
+});

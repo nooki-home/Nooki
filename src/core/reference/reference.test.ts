@@ -32,6 +32,29 @@ test("line kind classification", () => {
   assert.equal(classifyLineKind(["Bottle deposit"], true), "deposit");
   assert.equal(classifyLineKind(["Bagel 4s"], false), "product");
   assert.equal(classifyLineKind(["???"], true), "other");
+  assert.equal(classifyLineKind(["BAG CHARGE 0.05", "Bag charge"], true), "fee");
+  assert.equal(classifyLineKind(["2 X BOTTLE DEPOSIT 0.20"], true), "deposit");
+});
+
+test("a fee needs every text of the line to be a fee phrase (G2: model text cannot skip R4)", () => {
+  // The model's description alone cannot turn a priced product line into a fee.
+  assert.equal(classifyLineKind(["WAGYU BEEF 120.00", "Bag charge"], false), "product");
+  assert.equal(classifyLineKind(["WAGYU BEEF 120.00", "Bag charge"], true), "other");
+  // A fee phrase inside a product name is not a fee.
+  assert.equal(classifyLineKind(["SALMON SERVICE CHARGE"], false), "product");
+  assert.equal(classifyLineKind(["DEPOSIT BOX CHOCOLATES"], false), "product");
+  assert.equal(classifyLineKind(["12.90"], true), "other");
+});
+
+test("G2 C5: fee and deposit lines are capped by amount; above the cap they are 'other'", () => {
+  assert.equal(classifyLineKind(["CARRIER BAG CHARGE"], true, 100), "fee");
+  assert.equal(classifyLineKind(["CARRIER BAG CHARGE"], true, 101), "other");
+  assert.equal(classifyLineKind(["CARRIER BAG CHARGE"], false, 5000), "other");
+  assert.equal(classifyLineKind(["Delivery fee"], false, 2000), "fee");
+  assert.equal(classifyLineKind(["Delivery fee"], false, 2001), "other");
+  assert.equal(classifyLineKind(["Bottle deposit"], true, 500), "deposit");
+  assert.equal(classifyLineKind(["Bottle deposit"], true, 501), "other");
+  assert.equal(classifyLineKind(["Service charge"], true, 50000), "other");
 });
 
 test("GST rate is 9% (D20)", () => {

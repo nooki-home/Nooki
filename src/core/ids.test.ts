@@ -75,3 +75,9 @@ test("rejects bad input", () => {
   assert.throws(() => ulidTimeMs("8" + "0".repeat(25))); // time overflow
   assert.throws(() => ulidTimeMs("u" + "0".repeat(25))); // 'u' not in alphabet
 });
+
+test("G2 L1: ids whose ULID would overflow 48 bits are not ids", () => {
+  assert.equal(isId("rc_7zzzzzzzzzzzzzzzzzzzzzzzzz"), true);
+  assert.equal(isId("rc_8zzzzzzzzzzzzzzzzzzzzzzzzz"), false);
+  assert.equal(isId("rc_zzzzzzzzzzzzzzzzzzzzzzzzzz"), false);
+});

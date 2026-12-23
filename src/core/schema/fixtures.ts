@@ -1,18 +1,29 @@
 // Valid sample records for every kind, shared by the schema and path tests. Not imported by app code.
 
-import { newId } from "../ids.ts";
+import { createUlidGenerator } from "../ids.ts";
 import type { RecordKind } from "./records.ts";
 
 const NOW = Date.parse("2026-12-21T02:00:00Z");
 export const T = "2026-12-21T10:02:00+08:00";
-export const id = (prefix: string, offset = 0): string => newId(prefix, NOW + offset);
+// Deterministic ids: a seeded byte source, so every test run sees the same fixture ids. (Random ids made a
+// "change the last character to z" test a no-op 1 run in 32: the G2 flaky test.)
+let seed = 0x2545f491;
+const seededBytes = (n: number): Uint8Array =>
+  Uint8Array.from({ length: n }, () => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return seed >>> 24;
+  });
+const ulid = createUlidGenerator(seededBytes);
+export const id = (prefix: string, offset = 0): string => `${prefix}_${ulid(NOW + offset)}`;
 
 export const ids = {
   pr: id("pr", 1), ap: id("ap", 2), rc: id("rc", 3), ex: id("ex", 4), pu: id("pu", 5), qt: id("qt", 6),
   al: id("al", 7), sl: id("sl", 8), sh: id("sh", 9), as: id("as", 10), dc: id("dc", 11), nt: id("nt", 12),
-  au: id("au", 13), rn: id("rn", 14), bl: id("bl", 15), line: id("rl", 16), mb: id("mb", 17),
+  au: id("au", 13), rn: id("rn", 14), bl: id("bl", 15), mb: id("mb", 17),
 };
 export const MONTH = "2026-12";
+/** Deterministic child ids (receipt line, extracted line, purchase line). */
+export const childIds = { line: `${ids.rc}.l1`, extractedLine: `${ids.ex}.l1`, purchaseLine: `${ids.pu}.l1` };
 
 const env = (_kind: string, envId: string, data: unknown) => ({
   _kind, _v: 1, id: envId, updatedAt: 1766282520000, updatedBy: "dev_3fa9c2d1", data,
@@ -32,7 +43,7 @@ export const observation = {
 };
 
 const reviewLine = {
-  id: ids.line, receiptId: ids.rc, lineNo: 1, kind: "product", description: "MILK 1L", quantity: 1, unitPrice: 4.95,
+  id: childIds.line, receiptId: ids.rc, extractedLineId: childIds.extractedLine, lineNo: 1, kind: "product", description: "MILK 1L", quantity: 1, unitPrice: 4.95,
   lineDiscount: 0, lineTotal: 4.95, productId: ids.pr, identification, suggestions: [],
 };
 const reconciliation = { linesTotal: 4.95, adjustmentsTotal: 0, gstAdded: 0, computedTotal: 4.95, printedTotal: 4.95, difference: 0, withinTolerance: true };
@@ -66,13 +77,13 @@ export const SAMPLES: Record<RecordKind, { path: string; value: Record<string, u
         adjustments: [], totals: { subtotal: 4.95, gstMode: "inclusive", gstAmount: 0.41, gstRate: 0.09, total: 4.95, confidence: 0.9 }, tenders: [{ method: "card", amount: 4.95 }],
         documentQuality: { isReceipt: true, legible: true, truncated: false, notes: null },
       },
-      extractedLines: [{ id: id("el", 40), extractionRunId: ids.ex, receiptId: ids.rc, lineNo: 1, rawText: "MILK", description: "Milk", discounts: [], isNonProduct: false, confidence }],
+      extractedLines: [{ id: childIds.extractedLine, extractionRunId: ids.ex, receiptId: ids.rc, lineNo: 1, rawText: "MILK", description: "Milk", discounts: [], isNonProduct: false, confidence }],
       proposed: { roundingAdjustment: 0, reviewLines: [reviewLine], adjustments: [], reconciliation, approvalChecks: [{ rule: "R1_total_reconciles", passed: true }] },
       decision: "needs_review",
     }),
   },
   "receipt.review": { path: `receipts/${MONTH}/${ids.rc}/review.json`, value: env("receipt.review", ids.rc, { receiptId: ids.rc, basedOnExtraction: 1, header: { retailerId: "fairprice", printedTotal: 4.95 }, reviewLines: [reviewLine], adjustments: [], decision: { status: "approved", at: T, purchaseId: ids.pu, acknowledgedDifference: 0 } }) },
-  purchase: { path: `purchases/${MONTH}/${ids.pu}.json`, value: env("purchase", ids.pu, { id: ids.pu, householdId: "hh_me", receiptId: ids.rc, source: "receipt", retailerId: "fairprice", channel: "in_store", purchasedAt: T, subtotal: 4.95, adjustmentsTotal: 0, gstAmount: 0, total: 4.95, approvedVia: "member", lines: [{ id: id("pl", 50), purchaseId: ids.pu, lineNo: 1, kind: "product", productId: ids.pr, description: "Milk", quantity: 1, unitPricePaid: 4.95, lineDiscount: 0, allocatedAdjustment: 0, lineTotalPaid: 4.95, unitPrice, priceKind: "paid" }], createdAt: T }) },
+  purchase: { path: `purchases/${MONTH}/${ids.pu}.json`, value: env("purchase", ids.pu, { id: ids.pu, householdId: "hh_me", receiptId: ids.rc, source: "receipt", retailerId: "fairprice", channel: "in_store", purchasedAt: T, subtotal: 4.95, adjustmentsTotal: 0, gstAmount: 0, total: 4.95, approvedVia: "member", lines: [{ id: childIds.purchaseLine, purchaseId: ids.pu, lineNo: 1, kind: "product", productId: ids.pr, description: "Milk", quantity: 1, unitPricePaid: 4.95, lineDiscount: 0, allocatedAdjustment: 0, lineTotalPaid: 4.95, unitPrice, priceKind: "paid" }], createdAt: T }) },
   quote: { path: `quotes/${MONTH}/${ids.qt}.json`, value: env("quote", ids.qt, { ...Object.fromEntries(Object.entries(observation).filter(([k]) => k !== "scrapeRunId")), id: ids.qt, source: "manual_in_store", sourceUrl: `nooki://documents/${ids.dc}`, extras: { bundledItems: [], landedPrice: 5.45 } }) },
   "prices.month": { path: `prices/${MONTH}/fairprice/${ids.pr}.json`, value: { ...env("prices.month", `fairprice.${ids.pr}.${MONTH}`, { month: MONTH, productId: ids.pr, retailerId: "fairprice", observations: [observation] }), updatedBy: "action:scraper" } },
   "promotions.month": { path: `promotions/${MONTH}/fairprice.json`, value: { ...env("promotions.month", `fairprice.${MONTH}`, { retailerId: "fairprice", month: MONTH, promotions: [{ id: id("pm", 60), retailerId: "fairprice", type: "percent_off", descriptionRaw: "10% off", percentOff: 10, sourceUrl: "https://www.fairprice.com.sg/promo", observedAt: T }] }), updatedBy: "action:scraper" } },

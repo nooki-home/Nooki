@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { decide, evaluateD15, isPresentDate, type D15Input, type D15Line } from "./approve.ts";
 import { reconcile } from "./reconcile.ts";
 import { R1_TOLERANCE_CENTS } from "./rules.ts";
-import { line, PR_EGGS, PR_MILK } from "./testing/fixtures.ts";
+import { line, NOW_MS, PR_EGGS, PR_MILK } from "./testing/fixtures.ts";
 import type { Identification } from "../domain/types.ts";
 
 const exact = (source: Identification["source"] = "barcode_cache"): Identification => ({ source, confidence: 1, matchType: "exact" });
@@ -23,6 +23,7 @@ function input(over: Partial<D15Input> = {}, delta = 0): D15Input {
     duplicate: { isDuplicate: false },
     lines: LINES,
     knownProductIds: KNOWN,
+    nowMs: NOW_MS,
     ...over,
   };
 }
@@ -89,9 +90,26 @@ test("a failed extraction is 'failed' whatever the checks say", () => {
 });
 
 test("isPresentDate", () => {
-  assert.equal(isPresentDate("2026-12-21"), true);
-  assert.equal(isPresentDate("2026-12-21T18:42:00+08:00"), true);
-  assert.equal(isPresentDate("2026-12-21T25:00:00+08:00"), false);
-  assert.equal(isPresentDate("21/12/26"), false);
-  assert.equal(isPresentDate(""), false);
+  assert.equal(isPresentDate("2026-12-21", NOW_MS), true);
+  assert.equal(isPresentDate("2026-12-21T18:42:00+08:00", NOW_MS), true);
+  assert.equal(isPresentDate("2026-12-21T25:00:00+08:00", NOW_MS), false);
+  assert.equal(isPresentDate("21/12/26", NOW_MS), false);
+  assert.equal(isPresentDate("", NOW_MS), false);
+});
+
+test("G2 C4: R2 date window is [2000-01-01, today (SGT) + 1 day]", () => {
+  assert.equal(isPresentDate("2026-12-22", NOW_MS), true); // tomorrow (clock skew, late-night upload)
+  assert.equal(isPresentDate("2026-12-22T23:59:59+08:00", NOW_MS), true);
+  assert.equal(isPresentDate("2026-12-23", NOW_MS), false);
+  assert.equal(isPresentDate("2026-12-22T16:00:00Z", NOW_MS), false); // = 23 Dec 00:00 SGT
+  assert.equal(isPresentDate("2099-01-01", NOW_MS), false);
+  assert.equal(isPresentDate("2000-01-01", NOW_MS), true);
+  assert.equal(isPresentDate("1999-12-31", NOW_MS), false);
+  assert.equal(isPresentDate("0001-01-01T10:00:00+08:00", NOW_MS), false);
+  assert.deepEqual(failed(input({ purchasedAt: "2099-01-01T18:42:00+08:00" })), ["R2_retailer_and_date"]);
+});
+
+test("G2 C2: R4 needs at least one product line (fees alone, or no lines, never pass)", () => {
+  assert.deepEqual(failed(input({ lines: [{ lineNo: 1, kind: "fee" }] })), ["R4_all_lines_matched"]);
+  assert.deepEqual(failed(input({ lines: [] })), ["R4_all_lines_matched"]);
 });

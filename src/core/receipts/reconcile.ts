@@ -1,11 +1,15 @@
 // R1 (architecture §4 step 7), in integer cents:
 //   Σ(amount − line discounts) + Σ adjustments + (exclusive GST ? gstAmount : 0) == printedTotal, within 1 cent.
-// Per-line qty × unit price checks and GST plausibility are warnings only; they never decide approval.
+// R1 also needs at least one line item, and (D36) on a GST-exclusive receipt the GST amount must be within
+// 1 cent of 9% of the taxable subtotal. Per-line qty × unit price checks and the GST-inclusive
+// plausibility check are warnings only; they never decide approval.
+// G2 bounds (each only blocks R1): printed total > 0; no negative product line; |rounding| ≤ 5 cents;
+// receipt-level discounts no larger than the line items; service charge ≤ 10% of the line items (+1 cent).
 import type { GstMode, Reconciliation, ReceiptAdjustment, ReviewLine } from "../domain/types.ts";
-import { addCents, centsToNumber, scaleCents } from "../money.ts";
+import { addCents, centsToDecimalString, centsToNumber, scaleCents } from "../money.ts";
 import { GST_RATE_PERCENT } from "../reference/tax.ts";
 import { moneyOrUndefined } from "./normalise.ts";
-import { R1_TOLERANCE_CENTS } from "./rules.ts";
+import { GST_EXCLUSIVE_TOLERANCE_CENTS, MAX_ROUNDING_CENTS, MAX_SERVICE_CHARGE_PERCENT, R1_TOLERANCE_CENTS } from "./rules.ts";
 import type { AdjustmentCents, Cents, LineCents, LineFlag, ReconcileInput, ReconciliationCents, ReviewHeader } from "./types.ts";
 
 /** Integer thousandths of `n`, or undefined if `n` has more than 3 decimals. */
@@ -38,10 +42,27 @@ export function expectedGstCents(taxable: Cents, mode: "inclusive" | "exclusive"
 export function reconcile(input: ReconcileInput): ReconciliationCents {
   const blockers: string[] = [...(input.unreadable ?? [])];
   const lineFlags: LineFlag[] = [];
+  // "Line items ... reconcile" (D15): a receipt with no lines (e.g. total 0.00 and nothing else) never passes.
+  if (input.lines.length === 0) blockers.push("no line items");
 
   const linesTotal = addCents(...input.lines.map((l) => l.lineTotal));
   const adjustmentsTotal = addCents(...input.adjustments.map((a) => a.amount));
   for (const l of input.lines) if (l.amountMissing) blockers.push(`line ${l.lineNo} has no readable amount`);
+  for (const l of input.lines) {
+    if (!l.amountMissing && l.kind === "product" && l.lineTotal < 0) blockers.push(`product line ${l.lineNo} is negative`);
+  }
+
+  const sumOf = (kinds: readonly string[]) => addCents(...input.adjustments.filter((a) => kinds.includes(a.kind)).map((a) => a.amount));
+  const rounding = sumOf(["rounding"]);
+  if (input.adjustments.some((a) => a.kind === "rounding" && Math.abs(a.amount) > MAX_ROUNDING_CENTS) || Math.abs(rounding) > MAX_ROUNDING_CENTS) {
+    blockers.push(`rounding beyond ±S$${centsToDecimalString(MAX_ROUNDING_CENTS)}`);
+  }
+  const discounts = sumOf(["receipt_discount", "voucher_discount"]);
+  if (-discounts > Math.max(0, linesTotal)) blockers.push("receipt-level discounts exceed the line items");
+  const serviceCharge = sumOf(["service_charge"]);
+  if (serviceCharge > scaleCents(Math.max(0, linesTotal), MAX_SERVICE_CHARGE_PERCENT, 100) + 1) {
+    blockers.push(`service charge above ${MAX_SERVICE_CHARGE_PERCENT}% of the line items`);
+  }
 
   const exclusive = input.gstMode === "exclusive";
   if (exclusive && input.gstAmount === undefined) blockers.push("GST is exclusive but no GST amount was read");
@@ -49,9 +70,8 @@ export function reconcile(input: ReconcileInput): ReconciliationCents {
   const computedTotal = addCents(linesTotal, adjustmentsTotal, gstAdded);
 
   if (input.printedTotal === undefined) blockers.push("no printed total");
+  else if (input.printedTotal <= 0) blockers.push("printed total is not positive");
   const difference = input.printedTotal === undefined ? undefined : input.printedTotal - computedTotal;
-  const withinTolerance =
-    blockers.length === 0 && difference !== undefined && Math.abs(difference) <= R1_TOLERANCE_CENTS;
 
   for (const l of input.lines) {
     if (l.amountMissing || l.unitPrice === undefined || l.quantity === undefined) continue;
@@ -69,10 +89,24 @@ export function reconcile(input: ReconcileInput): ReconciliationCents {
       ...input.adjustments.filter((a) => a.kind !== "rounding").map((a) => a.amount),
     );
     const expected = expectedGstCents(taxable, exclusive ? "exclusive" : "inclusive");
-    // Per-line GST rounding can drift by up to half a cent a line; warning only.
-    const tolerance = Math.max(2, input.lines.length);
-    gstPlausible = Math.abs(input.gstAmount - expected) <= tolerance;
+    if (exclusive) {
+      // D36: a decision, not a warning. GST added on top must be 9% of the taxable subtotal ± 1 cent.
+      gstPlausible = Math.abs(input.gstAmount - expected) <= GST_EXCLUSIVE_TOLERANCE_CENTS;
+      if (!gstPlausible) {
+        blockers.push(
+          `GST S$${centsToDecimalString(input.gstAmount)} is not 9% of the taxable S$${centsToDecimalString(taxable)} ` +
+            `(expected S$${centsToDecimalString(expected)} ± S$0.01)`,
+        );
+      }
+    } else {
+      // Inclusive: per-line GST rounding can drift by up to half a cent a line; warning only.
+      const tolerance = Math.max(2, input.lines.length);
+      gstPlausible = Math.abs(input.gstAmount - expected) <= tolerance;
+    }
   }
+
+  const withinTolerance =
+    blockers.length === 0 && difference !== undefined && Math.abs(difference) <= R1_TOLERANCE_CENTS;
 
   return {
     linesTotal,
