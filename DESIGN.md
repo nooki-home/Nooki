@@ -45,7 +45,7 @@ Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`); never hard
 - Inputs/selects: 44px, 1px `border-muted`, 3px radius, periwinkle focus ring. Use native controls (select, input, button) with all states: hover, focus-visible, active, disabled, loading, error, empty.
 
 ## Content rules
-- Money is `S$` with two decimals; figures that compare use `.font-num`. Every market price shows store and freshness ("Giant, seen today"). Potential savings are never shown as realised. Verdicts come from `src/lib/buyNow.ts`; numbers come from `src/lib/selectors.ts`; never type a figure.
+- Money is `S$` with two decimals; figures that compare use `.font-num`. Every market price shows store and freshness ("Giant, seen today"). Potential savings are never shown as realised. Verdicts come from the engine (`src/core/buyNow`); screens read numbers through `useDataset()` and the view selectors in `src/lib/view/` (one definition per fact); never type a figure.
 - No middle-dot separators (use commas or separate lines), no emoji, no eyebrow labels above headings, no decorative status dots.
 - Data is sample data: say "Prototype with sample …" once per screen header.
 

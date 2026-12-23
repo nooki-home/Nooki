@@ -1,7 +1,7 @@
 /**
  * Nooki mock data layer. "Today" is 2026-11-17 (Asia/Singapore), currency SGD, GST 9%.
  *
- *   import { dataset } from '@/data';
+ *   import { dataset } from '@/core/testing/sample';
  *
  * Everything is derived deterministically at module load (no randomness, no network). Paid prices
  * (Purchase lines, derived ONLY from approved / auto-approved receipts) and market prices
