@@ -29,6 +29,8 @@ export const ALERT_CONFIG = {
   defaultDropPct: 10,
   /** Running out: nextDueOn <= today + this many days. */
   runningOutDays: 2,
+  /** Running out: stay quiet once nextDueOn is more than this many days past (D35). */
+  runningOutGraceDays: 3,
   /** Warranty: endsOn - this many days <= today < endsOn. */
   warrantyDays: 30,
   /** Usual price from purchases: paid in the last N days, at least M purchases. */
@@ -157,9 +159,10 @@ function priceDropAlerts(ds: Dataset, today: IsoDate): Alert[] {
 
 function runningOutAlerts(ds: Dataset, today: IsoDate): Alert[] {
   const limit = addDays(today, ALERT_CONFIG.runningOutDays);
+  const floor = addDays(today, -ALERT_CONFIG.runningOutGraceDays);
   const out: Alert[] = [];
   for (const e of replenishmentEstimates(ds, today)) {
-    if (!e.nextDueOn || e.confidence === 'none' || e.nextDueOn > limit) continue;
+    if (!e.nextDueOn || e.confidence === 'none' || e.nextDueOn > limit || e.nextDueOn < floor) continue;
     const every = e.medianIntervalDays !== undefined ? ` Usually bought every ~${Math.round(e.medianIntervalDays)} days.` : '';
     out.push({ id: `due:${e.productId}:${e.nextDueOn}`, kind: 'running_out', text: `May be running out: ${nameOf(ds, e.productId)}.${every}` });
   }

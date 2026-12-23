@@ -114,6 +114,10 @@ describe('D28 running out', () => {
     assert.ok(ids(addDays(est.nextDueOn!, -2)).includes(id));
     assert.ok(!ids(addDays(est.nextDueOn!, -3)).includes(id));
   });
+  test('D35: still alerts 3 days after nextDueOn, quiet from 4 days after', () => {
+    assert.ok(ids(addDays(est.nextDueOn!, 3)).includes(id));
+    assert.ok(!ids(addDays(est.nextDueOn!, 4)).includes(id));
+  });
   test('wording never claims they have run out', () => {
     const a = dueAlerts(dataset, est.nextDueOn!).find((x) => x.id === id)!;
     assert.match(a.text, /^May be running out: .*Usually bought every ~\d+ days\.$/);
