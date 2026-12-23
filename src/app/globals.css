@@ -196,6 +196,19 @@ h3 {
 }
 
 /* A printed sheet: paper-hi, an ink rule opening the set, lit from the top left, crop-marked. */
+/* Tap target: a text link keeps its look and its line, but its hit box grows to 24px (WCAG 2.5.8).
+   The padding is cancelled by an equal negative margin, so nothing around it moves. */
+@utility hit-24 {
+  display: inline-block;
+  padding-block: 3px;
+  margin-block: -3px;
+}
+@utility hit-24-block {
+  display: block;
+  padding-block: 2px;
+  margin-block: -2px;
+}
+
 .sheet {
   position: relative;
   background: var(--color-sheet);

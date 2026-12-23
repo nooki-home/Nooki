@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { Check, Minus, Plus, Undo2, X } from "lucide-react";
-import { dataset as ds } from "@/data";
+import { useDataset } from "@/components/data/StoreProvider";
 import { formatRelative, formatSGD } from "@/lib/format";
 import {
   addFreeText,
@@ -19,11 +19,11 @@ import {
 import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
 import { BasketCompare } from "@/components/charts/Charts";
 
-const now = new Date(ds.now);
 const btn =
   "inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-hairline text-text hover:bg-surface-2 disabled:opacity-40";
 
 export function ShoppingList() {
+  const ds = useDataset();
   const [list, setList] = useState<ListItem[]>(() => suggestedItems(ds));
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
@@ -31,7 +31,7 @@ export function ShoppingList() {
 
   const open = list.filter((i) => !i.checked);
   const bought = list.filter((i) => i.checked);
-  const cmp = useMemo(() => compareList(list, ds), [list]);
+  const cmp = useMemo(() => compareList(list, ds), [list, ds]);
   const results = searchCatalogue(query, ds);
   const name = (id: string) => itemTitle({ productId: id } as ListItem, ds);
   const storeName = (id: string) => ds.retailers.find((r) => r.id === id)?.name ?? id;
@@ -151,7 +151,7 @@ export function ShoppingList() {
                     </button>
                     <div className="min-w-0 flex-1 py-1">
                       {i.productId ? (
-                        <Link href={`/groceries/${i.productId}`} className="block text-[1rem] font-semibold leading-snug hover:underline">
+                        <Link href={`/groceries/${i.productId}`} className="hit-24-block text-[1rem] font-semibold leading-snug hover:underline">
                           {itemTitle(i, ds)}
                         </Link>
                       ) : (
@@ -264,7 +264,7 @@ export function ShoppingList() {
                         {l.quantity > 1 && <span className="font-num font-normal text-muted"> × {l.quantity}</span>}
                       </span>
                       <span className="block text-[0.8125rem] text-muted">
-                        {storeName(l.retailerId)}, shelf price seen {l.observedAt ? formatRelative(l.observedAt, now) : "date unknown"}
+                        {storeName(l.retailerId)}, shelf price seen {l.observedAt ? formatRelative(l.observedAt, ds.now) : "date unknown"}
                         {l.note ? `, ${l.note}` : ""}
                       </span>
                     </span>
@@ -295,7 +295,7 @@ export function ShoppingList() {
                 </p>
               )}
               <p className="mt-2 text-[0.8125rem] text-muted">
-                Shelf prices from store websites after current offers{oldest ? `, oldest seen ${formatRelative(oldest, now)}` : ""}. Not what you paid.
+                Shelf prices from store websites after current offers{oldest ? `, oldest seen ${formatRelative(oldest, ds.now)}` : ""}. Not what you paid.
                 {cmp.freeTextCount > 0 && ` ${cmp.freeTextCount} free-text ${cmp.freeTextCount === 1 ? "item is" : "items are"} not priced.`}
               </p>
             </Panel>

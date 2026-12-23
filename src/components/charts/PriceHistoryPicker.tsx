@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { PriceWatch, type PricePoint } from "./Charts";
 
-export type PriceSeries = { points: PricePoint[]; usual: number; basis: string };
+export type PriceSeries = { points: PricePoint[]; usual?: number; basis: string };
 
 export type PriceHistoryOption = {
   id: string;

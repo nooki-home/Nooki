@@ -15,7 +15,7 @@ import {
   lineAmount,
   reconcile,
 } from "@/lib/capture";
-import type { Receipt } from "@/domain/types";
+import type { Receipt } from "@/core/domain/types";
 
 export interface AuditNote {
   who: string;
@@ -65,6 +65,7 @@ export function ReviewScreen({
   actor,
   original,
   history,
+  now,
 }: {
   receipt: Receipt;
   storeName: string;
@@ -72,6 +73,8 @@ export function ReviewScreen({
   actor: string;
   original?: { id: string; label: string };
   history: AuditNote[];
+  /** The dataset clock (ISO timestamp): approval notes are stamped with it, not the device clock. */
+  now: string;
 }) {
   const uid = useId();
   const label = (id?: string) => products.find((p) => p.id === id)?.label ?? "No product";
@@ -188,7 +191,7 @@ export function ReviewScreen({
       kind: "approved",
       items,
       changes,
-      note: { who: actor, when: formatDateTime(new Date()), text: changes.length ? `Approved with ${changes.length} ${changes.length === 1 ? "change" : "changes"}` : "Approved with no changes" },
+      note: { who: actor, when: formatDateTime(now), text: changes.length ? `Approved with ${changes.length} ${changes.length === 1 ? "change" : "changes"}` : "Approved with no changes" },
     });
   }
 
@@ -198,7 +201,7 @@ export function ReviewScreen({
       kind: "rejected",
       items: 0,
       changes: [],
-      note: { who: actor, when: formatDateTime(new Date()), text: `Rejected: ${rejectReason.trim()}` },
+      note: { who: actor, when: formatDateTime(now), text: `Rejected: ${rejectReason.trim()}` },
     });
   }
 
@@ -226,7 +229,7 @@ export function ReviewScreen({
           {original && (
             <p className="mt-3 text-[0.9375rem] text-text">
               Possible duplicate of{" "}
-              <Link href={`/capture/review/${original.id}`} className="font-medium underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
+              <Link href={`/capture/review/${original.id}`} className="hit-24 font-medium underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
                 {original.label}
               </Link>
               .

@@ -77,7 +77,7 @@ export function AlertsInbox({ items }: { items: AlertItem[] }) {
                 <div className="min-w-0 flex-1">
                   <p className="text-[1rem] leading-snug">
                     {a.href ? (
-                      <Link href={a.href} className={clsx("hover:underline", u ? "font-semibold" : "font-medium")}>
+                      <Link href={a.href} className={clsx("hit-24 hover:underline", u ? "font-semibold" : "font-medium")}>
                         {a.title}
                       </Link>
                     ) : (

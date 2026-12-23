@@ -1,8 +1,9 @@
 /** Pure helpers for the shopping list screen (LIST-*). Every figure comes from selectors over the dataset. */
-import { dataset } from "@/data";
-import type { Dataset } from "@/lib/selectors";
-import { replenishmentEstimates, retailerBasketComparison, type BasketComparison } from "@/lib/selectors";
-import type { ConfidenceLevel, Id } from "@/domain/types";
+import type { Dataset } from "../core/domain/dataset.ts";
+import { replenishmentEstimates, retailerBasketComparison, type BasketComparison } from "../core/selectors/selectors.ts";
+import type { ConfidenceLevel, Id } from "../core/domain/types.ts";
+import { agoWords, everyDays } from "./view/dates.ts";
+import { packLabel as packLabelOf, productName } from "./view/names.ts";
 
 export interface ListItem {
   id: string;
@@ -15,7 +16,10 @@ export interface ListItem {
   reason?: string;
 }
 
-const DAY = 86_400_000;
+/** Ids are minted from a counter that only goes up, so removing and re-adding never reuses one. */
+let seq = 0;
+const mintId = (kind: string) => `${kind}-${++seq}`;
+
 const CONFIDENCE_WORDS: Record<ConfidenceLevel, string> = {
   high: "a regular buy, fairly sure",
   medium: "fairly regular, moderately sure",
@@ -23,24 +27,18 @@ const CONFIDENCE_WORDS: Record<ConfidenceLevel, string> = {
   none: "not enough history",
 };
 
-export function productTitle(productId: Id, ds: Dataset = dataset): string {
-  const p = ds.products.find((x) => x.id === productId);
-  return p ? [p.brand, p.name].filter(Boolean).join(" ") : productId;
-}
-export const packLabel = (productId: Id, ds: Dataset = dataset) => ds.products.find((x) => x.id === productId)?.packSize.label ?? "";
-export const itemTitle = (i: ListItem, ds: Dataset = dataset) => (i.productId ? productTitle(i.productId, ds) : (i.freeText ?? ""));
+export const productTitle = (productId: Id, ds: Dataset): string => productName(ds, productId);
+export const packLabel = (productId: Id, ds: Dataset): string => packLabelOf(ds, productId);
+export const itemTitle = (i: ListItem, ds: Dataset): string => (i.productId ? productTitle(i.productId, ds) : (i.freeText ?? ""));
 
 /** Items due or due soon, pre-filled with the reason they are suggested. */
-export function suggestedItems(ds: Dataset = dataset): ListItem[] {
-  const today = Date.parse(ds.today);
+export function suggestedItems(ds: Dataset): ListItem[] {
   return replenishmentEstimates(ds)
     .filter((e) => (e.status === "due" || e.status === "soon") && e.confidence !== "none")
     .sort((a, b) => (a.nextDueOn ?? "").localeCompare(b.nextDueOn ?? ""))
     .map((e) => {
-      const every = Math.round(e.medianIntervalDays ?? 0);
-      const since = e.lastPurchasedAt ? Math.round((today - Date.parse(e.lastPurchasedAt.slice(0, 10))) / DAY) : undefined;
-      const parts = [`About every ${every} days`];
-      if (since != null) parts[0] += `, last bought ${since === 0 ? "today" : since === 1 ? "yesterday" : `${since} days ago`}`;
+      const parts = [`About ${everyDays(e.medianIntervalDays ?? 0)}`];
+      if (e.lastPurchasedAt) parts[0] += `, last bought ${agoWords(e.lastPurchasedAt, ds.today)}`;
       return {
         id: `rep-${e.productId}`,
         productId: e.productId,
@@ -52,24 +50,24 @@ export function suggestedItems(ds: Dataset = dataset): ListItem[] {
     });
 }
 
-export function searchCatalogue(query: string, ds: Dataset = dataset, limit = 6) {
+export function searchCatalogue(query: string, ds: Dataset, limit = 6) {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
   return ds.products
     .filter((p) => `${p.brand ?? ""} ${p.name} ${p.variantLabel ?? ""}`.toLowerCase().includes(q))
     .slice(0, limit)
-    .map((p) => ({ productId: p.id, title: productTitle(p.id, ds), pack: p.packSize.label }));
+    .map((p) => ({ productId: p.id, title: productName(ds, p.id), pack: p.packSize.label }));
 }
 
 export function addProduct(list: ListItem[], productId: Id): ListItem[] {
   const hit = list.find((i) => i.productId === productId && !i.checked);
   if (hit) return list.map((i) => (i === hit ? { ...i, quantity: i.quantity + 1 } : i));
-  return [...list, { id: `man-${productId}-${list.length}`, productId, quantity: 1, checked: false, source: "manual" }];
+  return [...list, { id: mintId(`man-${productId}`), productId, quantity: 1, checked: false, source: "manual" }];
 }
 export function addFreeText(list: ListItem[], text: string): ListItem[] {
   const t = text.trim();
   if (!t) return list;
-  return [...list, { id: `txt-${list.length}-${t}`, freeText: t, quantity: 1, checked: false, source: "manual" }];
+  return [...list, { id: mintId("txt"), freeText: t, quantity: 1, checked: false, source: "manual" }];
 }
 
 export interface StoreRow {
@@ -117,7 +115,7 @@ export interface ListComparison {
   raw: BasketComparison;
 }
 
-export function compareList(list: ListItem[], ds: Dataset = dataset): ListComparison {
+export function compareList(list: ListItem[], ds: Dataset): ListComparison {
   const open = list.filter((i) => !i.checked);
   const byProduct = new Map<Id, number>();
   for (const i of open) if (i.productId) byProduct.set(i.productId, (byProduct.get(i.productId) ?? 0) + i.quantity);

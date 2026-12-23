@@ -1,19 +1,21 @@
+import { sgtDate } from "../core/dates.ts";
+
 const sgd = new Intl.NumberFormat("en-SG", {
   style: "currency",
   currency: "SGD",
   currencyDisplay: "narrowSymbol",
 });
 
-/** 1234.5 -> "S$1,234.50" (negatives: "-S$12.00") */
+/** 1234.5 -> "S$1,234.50" (negatives: "-S$12.00"). A value that rounds to zero has no sign; a non-finite value is "n/a". */
 export function formatSGD(amount: number): string {
+  if (!Number.isFinite(amount)) return "n/a";
   const abs = sgd.format(Math.abs(amount)).replace(/^\$/, "S$");
-  return amount < 0 ? `-${abs}` : abs;
+  const isZero = !/[1-9]/.test(abs);
+  return amount < 0 && !isZero ? `-${abs}` : abs;
 }
 
-const DAY = 86_400_000;
-
-function toDate(d: Date | string | number): Date {
-  return d instanceof Date ? d : new Date(d);
+function toMs(d: Date | string | number): number {
+  return d instanceof Date ? d.getTime() : typeof d === "number" ? d : new Date(d).getTime();
 }
 
 /** "17 Nov 2026" (Singapore time) */
@@ -24,13 +26,20 @@ export function formatDate(d: Date | string | number): string {
     year: "numeric",
     timeZone: "Asia/Singapore",
   })
-    .format(toDate(d))
+    .format(toMs(d))
     .replace("Sept", "Sep");
 }
 
-/** "today", "yesterday", "3 days ago", "in 5 days", else absolute date */
-export function formatRelative(d: Date | string | number, now: Date | number = new Date()): string {
-  const diffDays = Math.round((toDate(d).getTime() - toDate(now).getTime()) / DAY);
+/**
+ * "today", "yesterday", "3 days ago", "in 5 days", else absolute date.
+ * Compares Singapore calendar days, so 11 pm yesterday is "yesterday", not "today".
+ * `now` is required: screens pass the dataset's clock (ds.now), never the device clock.
+ */
+export function formatRelative(d: Date | string | number, now: Date | string | number): string {
+  const ms = toMs(d);
+  const nowMs = toMs(now);
+  if (!Number.isFinite(ms) || !Number.isFinite(nowMs)) return "date unknown";
+  const diffDays = Math.round((Date.parse(`${sgtDate(ms)}T00:00:00Z`) - Date.parse(`${sgtDate(nowMs)}T00:00:00Z`)) / 86_400_000);
   if (diffDays === 0) return "today";
   if (diffDays === -1) return "yesterday";
   if (diffDays === 1) return "tomorrow";
