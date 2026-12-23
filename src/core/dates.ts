@@ -13,7 +13,7 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_KEY_RE = /^(\d{4})-(\d{2})$/;
-const ISO_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
+const ISO_TS_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?(Z|[+-](\d{2}):(\d{2}))$/;
 
 function pad(n: number, width: number): string {
   return String(n).padStart(width, "0");
@@ -60,7 +60,11 @@ export function toSgtIso(ms: number): string {
 
 /** Parse an ISO 8601 timestamp that carries `Z` or a numeric offset. Returns epoch ms, or null. */
 export function parseIsoTimestamp(s: string): number | null {
-  if (!ISO_TS_RE.test(s)) return null;
+  const m = ISO_TS_RE.exec(s);
+  if (!m) return null;
+  // Date.parse would roll 02-30 over to 03-02 or accept T24:00; the contract allows real calendar times only.
+  if (!isIsoDate(m[1]!) || Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4]) > 59) return null;
+  if (m[7] !== undefined && (Number(m[7]) > 23 || Number(m[8]) > 59)) return null;
   const ms = Date.parse(s);
   return Number.isNaN(ms) ? null : ms;
 }
@@ -85,13 +89,18 @@ export function isMonthKey(s: string): boolean {
 }
 
 export function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const d = new Date(0);
+  d.setUTCFullYear(year, month, 0);
+  return d.getUTCDate();
 }
 
 function dateToUtcMs(iso: string): number {
   if (!isIsoDate(iso)) throw new RangeError(`invalid ISO date: ${iso}`);
   const m = ISO_DATE_RE.exec(iso)!;
-  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  // Date.UTC maps years 0-99 to 1900-1999; setUTCFullYear does not.
+  const d = new Date(0);
+  d.setUTCFullYear(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getTime();
 }
 
 /** Add whole days (may be negative) to a `YYYY-MM-DD` date. */

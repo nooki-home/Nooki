@@ -23,8 +23,6 @@ export interface SampleRecords {
   expected: Dataset;
   /** Every loss between the sample and the record files, one line each. */
   gaps: string[];
-  /** The sample's own appliance extras that no record can carry (scraped offers). */
-  uncarriedExtras: number;
 }
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -151,13 +149,7 @@ export function sampleToRecords(sample: Dataset): SampleRecords {
   gaps.push("a receipt still being read has no extraction file, so its in-flight ExtractionRun (status running) is not stored");
   gaps.push("approved receipts keep the extraction's approvalChecks (the review file stores no checks)");
 
-  const quoteIds = new Set(x.observations.filter((o) => o.source !== "scraper").map((o) => o.id));
-  const uncarriedExtras = Object.keys(x.applianceExtras).filter((k) => !quoteIds.has(k)).length;
-  if (uncarriedExtras > 0) {
-    gaps.push(`ApplianceOfferExtras of ${uncarriedExtras} scraped appliance prices: prices.month observations have no extras field (only quotes do), so Buy Now cannot see them`);
-  }
-  const keptExtras: Record<Id, ApplianceOfferExtras> = Object.fromEntries(Object.entries(x.applianceExtras).filter(([k]) => quoteIds.has(k)));
-  x.applianceExtras = keptExtras;
+  const keptExtras: Record<Id, ApplianceOfferExtras> = x.applianceExtras;
   const obsById = new Map(x.observations.map((o) => [o.id, o]));
   for (const l of x.applianceListings) {
     l.extras = keptExtras[l.observation.id] ?? { bundledItems: [], landedPrice: obsById.get(l.observation.id)!.effectivePrice };
@@ -276,7 +268,7 @@ export function sampleToRecords(sample: Dataset): SampleRecords {
     const f = months.get(key) ?? { retailerId: o.retailerId, productId: o.productId, month, observations: [] };
     months.set(key, f);
     const { promotion, ...rest } = o;
-    f.observations.push({ ...rest, promotionId: promotion?.id, scrapeRunId: runOf.get(o.retailerId) });
+    f.observations.push({ ...rest, promotionId: promotion?.id, scrapeRunId: runOf.get(o.retailerId), extras: keptExtras[o.id] });
     if (promotion && !promoById.has(promotion.id)) throw new Error(`promotion ${promotion.id} missing`);
   }
   for (const f of months.values()) {
@@ -349,5 +341,5 @@ export function sampleToRecords(sample: Dataset): SampleRecords {
     put("audit", p("audit", { id: auditIds[i] }), auditIds[i], { ...rest, id: auditIds[i] });
   });
 
-  return { files, idMap, expected: clone(x) as Dataset, gaps, uncarriedExtras };
+  return { files, idMap, expected: clone(x) as Dataset, gaps };
 }

@@ -7,7 +7,7 @@
 // receipt's files (status.ts), never read from a field.
 //
 // What the files cannot carry is left empty or defaulted, never invented (see the `Dataset` notes in load.test.ts):
-// invites, channel chat ids, receipt photos as documents, per-offer extras of scraped appliance prices.
+// invites, channel chat ids, receipt photos as documents.
 
 import type { AppConfig, Dataset } from "./domain/dataset.ts";
 import type {
@@ -209,8 +209,9 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
         continue;
       }
       observationIds.add(o.id as string);
-      const { promotionId, scrapeRunId: _run, ...rest } = o as Json & { promotionId?: string; scrapeRunId?: string };
+      const { promotionId, scrapeRunId: _run, extras, ...rest } = o as Json & { promotionId?: string; scrapeRunId?: string; extras?: ApplianceOfferExtras };
       void _run;
+      if (extras !== undefined) applianceExtras[o.id as string] = extras;
       const promotion = promotionId !== undefined ? promotionById.get(promotionId) : undefined;
       observations.push(compact({ ...rest, promotion }) as unknown as PriceObservation);
     }
@@ -239,7 +240,7 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
     .map((o) => compact({
       listing: o.retailerListingId !== undefined ? listingById.get(o.retailerListingId) : undefined,
       observation: o,
-      // No extras on file (scraped offers carry none): the landed price is the price itself, nothing is assumed.
+      // No extras on file (an offer that was stored without any): the landed price is the price itself, nothing is assumed.
       extras: applianceExtras[o.id] ?? { bundledItems: [], landedPrice: o.effectivePrice },
       label: o.source === "manual_in_store" ? "In-store, manual" : "Online",
     }));
@@ -286,7 +287,7 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
   // ---- receipts: capture + retries + extractions + review, status derived ----
   type Cap = { receiptId: string; captureChannel: Receipt["captureChannel"]; pages: Array<Json>; capturedAt: string };
   type Ext = { run: ExtractionRun; extracted?: ExtractionRun["parsed"]; extractedLines: ExtractedLine[]; decision: "auto_approved" | "needs_review" | "duplicate" | "failed"; purchaseId?: string; proposed: Json };
-  type Rev = { header: Json; reviewLines: ReviewLine[]; adjustments: ReceiptAdjustment[]; decision?: { status: "approved" | "rejected" | "not_duplicate"; at: string; purchaseId?: string; reason?: string } };
+  type Rev = { header: Record<string, unknown>; reviewLines: ReviewLine[]; adjustments: ReceiptAdjustment[]; decision?: { status: "approved" | "rejected" | "not_duplicate"; at: string; purchaseId?: string; reason?: string } };
   const group = new Map<string, { capture?: Cap; retries: number[]; extractions: Array<{ n: number; data: Ext }>; review?: Rev }>();
   const slot = (id: string) => {
     let g = group.get(id);
@@ -316,8 +317,17 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
     const latestExt = g.extractions.reduce<{ n: number; data: Ext } | undefined>((b, e) => (b === undefined || e.n > b.n ? e : b), undefined)?.data;
     const prop = (latestExt?.proposed ?? {}) as Json;
     const rev = g.review;
-    const header: Json = { ...pick(prop, HEADER_KEYS), ...(rev?.header ?? {}) };
-    const useReview = rev !== undefined && rev.reviewLines.length > 0;
+    // Review wins when the review file exists: a key it carries replaces the proposed value, and `null` means the
+    // reviewer cleared it (the proposed value does not come back). Absent keys fall back to the proposal.
+    const header: Json = pick(prop, HEADER_KEYS);
+    for (const [k, v] of Object.entries(rev?.header ?? {})) {
+      if (v === null) delete header[k];
+      else if (v !== undefined) header[k] = v;
+    }
+    const clearedRounding = rev?.header.roundingAdjustment === null;
+    // The review file holds the full working copy: when it exists its lines and adjustments replace the proposed
+    // ones, even when empty (the reviewer deleted them all).
+    const useReview = rev !== undefined;
     // G2 H3: only the current decision's purchase counts (a retry that ends in review retires the old one).
     const purchaseId = status === "approved" ? rev?.decision?.purchaseId : status === "auto_approved" ? latestExt?.purchaseId : undefined;
     const purchase = purchaseId !== undefined ? purchaseById.get(purchaseId) : undefined;
@@ -336,7 +346,7 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
       printedTotal: header.printedTotal as number | undefined,
       gstMode: header.gstMode as Receipt["gstMode"],
       gstAmount: header.gstAmount as number | undefined,
-      roundingAdjustment: (header.roundingAdjustment as number | undefined) ?? (prop.roundingAdjustment as number | undefined) ?? 0,
+      roundingAdjustment: (header.roundingAdjustment as number | undefined) ?? (clearedRounding ? undefined : (prop.roundingAdjustment as number | undefined)) ?? 0,
       duplicateOfReceiptId: prop.duplicateOfReceiptId as string | undefined,
       approvalChecks: prop.approvalChecks as Receipt["approvalChecks"],
       reconciliation: prop.reconciliation as Receipt["reconciliation"],

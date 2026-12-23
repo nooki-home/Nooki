@@ -10,3 +10,4 @@ export * from "./approve.ts";
 export * from "./status.ts";
 export * from "./pipeline.ts";
 export * from "./purchase.ts";
+export * from "./slim.ts";

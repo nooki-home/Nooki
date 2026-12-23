@@ -12,7 +12,7 @@ Vocabulary: `src/domain/types.ts` stays the core model. This file says how those
 | C3 | Canonical serialisation: keys sorted, 2-space indent, `\n` at end. Same record = same bytes = same git blob SHA on every device and in Actions. |
 | C4 | **Single writer per file.** Every path below is owned by exactly one writer: `app` (a device) or one named Action. A second writer is allowed only on the "create-once, then app-owned" pattern (§3). |
 | C5 | Records are never removed from the tree in v1. Delete = tombstone (§2.3). Git history is the undo and the backup. |
-| C6 | Money is SGD with 2 decimals in JSON (`12.35`); all sums are done in integer cents in `src/core/money.ts`. Dates `YYYY-MM-DD`, timestamps ISO 8601 with `+08:00` offset (Singapore) or `Z`. |
+| C6 | Money is SGD with 2 decimals in JSON (`12.35`); all sums are done in integer cents in `src/core/money.ts`. Dates `YYYY-MM-DD`, timestamps ISO 8601 with `+08:00` offset (Singapore) or `Z`; they must be real calendar dates and times (no 02-30, no T24:00). |
 | C7 | No secrets in any file. The GitHub token, the Claude OAuth token and the Telegram bot token never appear in this repo (the last two are Actions secrets of this repo). |
 | C8 | Unknown fields and unknown collections are kept and written back (a newer app version must not be damaged by an older device). |
 
@@ -190,13 +190,21 @@ type ExtractionFile = Stored<'receipt.extraction', {
 type ReviewFile = Stored<'receipt.review', {
   receiptId: Id;
   basedOnExtraction?: number;           // n of the extraction the edits started from
-  header: Partial<Pick<D.Receipt, 'retailerId' | 'storeLabel' | 'purchasedAt' | 'receiptNumber' | 'printedTotal' | 'gstMode' | 'gstAmount' | 'roundingAdjustment'>>;
-  reviewLines: D.ReviewLine[];          // full working copy once the owner edits anything
-  adjustments: D.ReceiptAdjustment[];
+  header: { [K in 'retailerId' | 'storeLabel' | 'purchasedAt' | 'receiptNumber' | 'printedTotal' | 'gstMode' | 'gstAmount' | 'roundingAdjustment']?: D.Receipt[K] | null };
+  reviewLines: D.ReviewLine[];          // the full working copy; replaces the proposed lines, even when empty
+  adjustments: D.ReceiptAdjustment[];   // likewise
   decision?: { status: 'approved' | 'rejected' | 'not_duplicate'; at: string; purchaseId?: Id; reason?: string;
                acknowledgedDifference?: number };   // approve despite R1 fail needs explicit acknowledgement
 }>;
 ```
+
+Review edits win over the extraction's proposal when `review.json` exists (loader, `src/core/load.ts`):
+- `header`: a key that is **absent** is untouched, so the extraction's proposed value stands; a key set to **`null`** means the reviewer cleared it, so the field is empty and the proposed value does not come back (`roundingAdjustment` cleared reads as 0); any other value replaces the proposal.
+- `reviewLines` and `adjustments` are always the full working copy: once `review.json` exists they replace the proposed ones, and `[]` means the reviewer deleted them all. The app therefore writes the full copy in every review file, including one that only records a decision.
+
+Extraction file size: a record file over 256 KB (canonical JSON) is skipped by the loader as `too_large`. `extractedLines` carries every model line (same text, nulls shown as absent), so the receipt job writes `extracted.lines` as `[]` (`slimExtraction`, `src/core/receipts/slim.ts`); with 120 lines of maximum-length strings the file is then about 0.2 MB. The job calls `fitsRecordCap(path, value)` (`src/core/schema`, canonical JSON byte size against the same cap) before it writes, and treats a file that still does not fit as a failed read.
+
+Duplicates (R3, `src/core/receipts/dedupe.ts`): checks 2-4 compare against settled receipts and also against receipts not settled yet (`processing`, `needs_review`), where the earlier receipt id wins and the later one is flagged; rejected and duplicate receipts are never a twin. Dates are compared as the SGT date of the parsed instant. `recheckDuplicate` repeats the test at approval time with the edited header and the receipts as they are then.
 
 Derived `ReceiptStatus` (`src/core/load.ts`, pure, tested):
 
@@ -230,7 +238,8 @@ type QuoteFile = Stored<'quote', D.PriceObservation & { source: 'manual_in_store
 ```ts
 type PriceMonthFile = Stored<'prices.month', {
   retailerId: Id; productId: Id; month: string;            // id = "<retailer>.<productId>.<month>"
-  observations: Array<Omit<D.PriceObservation, 'promotion'> & { promotionId?: Id; scrapeRunId: Id }>;
+  observations: Array<Omit<D.PriceObservation, 'promotion'> & { promotionId?: Id; scrapeRunId: Id;
+    extras?: D.ApplianceOfferExtras }>;   // appliance offers only; strict, same shape as on a quote
 }>;
 type PromotionMonthFile = Stored<'promotions.month', { retailerId: Id; month: string; promotions: D.Promotion[] }>;
 ```

@@ -105,10 +105,9 @@ describe("round trip: sample -> record files -> loadDataset", () => {
     assert.ok(a.recommendAll.length > 5 && a.productStats.length > 20 && a.assetEvents.length > 0);
   });
 
-  test("engine outputs on the original sample equal the loaded ones, ids mapped (only the scraped appliance extras differ)", () => {
-    // Same sample, restricted to what the files can carry: appliance extras of quotes only. Ids mapped to the records' ids.
-    const restricted: Dataset = { ...sample, applianceExtras: Object.fromEntries(Object.entries(sample.applianceExtras).filter(([k]) => sample.observations.find((o) => o.id === k)?.source !== "scraper")) };
-    const direct = engineOutputs(restricted);
+  test("engine outputs on the original sample equal the loaded ones, ids mapped (appliance extras included)", () => {
+    // Same sample, every appliance price carries its extras through the files. Ids mapped to the records' ids.
+    const direct = engineOutputs(sample);
     // ids inside derived strings too ("sav-potential-prod-cola", "/groceries/prod-cola")
     const mapStr = (s: string): string => {
       const m = rt.idMap.get(s);
@@ -137,13 +136,15 @@ describe("round trip: sample -> record files -> loadDataset", () => {
     }
   });
 
-  test("gap: scraped appliance offers cannot carry their extras, so appliance Buy Now differs from the full sample", () => {
-    assert.ok(rt.uncarriedExtras > 100, `${rt.uncarriedExtras} extras not carried`);
-    assert.ok(rt.gaps.some((g) => g.includes("ApplianceOfferExtras")));
-    const full = recommendAll(sample).filter((r) => r.variant === "appliance");
-    const viaFiles = loaded.dataset.shortlists.length > 0 ? recommendAll(loaded.dataset).filter((r) => r.variant === "appliance") : [];
-    assert.equal(full.length, viaFiles.length);
-    assert.notDeepEqual(full.map((r) => r.verdict + r.confidence), viaFiles.map((r) => r.verdict + r.confidence));
+  test("scraped appliance extras round-trip: appliance Buy Now rows are identical to the loaded sample's", () => {
+    assert.ok(!rt.gaps.some((g) => g.includes("ApplianceOfferExtras")));
+    const scrapedWithExtras = Object.keys(rt.expected.applianceExtras).filter((k) => rt.expected.observations.find((o) => o.id === k)?.source === "scraper");
+    assert.ok(scrapedWithExtras.length > 100, `${scrapedWithExtras.length} scraped extras`);
+    assert.deepStrictEqual(clone(loaded.dataset.applianceExtras), clone(rt.expected.applianceExtras));
+    const full = recommendAll(rt.expected).filter((r) => r.variant === "appliance");
+    const viaFiles = recommendAll(loaded.dataset).filter((r) => r.variant === "appliance");
+    assert.ok(full.length > 0);
+    assert.deepStrictEqual(clone(viaFiles), clone(full));
   });
 
   test("the written files are canonical JSON (sorted keys, trailing newline)", () => {
@@ -329,6 +330,32 @@ describe("loadDataset: G2 review regressions", async () => {
     assert.equal(r.dataset.receipts[0].status, "needs_review");
     assert.equal(r.dataset.receipts[0].purchaseId, undefined);
     assert.equal(r.dataset.purchases.length, 0);
+  });
+
+  test("review edits win: clearing a header field or deleting every line does not bring the proposal back", () => {
+    const ext = S("receipt.extraction").value;
+    Object.assign(ext.data.proposed, { retailerId: "fairprice", purchasedAt: T, receiptNumber: "R-1", printedTotal: 4.95, storeLabel: "Bishan" });
+    const reviewPath = `receipts/${MONTH}/${ids.rc}/review.json`;
+    const review = (header: Record<string, unknown>, lines: unknown[]) => canonicalJson({
+      _kind: "receipt.review", _v: 1, id: ids.rc, updatedAt: 1766282520000, updatedBy: "dev_3fa9c2d1",
+      data: { receiptId: ids.rc, header, reviewLines: lines, adjustments: [] },
+    });
+    const run = (header: Record<string, unknown>, lines: unknown[]) => {
+      const r = loadAll(new Map([["nooki.json", marker], [SAMPLES["receipt.extraction"].path, canonicalJson(ext)], [reviewPath, review(header, lines)]]));
+      assert.deepEqual(r.issues, []);
+      return r.dataset.receipts[0];
+    };
+    assert.ok(ext.data.proposed.reviewLines.length > 0);
+    const kept = run({}, ext.data.proposed.reviewLines);
+    assert.equal(kept.receiptNumber, "R-1"); // absent key: the proposal stands
+    assert.equal(kept.printedTotal, 4.95);
+    const cleared = run({ receiptNumber: null, printedTotal: null, storeLabel: "Toa Payoh" }, []);
+    assert.equal(cleared.receiptNumber, undefined);
+    assert.equal(cleared.printedTotal, undefined);
+    assert.equal(cleared.storeLabel, "Toa Payoh");
+    assert.equal(cleared.retailerId, "fairprice");
+    assert.deepEqual(cleared.reviewLines, []);
+    assert.deepEqual(cleared.adjustments, []);
   });
 
   test("H2: an extraction claiming auto_approved with failed checks is skipped, not believed", () => {

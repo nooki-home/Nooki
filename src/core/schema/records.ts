@@ -473,15 +473,16 @@ export const receiptReview = defineKind(
   z.strictObject({
     receiptId: idWith("rc"),
     basedOnExtraction: z.number().int().min(1).max(99).optional(),
+    // A key that is absent is untouched (the extraction's proposed value stands); `null` is "the reviewer cleared it".
     header: z.strictObject({
-      retailerId: retailerSlug.optional(),
-      storeLabel: str().optional(),
-      purchasedAt: purchaseTime.optional(),
-      receiptNumber: str().optional(),
-      printedTotal: moneyNonNeg.optional(),
-      gstMode: gstMode.optional(),
-      gstAmount: money.optional(),
-      roundingAdjustment: money.optional(),
+      retailerId: retailerSlug.nullable().optional(),
+      storeLabel: str().nullable().optional(),
+      purchasedAt: purchaseTime.nullable().optional(),
+      receiptNumber: str().nullable().optional(),
+      printedTotal: moneyNonNeg.nullable().optional(),
+      gstMode: gstMode.nullable().optional(),
+      gstAmount: money.nullable().optional(),
+      roundingAdjustment: money.nullable().optional(),
     }),
     reviewLines: arr(reviewLine, MAX.list),
     adjustments: arr(receiptAdjustment, 50),
@@ -579,6 +580,8 @@ const monthObservation = z.strictObject({
   sourceUrl: httpsUrl,
   promotionId: anyId.optional(),
   scrapeRunId: idWith("rn"),
+  /** Appliance offer extras (delivery, bundle, landed price), same shape as on a quote. */
+  extras: applianceOfferExtras.optional(),
 });
 
 export const pricesMonth = defineKind(
