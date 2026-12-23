@@ -44,7 +44,7 @@ function scriptedFetch(answers: Record<string, () => { ok: boolean; status: numb
     const gtin = /product\/(\d{14})/.exec(url)?.[1] ?? "";
     calls.push(gtin);
     const a = answers[gtin]!();
-    return { ok: a.ok, status: a.status, json: async () => a.body };
+    return new Response(JSON.stringify(a.body ?? null), { status: a.status });
   };
   return { fetch, calls };
 }
@@ -165,4 +165,38 @@ test("requests are at least one second apart, none before the first", async () =
   const waits: number[] = [];
   await runBarcodeLookup({ repo, fetch, now: () => NOW, sleep: async (ms) => { waits.push(ms); } });
   assert.deepEqual(waits, [1000]);
+});
+
+test("429 stops the run: no further request, what was written is still committed (regression: p5 O1)", async () => {
+  const G = ["09556001000001", "09556001000002", "09556001000003", "09556001000004"];
+  const { repo, store, commits } = memRepo(Object.fromEntries(G.map((g) => [`lookups/${g}.json`, request(g)])));
+  const { fetch, calls } = scriptedFetch({
+    [G[0]]: () => ({ ok: true, status: 200, body: { status: 0 } }),
+    [G[1]]: () => ({ ok: false, status: 429, body: {} }),
+    [G[2]]: () => ({ ok: true, status: 200, body: { status: 0 } }),
+    [G[3]]: () => ({ ok: true, status: 200, body: { status: 0 } }),
+  });
+  const s = await runBarcodeLookup({ repo, fetch, now: () => NOW, sleep: noSleep });
+  assert.deepEqual(calls, [G[0], G[1]]);
+  assert.equal(s.stopped, "rate_limited");
+  assert.equal(s.written, 1);
+  assert.ok(store.has(`lookups/${G[0]}.result.json`));
+  assert.equal(commits.length, 1);
+});
+
+test("403 stops the run as blocked_by_site after one request", async () => {
+  const { repo, commits } = memRepo({ [`lookups/${GTIN}.json`]: request(GTIN), [`lookups/${GTIN2}.json`]: request(GTIN2) });
+  const { fetch, calls } = scriptedFetch({ [GTIN]: () => ({ ok: false, status: 403 }), [GTIN2]: () => ({ ok: true, status: 200, body: { status: 0 } }) });
+  const s = await runBarcodeLookup({ repo, fetch, now: () => NOW, sleep: noSleep });
+  assert.equal(calls.length, 1);
+  assert.equal(s.stopped, "blocked_by_site");
+  assert.deepEqual(commits, []);
+});
+
+test("HTTP 404 with {status: 0} writes not_found", async () => {
+  const { repo, store } = memRepo({ [`lookups/${GTIN}.json`]: request(GTIN) });
+  const { fetch } = scriptedFetch({ [GTIN]: () => ({ ok: false, status: 404, body: { code: GTIN, status: 0, status_verbose: "product not found" } }) });
+  const s = await runBarcodeLookup({ repo, fetch, now: () => NOW, sleep: noSleep });
+  assert.equal(s.notFound, 1);
+  assert.equal((store.get(`lookups/${GTIN}.result.json`) as { data: { status: string } }).data.status, "not_found");
 });

@@ -6,6 +6,15 @@ import type { ParseResult, ParsedOffer, StoreId } from "./types.ts";
 
 const PACK_RE = /(?:\b\d+\s*[x×]\s*)?\b\d+(?:\.\d+)?\s*(?:kg|g|ml|l|lt|ltr|litres?|liters?|pcs|pc|sheets|rolls|s)\b(?:\s*[x×]\s*\d+\b)?/i;
 
+/**
+ * Every pack token in a product name. More than one ("1L Twin Pack (2 x 1L)", "100g + 50g Free") means the
+ * pack is ambiguous: the caller quarantines instead of guessing which one the price is for.
+ */
+export function packTokens(name: string): string[] {
+  const g = new RegExp(PACK_RE.source, "gi");
+  return [...name.matchAll(g)].map((m) => m[0].trim());
+}
+
 /** Pack text found inside a product name ("... 2 x 500g"), or null. */
 export function extractPackText(name: string): string | null {
   const m = PACK_RE.exec(name);

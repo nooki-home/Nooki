@@ -152,3 +152,118 @@ test("robots parser: agent groups, longest match, wildcards, end anchors, crawl-
   assert.equal(parseRobots("").allows("/x"), true);
   assert.equal(parseRobots("User-agent: *\nDisallow:\n").allows("/x"), true);
 });
+
+// ---------------------------------------------------------------- review regressions (StopPolicy)
+
+const RM = "https://redmart.lazada.sg";
+
+test("a redirect to a challenge URL stops the store as blocked_by_site (review p1 P1)", async () => {
+  const web = new FakeWeb().set(`${RM}/robots.txt`, { body: "User-agent: *\nAllow: /\n" });
+  for (const i of [1, 2, 3]) web.set(`${RM}/products/p${i}.html`, { status: 302, headers: { location: `${RM}/_____tmd_____/punish?x5secdata=abc` } });
+  const c = client(web, { allowUrl: (u) => new URL(u).pathname.startsWith("/products/") });
+  const o = await c.fetchPage(`${RM}/products/p1.html`);
+  assert.deepEqual([o.kind, c.stopped], ["stopped", "blocked_by_site"]);
+  assert.equal((await c.fetchPage(`${RM}/products/p2.html`)).kind, "stopped");
+  assert.deepEqual(web.urls(), [`${RM}/robots.txt`, `${RM}/products/p1.html`]); // the challenge URL is never requested
+});
+
+test("Cloudflare, DataDome, Akamai and captcha pages stop the store (review P5)", async () => {
+  const pages = [
+    "<title>Just a moment...</title>",
+    "<div id='cf-challenge-running'></div>",
+    "<script src='https://ct.captcha-delivery.com/c.js'></script>",
+    "<h1>Access Denied</h1> Reference #18.2f3e4d5c.1766282520.abc",
+    "<div class='g-recaptcha' data-sitekey='x'></div>",
+    "<div class=\"h-captcha\"></div>",
+  ];
+  for (const body of pages) {
+    const web = new FakeWeb().set(`${FP}/product/a`, { status: 200, body }).set(`${FP}/product/b`, { body: "ok" });
+    const c = client(web);
+    assert.equal((await c.fetchPage(`${FP}/product/a`)).kind, "stopped", body);
+    assert.equal(c.stopped, "blocked_by_site", body);
+    await c.fetchPage(`${FP}/product/b`);
+    assert.equal(web.log.length, 2, body);
+  }
+  const hdr = new FakeWeb().set(`${FP}/product/a`, { status: 200, body: "", headers: { "cf-mitigated": "challenge" } });
+  const c = client(hdr);
+  await c.fetchPage(`${FP}/product/a`);
+  assert.equal(c.stopped, "blocked_by_site");
+});
+
+test("isTlsError: only certificate error codes count, never the message (review p2 T1, T1b)", () => {
+  const reset = new TypeError("fetch failed", { cause: Object.assign(new Error("Client network socket disconnected before secure TLS connection was established"), { code: "ECONNRESET" }) });
+  assert.equal(isTlsError(reset), false);
+  const dns = new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND ssl-proxy.example"), { code: "ENOTFOUND" }) });
+  assert.equal(isTlsError(dns), false);
+  assert.equal(isTlsError(new TypeError("fetch failed", { cause: new Error("self-signed certificate") })), false);
+  for (const code of ["CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "ERR_TLS_CERT_ALTNAME_INVALID", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"]) {
+    assert.equal(isTlsError(tlsError(code)), true, code);
+  }
+});
+
+test("a transient TLS-sounding reset is an error, not a tls_error stop", async () => {
+  const reset = new TypeError("fetch failed", { cause: Object.assign(new Error("socket disconnected before secure TLS connection"), { code: "ECONNRESET" }) });
+  const web = new FakeWeb().set(`${FP}/product/a`, reset).set(`${FP}/product/b`, { body: "ok" });
+  const c = client(web);
+  assert.equal((await c.fetchPage(`${FP}/product/a`)).kind, "error");
+  assert.equal((await c.fetchPage(`${FP}/product/b`)).kind, "page");
+  assert.equal(c.stopped, undefined);
+});
+
+test("Crawl-delay above 60 s stops the store for the night instead of capping (review P2)", async () => {
+  const web = new FakeWeb().set(`${FP}/robots.txt`, { body: "User-agent: *\nCrawl-delay: 120\n" }).set(`${FP}/product/a`, { body: "x" });
+  const c = client(web);
+  const o = await c.fetchPage(`${FP}/product/a`);
+  assert.deepEqual([o.kind, c.stopped], ["stopped", "crawl_delay_too_long"]);
+  assert.deepEqual(web.urls(), [`${FP}/robots.txt`]);
+  const ok = new FakeWeb().set(`${FP}/robots.txt`, { body: "User-agent: *\nCrawl-delay: 10\n" }).set(`${FP}/product/a`, { body: "x" }).set(`${FP}/product/b`, { body: "x" });
+  const c2 = client(ok);
+  await c2.fetchPage(`${FP}/product/a`);
+  await c2.fetchPage(`${FP}/product/b`);
+  for (const g of ok.gaps()) assert.ok(g >= 10_000, `gap ${g}`);
+});
+
+test("robots user-agent groups match our product token exactly, not as a substring (review P4)", () => {
+  assert.equal(parseRobots("User-agent: o\nDisallow: /\n\nUser-agent: *\nAllow: /\n").allows("/product/x"), true);
+  assert.equal(parseRobots("User-agent: nooki-bot\nDisallow: /\n").allows("/x"), true);
+  assert.equal(parseRobots("User-agent: Nooki/1.0\nDisallow: /\n").allows("/x"), false);
+  assert.equal(parseRobots("User-agent: NOOKI\nDisallow: /p\n").allows("/p"), false);
+  assert.equal(parseRobots("\uFEFFUser-agent: *\nDisallow: /\n").allows("/x"), false);
+});
+
+test("robots.txt: up to 3 same-host redirects are followed; off-host or a 4th stops the store (review P3)", async () => {
+  const web = new FakeWeb()
+    .set(`${FP}/robots.txt`, { status: 301, headers: { location: `${FP}/robots.txt?v=1` } })
+    .set(`${FP}/robots.txt?v=1`, { body: "User-agent: *\nDisallow: /product/private\n" })
+    .set(`${FP}/product/a`, { body: "x" });
+  const c = client(web);
+  assert.equal((await c.fetchPage(`${FP}/product/a`)).kind, "page");
+  assert.equal((await c.fetchPage(`${FP}/product/private-1`)).kind, "robots_blocked");
+  for (const g of web.gaps()) assert.ok(g >= 3000);
+
+  const off = new FakeWeb().set(`${FP}/robots.txt`, { status: 302, headers: { location: "https://cdn.example/robots.txt" } });
+  const c2 = client(off);
+  assert.equal((await c2.fetchPage(`${FP}/product/a`)).kind, "stopped");
+  assert.equal(c2.stopped, "robots_unavailable");
+  assert.deepEqual(off.urls(), [`${FP}/robots.txt`]);
+
+  const loop = new FakeWeb().set(`${FP}/robots.txt`, (u) => ({ status: 302, headers: { location: `${u}x` } }));
+  for (const n of ["x", "xx", "xxx"]) loop.set(`${FP}/robots.txt${n}`, (u) => ({ status: 302, headers: { location: `${u}x` } }));
+  const c3 = client(loop);
+  await c3.fetchPage(`${FP}/product/a`);
+  assert.equal(c3.stopped, "robots_unavailable");
+  assert.equal(loop.log.length, 4); // the first request plus 3 redirects, never the page
+});
+
+test("an HTML page served as robots.txt (200) is unavailable: stop, not allow-all", async () => {
+  for (const reply of [
+    { body: "<!doctype html><html><body>Welcome</body></html>" },
+    { body: "User-agent: *\nAllow: /\n", headers: { "content-type": "text/html; charset=utf-8" } },
+  ]) {
+    const web = new FakeWeb().set(`${FP}/robots.txt`, reply).set(`${FP}/product/a`, { body: "x" });
+    const c = client(web);
+    assert.equal((await c.fetchPage(`${FP}/product/a`)).kind, "stopped");
+    assert.equal(c.stopped, "robots_unavailable");
+    assert.deepEqual(web.urls(), [`${FP}/robots.txt`]);
+  }
+});

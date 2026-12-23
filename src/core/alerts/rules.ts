@@ -3,12 +3,18 @@
  * ids already sent go in; the alerts still to send come out. No I/O, no clock reads.
  *
  * Rules and dedupe ids:
- *   price drop   drop:<product>:<retailer>:<observation date>
- *   running out  due:<product>:<nextDueOn>
+ *   price drop   drop:<product>:<retailer>:<priceCents>:<sale start date>
+ *                One alert per sale: the id names the price and the night the drop began. While later nights
+ *                stay at or below that price the id does not change, so a sale over several nights (or one that
+ *                deepens) alerts once. When the price goes back above it, the sale is over; a later drop is a
+ *                new sale with a new id.
+ *   running out  due:<product>:<lastPurchasedOn>
+ *                Keyed on the last purchase (SGT date), which does not move from day to day the way the
+ *                estimated due date can, so the same "running out" episode never alerts twice.
  *   warranty     warranty:<asset>:<endsOn>
  *   maintenance  reminder:<reminder>:<dueOn>
  */
-import { addDays, daysBetween } from '../dates.ts';
+import { addDays, daysBetween, parseIsoTimestamp, sgtDate } from '../dates.ts';
 import type { Dataset } from '../domain/dataset.ts';
 import type { Id, IsoDate, PriceObservation, TrackedProduct } from '../domain/types.ts';
 import { formatCents, numberToCents } from '../money.ts';
@@ -55,7 +61,12 @@ const nameOf = (ds: Dataset, productId: Id): string => {
   return p ? [p.brand, p.name].filter(Boolean).join(' ') : productId;
 };
 const retailerName = (ds: Dataset, id: Id): string => ds.retailers.find((r) => r.id === id)?.name ?? id;
-const dateOfIso = (iso: string): IsoDate => iso.slice(0, 10);
+/** The SGT calendar date of an ISO instant ("2026-12-22T17:00:00Z" is 23 Dec in Singapore). */
+export function sgtDateOfIso(iso: string): IsoDate {
+  const ms = parseIsoTimestamp(iso);
+  return ms === null ? iso.slice(0, 10) : sgtDate(ms);
+}
+const dateOfIso = sgtDateOfIso;
 const money = (sgd: number): string => formatCents(numberToCents(Math.round(sgd * 100) / 100));
 
 // ───────────────────────── price drop ─────────────────────────
@@ -71,6 +82,9 @@ export interface PriceDrop {
   /** Whole percent below usual, rounded down (never overstates). */
   pctBelow: number;
   usualBasis: 'paid' | 'market';
+  /** The sale this drop belongs to: the night it began and the price (cents) that night. Stable across nights. */
+  saleStartOn: IsoDate;
+  saleStartCents: number;
 }
 
 interface Usual {
@@ -106,9 +120,32 @@ export function isDropAtLeast(obsPerUnit: number, usualPerUnit: number, dropPct:
   return Math.round(obsPerUnit * scale) * 100 <= Math.round(usualPerUnit * scale) * (100 - dropPct);
 }
 
+/** Same reachability rule as selectors offerFor: a member-only price needs a named programme the household has. */
 function usable(ds: Dataset, o: PriceObservation): boolean {
   if (o.validationStatus !== 'valid' || o.availability === 'out_of_stock') return false;
-  return !o.membershipRequired || !o.membershipProgram || ds.household.membershipPrograms.includes(o.membershipProgram);
+  return !o.membershipRequired || (o.membershipProgram !== undefined && ds.household.membershipPrograms.includes(o.membershipProgram));
+}
+
+const instant = (o: PriceObservation): number => parseIsoTimestamp(o.observedAt) ?? 0;
+
+/**
+ * Where the sale that `latest` belongs to began. Walks this product's usable observations at this retailer in
+ * time order (last 90 days): a qualifying drop opens a sale at its unit price; the sale lasts while each later
+ * observation stays at or below that price, and ends at the first one above it.
+ */
+function saleStart(ds: Dataset, t: TrackedProduct, retailerId: Id, latest: PriceObservation, pct: number): PriceObservation {
+  const from = addDays(dateOfIso(latest.observedAt), -ALERT_CONFIG.usualMarketDays);
+  const series = ds.observations
+    .filter((o) => o.productId === t.productId && o.retailerId === retailerId && usable(ds, o) && instant(o) <= instant(latest) && dateOfIso(o.observedAt) >= from)
+    .sort((a, b) => instant(a) - instant(b) || a.id.localeCompare(b.id));
+  let open: PriceObservation | undefined;
+  for (const o of series) {
+    if (open && o.unitPrice.perBaseUnit <= open.unitPrice.perBaseUnit) continue;
+    open = undefined;
+    const usual = usualUnitPrice(ds, t, dateOfIso(o.observedAt), o.id);
+    if (usual && isDropAtLeast(o.unitPrice.perBaseUnit, usual.perBaseUnit, pct)) open = o;
+  }
+  return open ?? latest;
 }
 
 /**
@@ -124,7 +161,7 @@ export function findPriceDrops(ds: Dataset, today: IsoDate, lookbackDays: number
       const age = daysBetween(dateOfIso(o.observedAt), today);
       if (age < 0 || age > lookbackDays) continue;
       const prev = best.get(o.retailerId);
-      if (!prev || o.observedAt > prev.observedAt) best.set(o.retailerId, o);
+      if (!prev || instant(o) > instant(prev)) best.set(o.retailerId, o);
     }
     const pct = t.alertDropPct > 0 ? t.alertDropPct : ALERT_CONFIG.defaultDropPct;
     for (const o of best.values()) {
@@ -132,6 +169,7 @@ export function findPriceDrops(ds: Dataset, today: IsoDate, lookbackDays: number
       if (!usual || !isDropAtLeast(o.unitPrice.perBaseUnit, usual.perBaseUnit, pct)) continue;
       const nowCents = numberToCents(o.effectivePrice);
       const usualCents = Math.round(usual.perBaseUnit * o.packSize.baseQuantity * 100);
+      const start = saleStart(ds, t, o.retailerId, o, pct);
       out.push({
         productId: t.productId,
         retailerId: o.retailerId,
@@ -141,6 +179,8 @@ export function findPriceDrops(ds: Dataset, today: IsoDate, lookbackDays: number
         usualSgd: usualCents / 100,
         pctBelow: Math.floor((1 - o.unitPrice.perBaseUnit / usual.perBaseUnit) * 100 + 1e-9),
         usualBasis: usual.basis,
+        saleStartOn: dateOfIso(start.observedAt),
+        saleStartCents: numberToCents(start.effectivePrice),
       });
     }
   }
@@ -151,7 +191,7 @@ export function findPriceDrops(ds: Dataset, today: IsoDate, lookbackDays: number
 
 function priceDropAlerts(ds: Dataset, today: IsoDate): Alert[] {
   return findPriceDrops(ds, today).map((d) => ({
-    id: `drop:${d.productId}:${d.retailerId}:${d.observedOn}`,
+    id: `drop:${d.productId}:${d.retailerId}:${d.saleStartCents}:${d.saleStartOn}`,
     kind: 'price_drop' as const,
     text: `Price drop: ${nameOf(ds, d.productId)} is ${money(d.nowSgd)} at ${retailerName(ds, d.retailerId)}, ${d.pctBelow}% below your usual ${money(d.usualSgd)}.`,
   }));
@@ -164,7 +204,8 @@ function runningOutAlerts(ds: Dataset, today: IsoDate): Alert[] {
   for (const e of replenishmentEstimates(ds, today)) {
     if (!e.nextDueOn || e.confidence === 'none' || e.nextDueOn > limit || e.nextDueOn < floor) continue;
     const every = e.medianIntervalDays !== undefined ? ` Usually bought every ~${Math.round(e.medianIntervalDays)} days.` : '';
-    out.push({ id: `due:${e.productId}:${e.nextDueOn}`, kind: 'running_out', text: `May be running out: ${nameOf(ds, e.productId)}.${every}` });
+    const lastOn = e.lastPurchasedAt ? dateOfIso(e.lastPurchasedAt) : e.nextDueOn;
+    out.push({ id: `due:${e.productId}:${lastOn}`, kind: 'running_out', text: `May be running out: ${nameOf(ds, e.productId)}.${every}` });
   }
   return out;
 }

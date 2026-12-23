@@ -6,7 +6,7 @@ import { addDays, dayOfWeek, daysBetween } from '../dates.ts';
 import type { Dataset } from '../domain/dataset.ts';
 import type { IsoDate } from '../domain/types.ts';
 import { productById, replenishmentEstimates, reviewQueue, upcomingAssetEvents } from '../selectors/selectors.ts';
-import { findPriceDrops, type Alert, type SentIds } from './rules.ts';
+import { findPriceDrops, sgtDateOfIso, type Alert, type SentIds } from './rules.ts';
 import { formatCents, numberToCents } from '../money.ts';
 
 export interface WorkflowRunStatus {
@@ -66,7 +66,7 @@ export function buildWeeklyDigest(ds: Dataset, today: IsoDate, opts: DigestOptio
   );
 
   const weekStart = addDays(today, -6);
-  const runs = ds.scrapeRuns.filter((r) => r.status !== 'running' && r.startedAt.slice(0, 10) >= weekStart && r.startedAt.slice(0, 10) <= today);
+  const runs = ds.scrapeRuns.filter((r) => r.status !== 'running' && sgtDateOfIso(r.startedAt) >= weekStart && sgtDateOfIso(r.startedAt) <= today);
   const byStatus = new Map<string, number>();
   for (const r of runs) byStatus.set(r.status, (byStatus.get(r.status) ?? 0) + 1);
   const scrapeLine = runs.length ? `${plural(runs.length, 'store check')}: ${[...byStatus.entries()].sort().map(([s, n]) => `${n} ${s}`).join(', ')}` : '';

@@ -5,7 +5,6 @@ export const redmart = liveAdapter({
   retailerId: "redmart",
   adapterKey: "redmart",
   storeId: "redmart",
-  hosts: ["redmart.lazada.sg", "lazada.sg"],
   pathOk: (p) => p.startsWith("/products/") || p.startsWith("/product/"),
   probeUrl: "https://redmart.lazada.sg/",
 });

@@ -10,7 +10,7 @@ import { adapterFor } from "./adapters/index.ts";
 import type { StoreAdapter } from "./adapters/index.ts";
 import { FakeWeb, tlsError } from "./adapters/testing/fakeWeb.ts";
 import { DataRepo } from "./lib/dataRepo.ts";
-import { OWNED_PREFIXES, probeStore, runScrape } from "./scrape.ts";
+import { OWNED_PREFIXES, listingsForNight, probeStore, runScrape } from "./scrape.ts";
 
 const fx = (n: string) => readFileSync(new URL(`../tests/fixtures/stores/${n}`, import.meta.url), "utf8");
 const T = "2026-12-21T10:02:00+08:00";
@@ -338,4 +338,115 @@ test("probe obeys robots and stops on a challenge", async () => {
   assert.deepEqual(w1.urls(), ["https://giant.sg/robots.txt"]);
   const w2 = new FakeWeb().set(`${SS}/`, { body: fx("shengsiong-challenge.html") });
   assert.equal((await probeStore(adapterFor("sheng-siong")!, w2.deps(), "0.1.0")).result, "blocked_by_site");
+});
+
+// ---------------------------------------------------------------- review regressions
+
+const withPrice = (cents: number, name?: string): StoreAdapter => {
+  const base = adapterFor("fairprice")!;
+  return { ...base, parse: (html, url, st) => {
+    const p = base.parse(html, url, st);
+    return typeof p === "object" ? { ...p, priceCents: cents, ...(name !== undefined && { name }) } : p;
+  } };
+};
+
+test("RedMart: a redirect to the slider-captcha URL stops the store as blocked_by_site (review p1 P1)", async () => {
+  const urls = [`${RM}/products/a.html`, `${RM}/products/b.html`];
+  const s = setup([{ retailerId: "redmart", urls }]);
+  for (const u of urls) s.web.set(u, { status: 302, headers: { location: `${RM}/_____tmd_____/punish?x5secdata=abc` } });
+  const report = await run(s);
+  assert.equal(of(report, "redmart").outcome, "blocked_by_site");
+  assert.deepEqual(s.web.urls(), [`${RM}/robots.txt`, urls[0]]);
+  assert.equal(stateOf(s, "redmart").consecutiveFailures, 1);
+});
+
+test("a redirect to a different product is rejected as redirected, never stored as the listing's price (review p3 S1)", async () => {
+  const urls = [`${FP}/product/milk-a-13000001`, `${FP}/product/old-name-13000002`];
+  const s = setup([{ retailerId: "fairprice", urls }]);
+  s.web.set(urls[0], { status: 301, headers: { location: `${FP}/product/some-other-product-13999999` } })
+    .set(`${FP}/product/some-other-product-13999999`, { body: MILK })
+    // a renamed slug with the same SKU is the same product
+    .set(urls[1], { status: 301, headers: { location: `${FP}/product/new-name-13000002` } })
+    .set(`${FP}/product/new-name-13000002`, { body: MILK });
+  const report = await run(s);
+  const r = of(report, "fairprice");
+  assert.equal(r.redirected, 1);
+  assert.equal(r.observationsValid, 1);
+  assert.ok(!existsSync(path.join(s.dir, `prices/2026-12/fairprice/${s.products[0]}.json`)));
+  const kept = readJson(s, `prices/2026-12/fairprice/${s.products[1]}.json`).data.observations[0];
+  assert.equal(kept.sourceUrl, `${FP}/product/new-name-13000002`);
+  const runFile = files(s.dir).find((f) => f.startsWith("runs/"))!;
+  assert.equal(readJson(s, runFile).data.summary.redirected, 1);
+});
+
+test("Crawl-delay above 60 s: the store stops for the night with a reason, no page requested (review P2)", async () => {
+  const s = setup([{ retailerId: "fairprice", urls: [`${FP}/product/a`] }]);
+  s.web.set(`${FP}/robots.txt`, { body: "User-agent: *\nCrawl-delay: 120\n" }).set(`${FP}/product/a`, { body: MILK });
+  const report = await run(s);
+  assert.equal(of(report, "fairprice").stop, "crawl_delay_too_long");
+  assert.equal(of(report, "fairprice").outcome, "robots_disallowed");
+  assert.match(stateOf(s, "fairprice").disabledReason, /Crawl-delay/);
+  assert.deepEqual(s.web.urls(), [`${FP}/robots.txt`]);
+});
+
+test("a persistent price step change is accepted on the third night in a row within 10% (review p3 S2)", async () => {
+  const u = `${FP}/product/a`;
+  const s = setup([{ retailerId: "fairprice", urls: [u] }]);
+  s.web.set(u, { body: MILK });
+  const night = (d: number) => Date.parse("2026-12-02T01:13:00+08:00") + d * 86_400_000;
+  for (let d = 0; d < 6; d++) { s.web.nowMs = night(d); await run(s); }
+  const prices = [615, 620, 610, 615];
+  for (let i = 0; i < prices.length; i++) { s.web.nowMs = night(6 + i); await run(s, { adapters: [withPrice(prices[i])] }); }
+  const obs = readJson(s, `prices/2026-12/fairprice/${s.products[0]}.json`).data.observations as Array<{ shelfPrice: number; validationStatus: string; validationFlags: string[] }>;
+  assert.equal(obs.length, 10);
+  assert.deepEqual(obs.slice(6).map((o) => [o.shelfPrice, o.validationStatus, o.validationFlags.join()]), [
+    [6.15, "quarantined", "unit_price_outlier"],
+    [6.2, "quarantined", "unit_price_outlier"],
+    [6.1, "valid", "step_change_accepted"],
+    [6.15, "valid", "step_change_accepted"],
+  ]);
+});
+
+test("a one-night spike, or nights that disagree by more than 10%, stay quarantined", async () => {
+  const u = `${FP}/product/a`;
+  const s = setup([{ retailerId: "fairprice", urls: [u] }]);
+  s.web.set(u, { body: MILK });
+  const night = (d: number) => Date.parse("2026-12-02T01:13:00+08:00") + d * 86_400_000;
+  for (let d = 0; d < 6; d++) { s.web.nowMs = night(d); await run(s); }
+  const prices = [615, 800, 615];
+  for (let i = 0; i < prices.length; i++) { s.web.nowMs = night(6 + i); await run(s, { adapters: [withPrice(prices[i])] }); }
+  const obs = readJson(s, `prices/2026-12/fairprice/${s.products[0]}.json`).data.observations as Array<{ validationStatus: string }>;
+  assert.deepEqual(obs.slice(6).map((o) => o.validationStatus), ["quarantined", "quarantined", "quarantined"]);
+});
+
+test("more than one pack token in the name is quarantined as pack_ambiguous (review p11)", async () => {
+  for (const name of ["Dutch Lady Milk 1L Twin Pack (2 x 1L)", "Nescafe Gold 100g + 50g Free"]) {
+    const u = `${FP}/product/a`;
+    const s = setup([{ retailerId: "fairprice", urls: [u] }]);
+    s.web.set(u, { body: MILK });
+    const r = await run(s, { adapters: [withPrice(205, name)] });
+    assert.equal(of(r, "fairprice").observationsQuarantined, 1, name);
+    const o = readJson(s, `prices/2026-12/fairprice/${s.products[0]}.json`).data.observations[0];
+    assert.ok(o.validationFlags.includes("pack_ambiguous"), name);
+    assert.equal(o.validationStatus, "quarantined");
+  }
+});
+
+test("listings over the per-run cap rotate across nights instead of always skipping the same ones", async () => {
+  const all = ["a", "b", "c", "d", "e"];
+  const nights = ["2026-12-20", "2026-12-21", "2026-12-22"].map((d) => listingsForNight(all, 2, d));
+  for (const n of nights) assert.equal(n.length, 2);
+  assert.deepEqual(listingsForNight(all, 2, "2026-12-20"), nights[0]); // deterministic for a night
+  assert.equal(new Set(nights.flat()).size, 5); // every listing checked within 3 nights
+  assert.deepEqual(listingsForNight(all, 10, "2026-12-20"), all);
+
+  const urls = ["a", "b", "c"].map((x) => `${FP}/product/${x}`);
+  const s = setup([{ retailerId: "fairprice", urls }]);
+  put(s.dir, "settings/scrapers.json", env("settings.scrapers", "scrapers", { stores: [{ retailerId: "fairprice", adapterKey: "fairprice", enabled: true, termsReviewedAt: T, minIntervalMs: 3000, maxListingsPerRun: 2 }] }));
+  for (const u of urls) s.web.set(u, { body: MILK });
+  await run(s);
+  s.web.nowMs += 86_400_000;
+  await run(s);
+  const fetched = new Set(s.web.urls().filter((x) => x.includes("/product/")));
+  assert.equal(fetched.size, 3);
 });

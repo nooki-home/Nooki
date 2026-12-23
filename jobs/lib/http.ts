@@ -1,15 +1,21 @@
 // Polite fetcher (docs/architecture.md section 5, decisions D11 and D34). One PoliteStoreClient per store.
-// It owns every rule an adapter must not be able to skip:
+// It owns every rule an adapter must not be able to skip; every request it makes (robots.txt, pages, each
+// redirect hop) goes through one StopPolicy (./stopPolicy.ts), which owns pacing and the stop rules:
 //   - honest User-Agent "Nooki/<version> (personal price checker)", plain GET, no cookies kept, no login;
-//   - robots.txt fetched per origin and obeyed: a disallowed URL is never requested;
+//   - robots.txt fetched per origin and obeyed: a disallowed URL is never requested; an unusable robots.txt
+//     (error, HTML page, redirect off the host) or a Crawl-delay above 60 s stops the store for the night;
 //   - at least 3 s (plus 0-1 s jitter) between any two requests to the store, robots and redirects included;
-//   - 403, 429 or a bot-challenge page stops the store for the night (no retry, no further request);
+//   - 403, 429 or a bot-challenge page (body, header or redirect target) stops the store for the night;
 //   - TLS is always verified: a certificate error stops the store (no retry, nothing is relaxed);
 //   - circuit breaker: consecutive errors stop the store for the night.
 // We never solve or bypass a bot check: no headless browser, no cookie replay, no IP rotation, no UA spoofing.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { isChallenge } from "../../src/core/scrape/index.ts";
+import { StopPolicy } from "./stopPolicy.ts";
+import type { FetchInit, StopReason } from "./stopPolicy.ts";
+
+export { isTlsError } from "./stopPolicy.ts";
+export type { FetchInit, StopReason } from "./stopPolicy.ts";
 
 export const MIN_INTERVAL_MS = 3000;
 export const MAX_JITTER_MS = 1000;
@@ -17,7 +23,8 @@ export const REQUEST_TIMEOUT_MS = 20_000;
 export const MAX_BODY_CHARS = 2_000_000;
 export const MAX_REDIRECTS = 3;
 export const BREAKER_THRESHOLD = 3;
-const MAX_CRAWL_DELAY_MS = 60_000;
+/** A robots.txt Crawl-delay above this stops the store for the night (we never cap it down). */
+export const MAX_CRAWL_DELAY_MS = 60_000;
 
 /** Package version, for the User-Agent. */
 export function readVersion(): string {
@@ -30,12 +37,6 @@ export function userAgent(version: string): string {
   return `Nooki/${version} (personal price checker)`;
 }
 
-export interface FetchInit {
-  method: "GET";
-  headers: Record<string, string>;
-  redirect: "manual";
-  signal?: AbortSignal;
-}
 export type FetchLike = (url: string, init: FetchInit) => Promise<Response>;
 
 export interface HttpDeps {
@@ -87,7 +88,7 @@ export function parseRobots(text: string, token = "nooki"): RobotsRules {
   let cur: Group | null = null;
   let lastWasAgent = false;
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/#.*$/, "").trim();
+    const line = raw.replace(/^\uFEFF/, "").replace(/#.*$/, "").trim();
     if (!line) continue;
     const i = line.indexOf(":");
     if (i < 0) continue;
@@ -112,7 +113,8 @@ export function parseRobots(text: string, token = "nooki"): RobotsRules {
       if (Number.isFinite(n) && n > 0) cur.delay = n * 1000;
     }
   }
-  const specific = groups.filter((g) => g.agents.some((a) => a !== "*" && a !== "" && (token.includes(a) || a === token)));
+  // Exact product-token match ("Nooki" or "Nooki/1.0"); "o" or "nooki-bot" are other agents.
+  const specific = groups.filter((g) => g.agents.some((a) => a.split("/")[0].trim() === token));
   const chosen = specific.length > 0 ? specific : groups.filter((g) => g.agents.includes("*"));
   const rules = chosen.flatMap((g) => g.rules);
   const delay = chosen.reduce<number | undefined>((m, g) => (g.delay !== undefined ? Math.max(m ?? 0, g.delay) : m), undefined);
@@ -129,23 +131,7 @@ export function parseRobots(text: string, token = "nooki"): RobotsRules {
   };
 }
 
-// ---------------------------------------------------------------- errors
-
-/** True when a fetch failure is a TLS / certificate failure. */
-export function isTlsError(e: unknown): boolean {
-  let cur: unknown = e;
-  for (let depth = 0; depth < 5 && cur; depth++) {
-    const err = cur as { code?: unknown; message?: unknown; cause?: unknown };
-    if (typeof err.code === "string" && /^(CERT_|ERR_TLS|ERR_SSL|ERR_CERT|DEPTH_ZERO|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)|HOSTNAME_MISMATCH|EPROTO)/.test(err.code)) return true;
-    if (typeof err.message === "string" && /certificate|self[- ]signed|tls|ssl/i.test(err.message) && depth > 0) return true;
-    cur = err.cause;
-  }
-  return false;
-}
-
 // ---------------------------------------------------------------- client
-
-export type StopReason = "rate_limited" | "blocked_by_site" | "tls_error" | "robots_unavailable" | "too_many_errors";
 
 export type FetchOutcome =
   | { kind: "page"; url: string; status: number; body: string }
@@ -154,7 +140,7 @@ export type FetchOutcome =
   | { kind: "not_allowed"; url: string }
   /** One failed request (5xx, timeout, network error, odd status). The store keeps going until the breaker opens. */
   | { kind: "error"; url: string; status?: number; message: string }
-  /** The store is stopped for the night; this call made no request. */
+  /** The store is stopped for the night. */
   | { kind: "stopped"; url: string; reason: StopReason };
 
 export interface RobotsInfo {
@@ -176,36 +162,38 @@ export interface ClientOptions {
   breakerThreshold?: number;
 }
 
-interface Raw { status: number; location: string | null; body: string }
+const PAGE_ACCEPT = "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5";
+
+/** A robots.txt that is really an HTML page (soft 404, login wall, app shell) tells us nothing: unusable. */
+function looksLikeHtml(contentType: string, body: string): boolean {
+  return /html/i.test(contentType) || /^\s*</.test(body.replace(/^\uFEFF/, ""));
+}
 
 export class PoliteStoreClient {
   readonly store: string;
-  private readonly deps: HttpDeps;
-  private readonly ua: string;
-  private readonly baseInterval: number;
+  private readonly policy: StopPolicy;
   private readonly allowUrl: (url: string) => boolean;
-  private readonly timeoutMs: number;
-  private readonly threshold: number;
   private readonly robots = new Map<string, { rules: RobotsRules; info: RobotsInfo }>();
-  private lastRequestEnd: number | null = null;
-  private crawlDelayMs = 0;
-  private consecutiveErrors = 0;
-  private stop: StopReason | undefined;
-  private requests = 0;
 
   constructor(o: ClientOptions) {
     this.store = o.store;
-    this.deps = o.deps;
-    this.ua = userAgent(o.version);
-    this.baseInterval = Math.max(MIN_INTERVAL_MS, o.minIntervalMs ?? MIN_INTERVAL_MS);
     this.allowUrl = o.allowUrl;
-    this.timeoutMs = o.timeoutMs ?? REQUEST_TIMEOUT_MS;
-    this.threshold = o.breakerThreshold ?? BREAKER_THRESHOLD;
+    this.policy = new StopPolicy({
+      deps: o.deps,
+      userAgent: userAgent(o.version),
+      accept: PAGE_ACCEPT,
+      minIntervalMs: Math.max(MIN_INTERVAL_MS, o.minIntervalMs ?? MIN_INTERVAL_MS),
+      maxJitterMs: MAX_JITTER_MS,
+      timeoutMs: o.timeoutMs ?? REQUEST_TIMEOUT_MS,
+      breakerThreshold: o.breakerThreshold ?? BREAKER_THRESHOLD,
+      maxBodyChars: MAX_BODY_CHARS,
+    });
   }
 
-  get stopped(): StopReason | undefined { return this.stop; }
-  get requestCount(): number { return this.requests; }
-  get userAgentString(): string { return this.ua; }
+  get stopped(): StopReason | undefined { return this.policy.stopped; }
+  get stopDetail(): string | undefined { return this.policy.stopDetail; }
+  get requestCount(): number { return this.policy.requestCount; }
+  get userAgentString(): string { return this.policy.userAgent; }
   robotsInfo(origin: string): RobotsInfo | undefined { return this.robots.get(origin)?.info; }
   /** First robots info seen (stores use a single origin in practice). */
   get firstRobotsInfo(): RobotsInfo | undefined { return [...this.robots.values()][0]?.info; }
@@ -214,7 +202,7 @@ export class PoliteStoreClient {
   async fetchPage(url: string): Promise<FetchOutcome> {
     let current = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      if (this.stop) return { kind: "stopped", url: current, reason: this.stop };
+      if (this.stopped) return { kind: "stopped", url: current, reason: this.stopped };
       let u: URL;
       try {
         u = new URL(current);
@@ -224,100 +212,91 @@ export class PoliteStoreClient {
       if (u.protocol !== "https:" || u.username || u.password || !this.allowUrl(current)) return { kind: "not_allowed", url: current };
 
       const rules = await this.robotsFor(u.origin);
-      if (this.stop) return { kind: "stopped", url: current, reason: this.stop };
+      if (this.stopped) return { kind: "stopped", url: current, reason: this.stopped };
       if (!rules) return { kind: "stopped", url: current, reason: "robots_unavailable" };
       if (!rules.allows(u.pathname + u.search)) return { kind: "robots_blocked", url: current };
 
-      const r = await this.get(current);
-      if ("kind" in r) return r;
-      if (r.status >= 300 && r.status < 400) {
-        if (!r.location || hop === MAX_REDIRECTS) return this.fail(current, r.status, "redirect not followed");
+      const r = await this.policy.request(current);
+      if (r.verdict.action === "stop") return { kind: "stopped", url: current, reason: r.verdict.reason };
+      if (r.verdict.action === "pause") return this.errorOutcome(current, r.status, r.verdict.detail);
+      const status = r.status ?? 0;
+      if (status >= 300 && status < 400) {
+        if (!r.location || hop === MAX_REDIRECTS) return this.fail(current, status, "redirect not followed");
         try {
           current = new URL(r.location, current).toString();
         } catch {
-          return this.fail(current, r.status, "bad redirect location");
+          return this.fail(current, status, "bad redirect location");
         }
         continue;
       }
-      this.consecutiveErrors = 0;
-      return { kind: "page", url: current, status: r.status, body: r.body };
+      return { kind: "page", url: current, status, body: r.body };
     }
     return this.fail(current, 0, "too many redirects");
   }
 
-  private fail(url: string, status: number, message: string): FetchOutcome {
-    this.consecutiveErrors++;
-    if (this.consecutiveErrors >= this.threshold) this.stop = "too_many_errors";
+  /** The policy already counted this failure. If it opened the breaker, `stopped` says so; this call is still an error. */
+  private errorOutcome(url: string, status: number | undefined, message: string): FetchOutcome {
     return { kind: "error", url, status: status || undefined, message };
   }
 
+  /** A response the client will not use (redirect not followed): count it with the policy, then report the error. */
+  private fail(url: string, status: number, message: string): FetchOutcome {
+    this.policy.pause(message);
+    return this.errorOutcome(url, status, message);
+  }
+
+  /** robots.txt for an origin, following up to MAX_REDIRECTS redirects on the same host. Null = store stopped. */
   private async robotsFor(origin: string): Promise<RobotsRules | null> {
     const have = this.robots.get(origin);
     if (have) return have.rules;
-    const r = await this.get(`${origin}/robots.txt`);
-    if ("kind" in r) {
-      // A hard stop (403/429/challenge/TLS) is already recorded; a plain error means robots cannot be verified.
-      if (!this.stop) this.stop = "robots_unavailable";
-      return null;
-    }
-    let rules: RobotsRules;
-    if (r.status >= 200 && r.status < 300) rules = parseRobots(r.body, "nooki");
-    else if (r.status === 404 || r.status === 410) rules = { allows: () => true };
-    else {
-      this.stop = "robots_unavailable";
-      return null;
-    }
-    const sha256 = createHash("sha256").update(r.status >= 200 && r.status < 300 ? r.body : "").digest("hex");
-    this.robots.set(origin, { rules, info: { origin, status: r.status, sha256 } });
-    if (rules.crawlDelayMs) this.crawlDelayMs = Math.max(this.crawlDelayMs, Math.min(rules.crawlDelayMs, MAX_CRAWL_DELAY_MS));
-    return rules;
-  }
-
-  /** One paced request. Applies the stop rules; returns a raw response or the outcome that ended the call. */
-  private async get(url: string): Promise<Raw | FetchOutcome> {
-    if (this.stop) return { kind: "stopped", url, reason: this.stop };
-    const interval = Math.max(this.baseInterval, this.crawlDelayMs);
-    if (this.lastRequestEnd !== null) {
-      const due = this.lastRequestEnd + interval + Math.floor(this.deps.random() * MAX_JITTER_MS);
-      const wait = due - this.deps.now();
-      if (wait > 0) await this.deps.sleep(wait);
-    }
-    this.requests++;
-    let res: Response;
-    let body = "";
-    try {
-      res = await this.deps.fetch(url, {
-        method: "GET",
-        redirect: "manual",
-        headers: { "User-Agent": this.ua, Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5" },
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-      if (res.status < 300 || res.status >= 400) {
-        body = await res.text();
-        if (body.length > MAX_BODY_CHARS) body = body.slice(0, MAX_BODY_CHARS);
-      } else {
-        await res.body?.cancel();
+    const host = new URL(origin).hostname;
+    let url = `${origin}/robots.txt`;
+    for (let hop = 0; ; hop++) {
+      const r = await this.policy.request(url);
+      // A hard stop (403/429/challenge/TLS) is recorded by the policy; anything else means robots cannot be verified.
+      if (r.verdict.action === "stop") return null;
+      if (r.verdict.action === "pause" || r.status === undefined) {
+        this.policy.stopNow("robots_unavailable", `robots.txt: ${r.verdict.action === "pause" ? r.verdict.detail : "no response"}`);
+        return null;
       }
-    } catch (e) {
-      this.lastRequestEnd = this.deps.now();
-      if (isTlsError(e)) {
-        this.stop = "tls_error"; // no retry, ever
-        return { kind: "stopped", url, reason: "tls_error" };
+      const status = r.status;
+      if (status >= 300 && status < 400) {
+        let next: URL | null = null;
+        try {
+          next = new URL(r.location ?? "", url);
+        } catch {
+          next = null;
+        }
+        if (!next || hop >= MAX_REDIRECTS || next.protocol !== "https:" || next.hostname !== host || next.username || next.password) {
+          this.policy.stopNow("robots_unavailable", "robots.txt redirects off the host or too often");
+          return null;
+        }
+        url = next.toString();
+        continue;
       }
-      return this.fail(url, 0, e instanceof Error ? e.message : "request failed");
+      let rules: RobotsRules;
+      const ok = status >= 200 && status < 300;
+      if (ok) {
+        if (looksLikeHtml(r.headers?.get("content-type") ?? "", r.body)) {
+          this.policy.stopNow("robots_unavailable", "robots.txt is an HTML page");
+          return null;
+        }
+        rules = parseRobots(r.body, "nooki");
+      } else if (status === 404 || status === 410) rules = { allows: () => true };
+      else {
+        this.policy.stopNow("robots_unavailable", `robots.txt HTTP ${status}`);
+        return null;
+      }
+      const sha256 = createHash("sha256").update(ok ? r.body : "").digest("hex");
+      this.robots.set(origin, { rules, info: { origin, status, sha256 } });
+      if (rules.crawlDelayMs !== undefined) {
+        if (rules.crawlDelayMs > MAX_CRAWL_DELAY_MS) {
+          this.policy.stopNow("crawl_delay_too_long", `robots.txt Crawl-delay ${rules.crawlDelayMs / 1000} s is above ${MAX_CRAWL_DELAY_MS / 1000} s`);
+          return null;
+        }
+        this.policy.raiseInterval(rules.crawlDelayMs);
+      }
+      return rules;
     }
-    this.lastRequestEnd = this.deps.now();
-
-    if (res.status === 429) {
-      this.stop = "rate_limited";
-      return { kind: "stopped", url, reason: "rate_limited" };
-    }
-    if (res.status === 403 || isChallenge(body, res.status)) {
-      this.stop = "blocked_by_site";
-      return { kind: "stopped", url, reason: "blocked_by_site" };
-    }
-    const s = res.status;
-    if (s >= 500 || (s >= 400 && s !== 404 && s !== 410) || s < 200) return this.fail(url, s, `HTTP ${s}`);
-    return { status: s, location: res.headers.get("location"), body };
   }
 }

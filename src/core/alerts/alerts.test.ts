@@ -79,10 +79,46 @@ describe('D28 price drop threshold', () => {
     assert.equal(dropIds(long).length, 1);
   });
 
+  test('observation dates are SGT dates of the instant, not the first 10 characters (review C2)', () => {
+    // 2026-12-19T17:00Z is 20 Dec 01:00 in Singapore: on 21 Dec it is one day old (counts), not two.
+    const ds = dropDs(0.008, TODAY, { observedAt: '2026-12-19T17:00:00Z' });
+    assert.equal(dueAlerts(ds, addDays(TODAY, 1)).filter((a) => a.kind === 'price_drop').length, 1);
+    const [d] = findPriceDrops(ds, TODAY);
+    assert.equal(d.observedOn, TODAY);
+  });
+
+  // A sale over several nights alerts once (review C3). The id is drop:<product>:<retailer>:<priceCents>:<sale
+  // start>; while each later night stays at or below the sale-start price the id does not change, so the sent id
+  // dedupes it. Once the price goes back above it the sale is over and a later drop is a new alert.
+  test('a sale over several nights alerts once; a new sale after the price recovers alerts again', () => {
+    const night = (n: number) => addDays(TODAY, n);
+    const at = (id: string, n: number, perUnit: number): PriceObservation => ({
+      ...dropDs(perUnit, night(n)).observations.find((o) => o.id === 'cand')!, id,
+    });
+    const base = dropDs(0.008, TODAY);
+    const history = base.observations.filter((o) => o.id !== 'cand');
+    const withObs = (...obs: PriceObservation[]): Dataset => ({ ...base, observations: [...history, ...obs] });
+    const sent: string[] = [];
+    const send = (ds: Dataset, today: string): string[] => {
+      const ids = dueAlerts(ds, today, sent).filter((a) => a.kind === 'price_drop').map((a) => a.id);
+      sent.push(...ids);
+      return ids;
+    };
+    const n0 = at('n0', 0, 0.008), n1 = at('n1', 1, 0.008), n2 = at('n2', 2, 0.0075), n3 = at('n3', 3, 0.01), n4 = at('n4', 4, 0.008);
+    assert.equal(send(withObs(n0), night(0)).length, 1);
+    assert.deepEqual(send(withObs(n0, n1), night(1)), []); // same price next night: no second alert
+    assert.deepEqual(send(withObs(n0, n1, n2), night(2)), []); // deeper but still within the same sale
+    assert.deepEqual(send(withObs(n0, n1, n2, n3), night(3)), []); // back to usual: nothing to say
+    assert.equal(send(withObs(n0, n1, n2, n3, n4), night(4)).length, 1); // a new sale
+    assert.equal(new Set(sent).size, 2);
+  });
+
   test('ignores invalid, out-of-stock and unreachable member-price observations; only starred products', () => {
     assert.equal(dropIds(dropDs(0.008, TODAY, { validationStatus: 'quarantined' })).length, 0);
     assert.equal(dropIds(dropDs(0.008, TODAY, { availability: 'out_of_stock' })).length, 0);
     assert.equal(dropIds(dropDs(0.008, TODAY, { membershipRequired: true, membershipProgram: 'NoSuchClub' })).length, 0);
+    // regression (review p8 C1): member-only with no programme named is unreachable, as in selectors offerFor
+    assert.equal(dropIds(dropDs(0.008, TODAY, { membershipRequired: true, membershipProgram: undefined })).length, 0);
     assert.equal(dropIds({ ...dropDs(0.008, TODAY), trackedProducts: [] }).length, 0);
   });
 
@@ -91,7 +127,7 @@ describe('D28 price drop threshold', () => {
     assert.equal(d.pctBelow, 20);
     assert.equal(d.usualBasis, 'market');
     const [a] = dueAlerts(dropDs(0.008, TODAY), TODAY);
-    assert.equal(a.id, `drop:${tracked.productId}:${template.retailerId}:${TODAY}`);
+    assert.equal(a.id, `drop:${tracked.productId}:${template.retailerId}:${Math.round(0.008 * template.packSize.baseQuantity * 100)}:${TODAY}`);
     assert.match(a.text, /^Price drop: .* is S\$\d+\.\d\d at .*, 20% below your usual S\$\d+\.\d\d\.$/);
   });
 
@@ -107,7 +143,7 @@ describe('D28 price drop threshold', () => {
 
 describe('D28 running out', () => {
   const est = replenishmentEstimates(dataset, dataset.today).find((e) => e.confidence !== 'none' && e.nextDueOn)!;
-  const id = `due:${est.productId}:${est.nextDueOn}`;
+  const id = `due:${est.productId}:${est.lastPurchasedAt!.slice(0, 10)}`;
   const ids = (today: string): string[] => dueAlerts(dataset, today).map((a) => a.id);
 
   test('alerts from nextDueOn - 2, not nextDueOn - 3', () => {
@@ -121,6 +157,12 @@ describe('D28 running out', () => {
   test('wording never claims they have run out', () => {
     const a = dueAlerts(dataset, est.nextDueOn!).find((x) => x.id === id)!;
     assert.match(a.text, /^May be running out: .*Usually bought every ~\d+ days\.$/);
+  });
+  test('id is keyed on the last purchase date, so it stays the same while the due estimate moves (review p7)', () => {
+    assert.match(id, /^due:[^:]+:\d{4}-\d{2}-\d{2}$/);
+    const days = [-2, -1, 0, 1, 2, 3].map((d) => addDays(est.nextDueOn!, d));
+    const seen = new Set(days.flatMap((t) => dueAlerts(dataset, t).filter((a) => a.kind === 'running_out' && a.id.startsWith(`due:${est.productId}:`)).map((a) => a.id)));
+    assert.deepEqual([...seen], [id]);
   });
   test('products with insufficient history never alert', () => {
     const none = replenishmentEstimates(dataset, TODAY).filter((e) => e.confidence === 'none');
