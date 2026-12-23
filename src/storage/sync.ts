@@ -586,8 +586,9 @@ export class SyncEngine {
     }
     this.#set("syncing");
     try {
-      if (!this.#sessionChecked) {
-        // S7: before this session's first read or write.
+      {
+        // S7: re-checked on every sync run (one GET, no creating budget), so a repo
+        // made public mid-session never receives another write.
         const info = await client.getRepo();
         if (info.private !== true) throw new StopError("public_repo", MESSAGES.public_repo);
         if (info.push !== true) throw new StopError("read_only", MESSAGES.read_only);

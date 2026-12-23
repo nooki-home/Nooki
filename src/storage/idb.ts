@@ -277,7 +277,8 @@ export async function quarantineLocalDb(name: string, nowMs: number, factory: ID
   const src = await openRaw(factory, name, createStores);
   const dump: Partial<Record<StoreName, Array<{ key: IDBValidKey; value: unknown }>>> = {};
   try {
-    const names = STORES.filter((s) => src.objectStoreNames.contains(s));
+    // Never copy the device store (it holds the GitHub token) into the recovery database.
+    const names = STORES.filter((s) => s !== "device" && src.objectStoreNames.contains(s));
     const tx = src.transaction(names, "readonly");
     for (const s of names) {
       const store = tx.objectStore(s);
