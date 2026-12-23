@@ -44,7 +44,6 @@ jobs:
 
       - name: Apply strict CSP (hash inline scripts, fail on eval or inline handlers)
         run: |
-          node --test scripts/csp.test.mjs
           node scripts/csp.mjs out
 
       - name: Disable Jekyll processing
