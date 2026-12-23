@@ -1,0 +1,902 @@
+// One zod schema per record kind (docs/data-contract.md section 4). All objects are strict:
+// unknown keys are rejected. `_v` is 1; a higher version is detected before validation (see file.ts).
+
+import { z } from "zod";
+import { defineKind, fail } from "./envelope.ts";
+import {
+  MAX, anyId, arr, barcodeDigits, clockTime, count, gitSha, gtin14, householdId, httpsUrl, idWith, isoDate,
+  isoDateTime, jsonObject, keySlug, maxEntries, money, moneyNonNeg, monthKey, nonEmptyStr, percent,
+  positiveQuantity, probability, productRef, quantity, safeRecord, refId, retailerSlug, sha256Hex, str,
+  appLink,
+} from "./primitives.ts";
+import {
+  applianceOfferExtras, approvalCheck, barcodeEntry, captureChannel, deliveryStatus, fieldConfidence,
+  gstMode, identification, identificationSource, lineDiscount, lineKind, matchType, notificationEventType,
+  observationShape, packSize, promotion, quantityUnit, receiptAdjustment, receiptAdjustmentKind, reconciliation,
+  reviewLine, scrapeRun, unitPrice,
+} from "./shapes.ts";
+
+const SINGLETON = (name: string) => z.literal(name);
+const MAX_PDF_BYTES = 2 * 1024 * 1024;
+
+// ---- 4.1 Settings and me ----
+
+const household = z.strictObject({
+  id: householdId,
+  name: nonEmptyStr(),
+  currency: z.literal("SGD"),
+  timezone: z.string().regex(/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$/, "invalid timezone").max(MAX.short),
+  gstRate: z.number().min(0).max(1),
+  membershipPrograms: arr(nonEmptyStr(), 50),
+  createdAt: isoDateTime,
+});
+
+const alertRule = z.strictObject({
+  eventType: notificationEventType,
+  enabled: z.boolean(),
+  params: z.strictObject({
+    dropPct: percent.optional(),
+    leadDays: z.number().int().min(0).max(365).optional(),
+    digestDow: z.number().int().min(0).max(6).optional(),
+    digestHour: z.number().int().min(0).max(23).optional(),
+  }),
+});
+
+const scraperStoreConfig = z.strictObject({
+  retailerId: retailerSlug,
+  adapterKey: keySlug,
+  enabled: z.boolean(),
+  termsReviewedAt: isoDateTime.optional(),
+  termsUrl: httpsUrl.optional(),
+  termsNotes: str(MAX.text).optional(),
+  /** D11: at least 3 seconds between requests to one store. */
+  minIntervalMs: z.number().int().min(3000).max(86_400_000),
+  maxListingsPerRun: z.number().int().min(1).max(1000),
+});
+
+const member = z.strictObject({
+  householdId,
+  userId: anyId,
+  displayName: nonEmptyStr(),
+  email: str(254).optional(),
+  avatarUrl: httpsUrl.optional(),
+  telegramUserId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  status: z.enum(["active", "left"]),
+  joinedAt: isoDateTime,
+});
+
+export const settingsProfile = defineKind("settings.profile", SINGLETON("profile"), household);
+export const settingsAlerts = defineKind(
+  "settings.alerts",
+  SINGLETON("alerts"),
+  z.strictObject({
+    telegramEnabled: z.boolean(),
+    quietStart: clockTime,
+    quietEnd: clockTime,
+    rules: arr(alertRule, 20),
+  }),
+);
+export const settingsScrapers = defineKind(
+  "settings.scrapers",
+  SINGLETON("scrapers"),
+  z.strictObject({ stores: arr(scraperStoreConfig, 20) }),
+);
+export const settingsJobs = defineKind(
+  "settings.jobs",
+  SINGLETON("jobs"),
+  z.strictObject({ receiptModel: z.enum(["sonnet", "opus"]), maxReceiptsPerRun: z.number().int().min(1).max(100) }),
+);
+export const memberRecord = defineKind("member", anyId, member);
+
+// ---- 4.2 Catalogue ----
+
+const productFields = {
+  id: idWith("pr"),
+  categoryId: refId,
+  brand: str().optional(),
+  name: nonEmptyStr(),
+  variantLabel: str().optional(),
+  packSize,
+  isVariableWeight: z.boolean(),
+  equivalenceGroupId: refId.optional(),
+  imageUrl: httpsUrl.optional(),
+  barcodes: arr(barcodeEntry, 20),
+  identSource: identificationSource,
+  identConfidence: probability,
+  createdAt: isoDateTime,
+};
+
+const product = z.strictObject({
+  ...productFields,
+  domain: z.enum(["grocery", "household_supply"]),
+  modelNumber: str().optional(),
+});
+
+const applianceSpec = z.strictObject({
+  capacityL: quantity.optional(),
+  capacityKg: quantity.optional(),
+  coolingBtu: quantity.optional(),
+  energyTicks: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional(),
+  waterTicks: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+  annualKwh: quantity.optional(),
+  dimensionsMm: z.strictObject({ w: quantity, h: quantity, d: quantity }).optional(),
+  noiseDb: quantity.optional(),
+  standardWarrantyMonths: count.optional(),
+  extra: safeRecord(z.union([str(), z.number().min(-1e9).max(1e9), z.boolean()]))
+    .refine(maxEntries(50), { message: "too many entries" })
+    .optional(),
+  specSourceUrl: httpsUrl.optional(),
+});
+
+const appliance = z.strictObject({
+  ...productFields,
+  id: idWith("ap"),
+  domain: z.literal("appliance"),
+  applianceCategory: refId,
+  modelNumber: nonEmptyStr(),
+  spec: applianceSpec,
+});
+
+const sameId = (what: string) => (id: string, data: { id: string }, ctx: z.RefinementCtx) => {
+  if (data.id !== id) fail(ctx, `${what}: data.id must equal the envelope id`, ["data", "id"]);
+};
+
+const barcodesBelong = (id: string, data: { id: string; barcodes: Array<{ productId: string }> }, ctx: z.RefinementCtx) => {
+  sameId("product")(id, data, ctx);
+  data.barcodes.forEach((b, i) => {
+    if (b.productId !== id) fail(ctx, "barcode productId must be this product", ["data", "barcodes", i, "productId"]);
+  });
+};
+
+export const productRecord = defineKind("product", idWith("pr"), product, barcodesBelong);
+export const applianceRecord = defineKind("appliance", idWith("ap"), appliance, barcodesBelong);
+
+export const barcodeRecord = defineKind(
+  "barcode",
+  gtin14,
+  z.strictObject({ gtin14, productId: productRef, symbology: z.enum(["ean13", "ean8", "upca", "upce", "gtin14"]) }),
+  (id, data, ctx) => {
+    if (data.gtin14 !== id) fail(ctx, "data.gtin14 must equal the envelope id", ["data", "gtin14"]);
+  },
+);
+
+/** The star is keyed by its product: envelope id = productId. A tombstone means unstarred. */
+export const starRecord = defineKind(
+  "star",
+  productRef,
+  z.strictObject({
+    householdId,
+    productId: productRef,
+    includeEquivalents: z.boolean(),
+    alertDropPct: percent,
+    createdAt: isoDateTime,
+  }),
+  (id, data, ctx) => {
+    if (data.productId !== id) fail(ctx, "data.productId must equal the envelope id", ["data", "productId"]);
+  },
+);
+
+export const aliasRecord = defineKind(
+  "alias",
+  idWith("al"),
+  z.strictObject({
+    id: idWith("al"),
+    householdId,
+    retailerId: retailerSlug,
+    normalisedText: nonEmptyStr(MAX.short * 2),
+    productId: productRef,
+    matchType,
+    source: identificationSource,
+    confidence: probability,
+  }),
+  sameId("alias"),
+);
+
+/** Envelope id for per-store files: `<retailer>.<productId>`. */
+const storeProductKey = (retailerId: string, productId: string) => `${retailerId}.${productId}`;
+
+export const listingRecord = defineKind(
+  "listing",
+  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}$/, "invalid listing key"),
+  z.strictObject({
+    id: anyId,
+    retailerId: retailerSlug,
+    productId: productRef,
+    retailerSku: nonEmptyStr(),
+    url: httpsUrl,
+    titleRaw: nonEmptyStr(MAX.short * 2),
+    packTextRaw: str().optional(),
+    identification: identification.optional(),
+    active: z.boolean(),
+    lastSeenAt: isoDateTime,
+  }),
+  (id, data, ctx) => {
+    if (id !== storeProductKey(data.retailerId, data.productId)) fail(ctx, "envelope id must be <retailer>.<productId>");
+  },
+);
+
+export const candidatesRecord = defineKind(
+  "listing.candidates",
+  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}$/, "invalid candidates key"),
+  z.strictObject({
+    productId: productRef,
+    retailerId: retailerSlug,
+    searchedAt: isoDateTime,
+    results: arr(
+      z.strictObject({
+        url: httpsUrl,
+        titleRaw: nonEmptyStr(MAX.short * 2),
+        packTextRaw: str().optional(),
+        priceSeen: moneyNonNeg.optional(),
+      }),
+      50,
+    ),
+  }),
+  (id, data, ctx) => {
+    if (id !== storeProductKey(data.retailerId, data.productId)) fail(ctx, "envelope id must be <retailer>.<productId>");
+  },
+);
+
+// ---- 4.3 Receipts ----
+
+const capturePage = z.strictObject({
+  path: z.string().regex(/^inbox\/\d{4}-\d{2}\/[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}\/(?:p[1-3]\.jpg|receipt\.pdf)$/, "invalid page path"),
+  mimeType: z.enum(["image/jpeg", "application/pdf"]),
+  byteSize: z.number().int().min(1).max(MAX_PDF_BYTES),
+  sha256: sha256Hex,
+  width: z.number().int().min(1).max(20_000).optional(),
+  height: z.number().int().min(1).max(20_000).optional(),
+});
+
+export const receiptCapture = defineKind(
+  "receipt.capture",
+  idWith("rc"),
+  z.strictObject({
+    receiptId: idWith("rc"),
+    captureChannel,
+    pages: arr(capturePage, 3),
+    capturedAt: isoDateTime,
+  }),
+  (id, data, ctx) => {
+    if (data.receiptId !== id) fail(ctx, "envelope id must be the receiptId", ["data", "receiptId"]);
+    if ((data.captureChannel === "manual_entry") !== (data.pages.length === 0)) {
+      fail(ctx, "pages must be empty exactly for manual_entry", ["data", "pages"]);
+    }
+    data.pages.forEach((p, i) => {
+      if (p.path.split("/")[2] !== data.receiptId) fail(ctx, "page path must be under this receipt", ["data", "pages", i, "path"]);
+      if ((p.mimeType === "application/pdf") !== p.path.endsWith(".pdf")) fail(ctx, "mimeType does not match the file", ["data", "pages", i, "mimeType"]);
+    });
+  },
+);
+
+export const receiptRetry = defineKind(
+  "receipt.retry",
+  idWith("rc"),
+  z.strictObject({
+    receiptId: idWith("rc"),
+    n: z.number().int().min(1).max(99),
+    model: z.enum(["sonnet", "opus"]).optional(),
+    reason: str(MAX.text),
+  }),
+  (id, data, ctx) => {
+    if (data.receiptId !== id) fail(ctx, "envelope id must be the receiptId", ["data", "receiptId"]);
+  },
+);
+
+const extractionRun = z.strictObject({
+  id: idWith("ex"),
+  receiptId: idWith("rc"),
+  provider: nonEmptyStr(),
+  model: nonEmptyStr(),
+  promptVersion: nonEmptyStr(),
+  schemaVersion: nonEmptyStr(),
+  status: z.enum(["queued", "running", "succeeded", "schema_invalid", "refused", "failed"]),
+  inputTokens: count.optional(),
+  outputTokens: count.optional(),
+  costUsd: z.number().min(0).max(1000).optional(),
+  error: str(MAX.text).optional(),
+  startedAt: isoDateTime,
+  finishedAt: isoDateTime.optional(),
+});
+
+const nullable = <T extends z.ZodType>(t: T) => z.union([t, z.null()]);
+
+/** What the model returned (schema v1). Untrusted: validated strictly by code before anything uses it. */
+export const extractedReceiptV1 = z.strictObject({
+  retailer: z.strictObject({
+    name: nullable(str()),
+    branch: nullable(str()),
+    uen: nullable(str(40)),
+    confidence: probability,
+  }),
+  transaction: z.strictObject({
+    date: nullable(isoDate),
+    time: nullable(z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/, "invalid time")),
+    receiptNumber: nullable(str()),
+    confidence: probability,
+  }),
+  lines: arr(
+    z.strictObject({
+      lineNo: count,
+      rawText: str(MAX.short * 2),
+      description: str(MAX.short * 2),
+      barcode: nullable(barcodeDigits),
+      quantity: nullable(quantity),
+      quantityUnit: nullable(quantityUnit),
+      unitPrice: nullable(money),
+      amount: nullable(money),
+      discounts: arr(lineDiscount, 20),
+      isNonProduct: z.boolean(),
+      confidence: fieldConfidence,
+    }),
+    MAX.list,
+  ),
+  adjustments: arr(z.strictObject({ kind: receiptAdjustmentKind, label: str(), amount: money }), 50),
+  totals: z.strictObject({
+    subtotal: nullable(money),
+    gstMode,
+    gstAmount: nullable(money),
+    gstRate: nullable(z.number().min(0).max(1)),
+    total: nullable(money),
+    confidence: probability,
+  }),
+  tenders: arr(z.strictObject({ method: str(), amount: money }), 10),
+  documentQuality: z.strictObject({
+    isReceipt: z.boolean(),
+    legible: z.boolean(),
+    truncated: z.boolean(),
+    notes: nullable(str(MAX.text)),
+  }),
+});
+
+const extractedLine = z.strictObject({
+  id: anyId,
+  extractionRunId: idWith("ex"),
+  receiptId: idWith("rc"),
+  lineNo: count,
+  rawText: str(MAX.short * 2),
+  description: str(MAX.short * 2),
+  barcode: barcodeDigits.optional(),
+  quantity: quantity.optional(),
+  quantityUnit: quantityUnit.optional(),
+  unitPrice: money.optional(),
+  amount: money.optional(),
+  discounts: arr(lineDiscount, 20),
+  isNonProduct: z.boolean(),
+  confidence: fieldConfidence,
+});
+
+const proposed = z.strictObject({
+  retailerId: retailerSlug.optional(),
+  storeLabel: str().optional(),
+  purchasedAt: isoDateTime.optional(),
+  receiptNumber: str().optional(),
+  printedTotal: moneyNonNeg.optional(),
+  gstMode: gstMode.optional(),
+  gstAmount: money.optional(),
+  roundingAdjustment: money,
+  reviewLines: arr(reviewLine, MAX.list),
+  adjustments: arr(receiptAdjustment, 50),
+  reconciliation,
+  approvalChecks: arr(approvalCheck, 10),
+  duplicateOfReceiptId: idWith("rc").optional(),
+});
+
+export const receiptExtraction = defineKind(
+  "receipt.extraction",
+  idWith("ex"),
+  z.strictObject({
+    run: extractionRun,
+    extracted: extractedReceiptV1.optional(),
+    extractedLines: arr(extractedLine, MAX.list),
+    proposed,
+    decision: z.enum(["auto_approved", "needs_review", "duplicate", "failed"]),
+    purchaseId: idWith("pu").optional(),
+  }),
+  (id, data, ctx) => {
+    if (data.run.id !== id) fail(ctx, "envelope id must be the run id", ["data", "run", "id"]);
+    if (data.run.status !== "succeeded" && data.extracted !== undefined) fail(ctx, "extracted is only allowed when the run succeeded", ["data", "extracted"]);
+    if ((data.decision === "auto_approved") !== (data.purchaseId !== undefined)) fail(ctx, "purchaseId is set exactly when decision is auto_approved", ["data", "purchaseId"]);
+    data.extractedLines.forEach((l, i) => {
+      if (l.receiptId !== data.run.receiptId || l.extractionRunId !== data.run.id) fail(ctx, "line belongs to another receipt or run", ["data", "extractedLines", i]);
+    });
+  },
+);
+
+export const receiptReview = defineKind(
+  "receipt.review",
+  idWith("rc"),
+  z.strictObject({
+    receiptId: idWith("rc"),
+    basedOnExtraction: z.number().int().min(1).max(99).optional(),
+    header: z.strictObject({
+      retailerId: retailerSlug.optional(),
+      storeLabel: str().optional(),
+      purchasedAt: isoDateTime.optional(),
+      receiptNumber: str().optional(),
+      printedTotal: moneyNonNeg.optional(),
+      gstMode: gstMode.optional(),
+      gstAmount: money.optional(),
+      roundingAdjustment: money.optional(),
+    }),
+    reviewLines: arr(reviewLine, MAX.list),
+    adjustments: arr(receiptAdjustment, 50),
+    decision: z
+      .strictObject({
+        status: z.enum(["approved", "rejected", "not_duplicate"]),
+        at: isoDateTime,
+        purchaseId: idWith("pu").optional(),
+        reason: str(MAX.text).optional(),
+        acknowledgedDifference: money.optional(),
+      })
+      .optional(),
+  }),
+  (id, data, ctx) => {
+    if (data.receiptId !== id) fail(ctx, "envelope id must be the receiptId", ["data", "receiptId"]);
+  },
+);
+
+// ---- 4.4 Purchases ----
+
+const purchaseLine = z.strictObject({
+  id: anyId,
+  purchaseId: idWith("pu"),
+  lineNo: count,
+  kind: lineKind,
+  productId: productRef.optional(),
+  description: str(MAX.short * 2),
+  identification: identification.optional(),
+  quantity: positiveQuantity,
+  baseQuantity: positiveQuantity.optional(),
+  unitPricePaid: moneyNonNeg,
+  lineDiscount: money,
+  allocatedAdjustment: money,
+  lineTotalPaid: money,
+  unitPrice: unitPrice.optional(),
+  priceKind: z.literal("paid"),
+});
+
+export const purchaseRecord = defineKind(
+  "purchase",
+  idWith("pu"),
+  z.strictObject({
+    id: idWith("pu"),
+    householdId,
+    receiptId: idWith("rc").optional(),
+    source: z.enum(["receipt", "manual"]),
+    retailerId: retailerSlug,
+    channel: z.enum(["online", "in_store"]),
+    purchasedAt: isoDateTime,
+    subtotal: money,
+    adjustmentsTotal: money,
+    gstAmount: money,
+    total: money,
+    approvedVia: z.enum(["auto", "member"]),
+    approvedByMemberId: anyId.optional(),
+    lines: arr(purchaseLine, MAX.list),
+    createdAt: isoDateTime,
+  }),
+  (id, data, ctx) => {
+    sameId("purchase")(id, data, ctx);
+    data.lines.forEach((l, i) => {
+      if (l.purchaseId !== id) fail(ctx, "line purchaseId must be this purchase", ["data", "lines", i, "purchaseId"]);
+    });
+    if ((data.source === "receipt") !== (data.receiptId !== undefined)) fail(ctx, "receiptId is set exactly for receipt purchases", ["data", "receiptId"]);
+  },
+);
+
+// ---- 4.5 Quotes, 4.6 Prices ----
+
+const quoteSourceUrl = z.union([httpsUrl, z.string().regex(/^nooki:\/\/documents\/[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}$/, "invalid document link")]);
+
+export const quoteRecord = defineKind(
+  "quote",
+  idWith("qt"),
+  z.strictObject({
+    ...observationShape,
+    id: idWith("qt"),
+    source: z.enum(["manual_in_store", "manual_online"]),
+    sourceUrl: quoteSourceUrl,
+    promotion: promotion.optional(),
+    extras: applianceOfferExtras.optional(),
+  }),
+  sameId("quote"),
+);
+
+const monthObservation = z.strictObject({
+  ...observationShape,
+  source: z.literal("scraper"),
+  sourceUrl: httpsUrl,
+  promotionId: anyId.optional(),
+  scrapeRunId: idWith("rn"),
+});
+
+export const pricesMonth = defineKind(
+  "prices.month",
+  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}\.\d{4}-\d{2}$/, "invalid price file key"),
+  z.strictObject({
+    retailerId: retailerSlug,
+    productId: productRef,
+    month: monthKey,
+    observations: arr(monthObservation, 62),
+  }),
+  (id, data, ctx) => {
+    if (id !== `${data.retailerId}.${data.productId}.${data.month}`) fail(ctx, "envelope id must be <retailer>.<productId>.<month>");
+    data.observations.forEach((o, i) => {
+      if (o.retailerId !== data.retailerId || o.productId !== data.productId) fail(ctx, "observation is for another listing", ["data", "observations", i]);
+    });
+  },
+);
+
+export const promotionsMonth = defineKind(
+  "promotions.month",
+  z.string().regex(/^[a-z][a-z0-9-]{1,31}\.\d{4}-\d{2}$/, "invalid promotions key"),
+  z.strictObject({ retailerId: retailerSlug, month: monthKey, promotions: arr(promotion, MAX.list) }),
+  (id, data, ctx) => {
+    if (id !== `${data.retailerId}.${data.month}`) fail(ctx, "envelope id must be <retailer>.<month>");
+    data.promotions.forEach((p, i) => {
+      if (p.retailerId !== data.retailerId) fail(ctx, "promotion is for another retailer", ["data", "promotions", i]);
+    });
+  },
+);
+
+// ---- 4.7 Shopping, shortlists, assets, documents ----
+
+export const shoppingItem = defineKind(
+  "shopping.item",
+  idWith("sl"),
+  z.strictObject({
+    id: idWith("sl"),
+    householdId,
+    productId: productRef.optional(),
+    equivalenceGroupId: refId.optional(),
+    freeText: str().optional(),
+    quantity: positiveQuantity,
+    status: z.enum(["open", "bought", "removed"]),
+    source: z.enum(["manual", "replenishment", "recommendation", "telegram"]),
+    recommendationId: anyId.optional(),
+    bestOffer: z
+      .strictObject({
+        retailerId: retailerSlug,
+        effectivePrice: moneyNonNeg,
+        unitPrice,
+        observedAt: isoDateTime,
+        sourceUrl: httpsUrl,
+        priceKind: z.literal("market"),
+      })
+      .optional(),
+    addedByMemberId: anyId.optional(),
+    createdAt: isoDateTime,
+    doneAt: isoDateTime.optional(),
+    purchaseLineId: anyId.optional(),
+  }),
+  sameId("shopping item"),
+);
+
+export const shortlistRecord = defineKind(
+  "shortlist",
+  idWith("sh"),
+  z.strictObject({
+    id: idWith("sh"),
+    householdId,
+    name: nonEmptyStr(),
+    categoryId: refId,
+    urgency: z.enum(["replace_broken", "planned", "browsing"]),
+    budgetMax: moneyNonNeg.optional(),
+    status: z.enum(["open", "decided", "abandoned"]),
+    decidedProductId: productRef.optional(),
+    items: arr(
+      z.strictObject({
+        shortlistId: idWith("sh"),
+        productId: productRef,
+        notes: str(MAX.text).optional(),
+        rank: count,
+        addedByMemberId: anyId,
+        addedAt: isoDateTime,
+      }),
+      50,
+    ),
+    createdByMemberId: anyId,
+    createdAt: isoDateTime,
+  }),
+  (id, data, ctx) => {
+    sameId("shortlist")(id, data, ctx);
+    data.items.forEach((it, i) => {
+      if (it.shortlistId !== id) fail(ctx, "item shortlistId must be this shortlist", ["data", "items", i, "shortlistId"]);
+    });
+  },
+);
+
+const assetStatusDates = {
+  disposedOn: isoDate.optional(),
+};
+
+export const assetRecord = defineKind(
+  "asset",
+  idWith("as"),
+  z.strictObject({
+    id: idWith("as"),
+    householdId,
+    productId: productRef.optional(),
+    categoryId: refId,
+    brand: nonEmptyStr(),
+    modelNumber: nonEmptyStr(),
+    nickname: str().optional(),
+    room: str().optional(),
+    serialNumber: str().optional(),
+    purchaseLineId: anyId.optional(),
+    purchasePrice: moneyNonNeg.optional(),
+    retailerId: retailerSlug.optional(),
+    purchasedOn: isoDate.optional(),
+    installedOn: isoDate.optional(),
+    status: z.enum(["active", "disposed", "sold"]),
+    ...assetStatusDates,
+    notes: str(MAX.text).optional(),
+    warranties: arr(
+      z.strictObject({
+        id: anyId,
+        assetId: idWith("as"),
+        kind: z.enum(["manufacturer", "extended", "retailer"]),
+        provider: nonEmptyStr(),
+        startsOn: isoDate,
+        endsOn: isoDate,
+        coverage: str(MAX.text).optional(),
+        claimContact: str().optional(),
+        documentId: idWith("dc").optional(),
+      }),
+      20,
+    ),
+    documents: arr(
+      z.strictObject({
+        assetId: idWith("as"),
+        documentId: idWith("dc"),
+        role: z.enum(["receipt", "manual", "warranty_card", "installation", "service_report", "photo"]),
+      }),
+      50,
+    ),
+    serviceRecords: arr(
+      z.strictObject({
+        id: anyId,
+        assetId: idWith("as"),
+        serviceType: z.enum(["installation", "maintenance", "repair", "inspection"]),
+        performedOn: isoDate,
+        provider: str().optional(),
+        cost: moneyNonNeg.optional(),
+        description: str(MAX.text),
+        documentId: idWith("dc").optional(),
+        createdByMemberId: anyId,
+      }),
+      200,
+    ),
+    reminders: arr(
+      z.strictObject({
+        id: anyId,
+        householdId,
+        assetId: idWith("as").optional(),
+        kind: z.enum(["warranty_expiry", "maintenance", "custom"]),
+        title: nonEmptyStr(),
+        intervalMonths: z.number().int().min(1).max(600).optional(),
+        dueOn: isoDate,
+        leadDays: z.number().int().min(0).max(365),
+        lastCompletedOn: isoDate.optional(),
+        active: z.boolean(),
+      }),
+      50,
+    ),
+    createdAt: isoDateTime,
+  }),
+  (id, data, ctx) => {
+    sameId("asset")(id, data, ctx);
+    const own = (assetId: string | undefined) => assetId === undefined || assetId === id;
+    data.warranties.forEach((w, i) => { if (!own(w.assetId)) fail(ctx, "assetId must be this asset", ["data", "warranties", i, "assetId"]); });
+    data.documents.forEach((d, i) => { if (!own(d.assetId)) fail(ctx, "assetId must be this asset", ["data", "documents", i, "assetId"]); });
+    data.serviceRecords.forEach((s, i) => { if (!own(s.assetId)) fail(ctx, "assetId must be this asset", ["data", "serviceRecords", i, "assetId"]); });
+    data.reminders.forEach((r, i) => { if (!own(r.assetId)) fail(ctx, "assetId must be this asset", ["data", "reminders", i, "assetId"]); });
+  },
+);
+
+export const documentRecord = defineKind(
+  "document",
+  idWith("dc"),
+  z.strictObject({
+    id: idWith("dc"),
+    householdId,
+    kind: z.enum(["receipt", "price_tag", "manual", "warranty_card", "invoice", "service_report", "photo"]),
+    storagePath: z.string().regex(/^files\/\d{4}-\d{2}\/[a-z]{2,3}_[0-9a-hjkmnp-tv-z]{26}\.(?:jpg|pdf)$/, "invalid storage path"),
+    mimeType: z.enum(["image/jpeg", "application/pdf"]),
+    byteSize: z.number().int().min(1).max(10_000_000),
+    sha256: sha256Hex,
+    captureChannel,
+    uploadedByMemberId: anyId.optional(),
+    createdAt: isoDateTime,
+  }),
+  (id, data, ctx) => {
+    sameId("document")(id, data, ctx);
+    if (!data.storagePath.endsWith(`/${id}.${data.mimeType === "application/pdf" ? "pdf" : "jpg"}`)) {
+      fail(ctx, "storagePath must be files/YYYY-MM/<id>.<ext> matching mimeType", ["data", "storagePath"]);
+    }
+  },
+);
+
+// ---- 4.8 Barcode lookups ----
+
+const lookupId = idWith("bl");
+
+export const lookupRequest = defineKind(
+  "lookup.request",
+  lookupId,
+  z.strictObject({ gtin14, requestedAt: isoDateTime }),
+);
+
+export const lookupResult = defineKind(
+  "lookup.result",
+  lookupId,
+  z.strictObject({
+    gtin14,
+    status: z.enum(["found", "not_found", "error"]),
+    draft: z
+      .strictObject({
+        brand: str().optional(),
+        name: str().optional(),
+        quantityText: str().optional(),
+        packSize: packSize.optional(),
+        imageUrl: httpsUrl.optional(),
+      })
+      .optional(),
+    source: z.literal("barcode_off"),
+    fetchedAt: isoDateTime,
+  }),
+  (_id, data, ctx) => {
+    if (data.status !== "found" && data.draft !== undefined) fail(ctx, "draft is only allowed when status is found", ["data", "draft"]);
+  },
+);
+
+// ---- 4.9 Notifications, state, runs, audit ----
+
+export const notificationRecord = defineKind(
+  "notification",
+  idWith("nt"),
+  z.strictObject({
+    id: idWith("nt"),
+    householdId,
+    eventType: notificationEventType,
+    dedupeKey: nonEmptyStr(),
+    title: nonEmptyStr(),
+    body: str(4000),
+    deepLink: appLink.optional(),
+    productId: productRef.optional(),
+    assetId: idWith("as").optional(),
+    receiptId: idWith("rc").optional(),
+    readAt: isoDateTime.optional(),
+    createdAt: isoDateTime,
+    delivery: z.strictObject({
+      channel: z.literal("telegram"),
+      status: deliveryStatus,
+      attempts: z.number().int().min(0).max(100),
+      sentAt: isoDateTime.optional(),
+      lastError: str(MAX.text).optional(),
+    }),
+  }),
+  sameId("notification"),
+);
+
+export const stateAlerts = defineKind(
+  "state.alerts",
+  SINGLETON("alerts"),
+  z.strictObject({
+    sentKeys: safeRecord(isoDateTime).refine(maxEntries(5000), { message: "too many keys" }),
+    lastDigestWeek: str(20).optional(),
+  }),
+);
+
+export const stateScrapers = defineKind(
+  "state.scrapers",
+  SINGLETON("scrapers"),
+  z.strictObject({
+    stores: z
+      .record(
+        retailerSlug,
+        z.strictObject({
+          lastOutcome: z.enum(["ok", "partial", "blocked_by_site", "rate_limited", "tls_error", "robots_disallowed", "off"]),
+          lastOutcomeAt: isoDateTime,
+          consecutiveFailures: count,
+          circuitOpenUntil: isoDateTime.optional(),
+          robotsSha256: sha256Hex.optional(),
+          disabledReason: str(MAX.text).optional(),
+          lastRunId: idWith("rn").optional(),
+        }),
+      )
+      .refine(maxEntries(20), { message: "too many stores" }),
+  }),
+);
+
+export const runRecord = defineKind(
+  "run",
+  idWith("rn"),
+  z.strictObject({
+    workflow: z.enum(["receipt-reader", "scraper", "alerts", "barcode-lookup"]),
+    startedAt: isoDateTime,
+    finishedAt: isoDateTime,
+    status: z.enum(["succeeded", "partial", "failed"]),
+    summary: safeRecord(z.union([str(), z.number().min(-1e12).max(1e12)]))
+      .refine(maxEntries(100), { message: "too many entries" }),
+    scrape: scrapeRun.optional(),
+    error: str(MAX.text).optional(),
+    codeSha: gitSha,
+  }),
+);
+
+export const auditRecord = defineKind(
+  "audit",
+  idWith("au"),
+  z.strictObject({
+    id: idWith("au"),
+    householdId,
+    actorMemberId: anyId.optional(),
+    actorKind: z.enum(["member", "system", "job"]),
+    tableName: nonEmptyStr(),
+    recordId: anyId,
+    action: z.enum(["insert", "update", "delete", "approve", "reject", "restore", "merge"]),
+    before: jsonObject.optional(),
+    after: jsonObject.optional(),
+    changedFields: arr(nonEmptyStr(), 100),
+    reason: str(MAX.text).optional(),
+    createdAt: isoDateTime,
+  }),
+  sameId("audit entry"),
+);
+
+// ---- repo marker (contract 2.4): not an envelope ----
+
+export const repoMarker = z.strictObject({
+  format: z.string().max(MAX.short),
+  version: z.number().int().min(1).max(1_000_000),
+  createdAt: isoDateTime,
+  timezone: z.literal("Asia/Singapore"),
+});
+
+// ---- registry ----
+
+export const RECORD_SCHEMAS = {
+  "settings.profile": settingsProfile,
+  "settings.alerts": settingsAlerts,
+  "settings.scrapers": settingsScrapers,
+  "settings.jobs": settingsJobs,
+  member: memberRecord,
+  product: productRecord,
+  appliance: applianceRecord,
+  barcode: barcodeRecord,
+  star: starRecord,
+  alias: aliasRecord,
+  listing: listingRecord,
+  "listing.candidates": candidatesRecord,
+  "receipt.capture": receiptCapture,
+  "receipt.retry": receiptRetry,
+  "receipt.extraction": receiptExtraction,
+  "receipt.review": receiptReview,
+  purchase: purchaseRecord,
+  quote: quoteRecord,
+  "prices.month": pricesMonth,
+  "promotions.month": promotionsMonth,
+  "lookup.request": lookupRequest,
+  "lookup.result": lookupResult,
+  "shopping.item": shoppingItem,
+  shortlist: shortlistRecord,
+  asset: assetRecord,
+  document: documentRecord,
+  notification: notificationRecord,
+  "state.alerts": stateAlerts,
+  "state.scrapers": stateScrapers,
+  run: runRecord,
+  audit: auditRecord,
+} as const;
+
+export type RecordKind = keyof typeof RECORD_SCHEMAS;
+export const RECORD_KINDS = Object.keys(RECORD_SCHEMAS) as RecordKind[];
+export type StoredRecord<K extends RecordKind> = z.infer<(typeof RECORD_SCHEMAS)[K]["record"]>;
+export type Tombstone<K extends RecordKind> = z.infer<(typeof RECORD_SCHEMAS)[K]["tombstone"]>;
+export type RecordData<K extends RecordKind> = StoredRecord<K>["data"];
+
+export function isRecordKind(k: unknown): k is RecordKind {
+  return typeof k === "string" && Object.prototype.hasOwnProperty.call(RECORD_SCHEMAS, k);
+}
