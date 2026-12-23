@@ -268,8 +268,8 @@ Each store has its own switch in Settings (`settings/scrapers.json`); the scrape
 
 | Alert | Rule (pure, `src/core/alerts/rules.ts`) | Dedupe key |
 |---|---|---|
-| Price drop | Starred product, valid observation from the last night with unit price ≤ (1 − dropPct/100) × usual; usual = quantity-weighted avg paid over 365 d (≥ 2 purchases), else 90-day market median (≥ 14 days); default dropPct 10 | `drop:<product>:<store>:<date>` |
-| Running out | Replenishment estimate `nextDueOn ≤ today + 2` and confidence ≠ none (wording: "usually bought every ~X days") | `due:<product>:<nextDueOn>` |
+| Price drop | Starred product, valid observation from the last night with unit price ≤ (1 − dropPct/100) × usual; usual = quantity-weighted avg paid over 365 d (≥ 2 purchases), else 90-day market median (≥ 14 days); default dropPct 10 | `drop:<product>:<store>:<saleStartCents>:<saleStartDate>` (one alert per sale; a new sale after the price recovers alerts again) |
+| Running out | Replenishment estimate with today in [nextDueOn − 2, nextDueOn + 3] (D35) and confidence ≠ none (wording: "usually bought every ~X days") | `due:<product>:<SGT date of last purchase>` (stable while the estimate moves) |
 | Warranty | `endsOn − 30 d ≤ today < endsOn` | `warranty:<id>:<endsOn>` |
 | Maintenance | `dueOn − leadDays ≤ today` and not completed for that due date | `reminder:<id>:<dueOn>` |
 | Weekly digest | Sunday evening: due soon, price drops this week, receipts needing review, warranties/maintenance next 30 d, store scrape outcomes | `digest:<isoWeek>` |
