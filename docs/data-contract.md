@@ -243,7 +243,7 @@ Example:
   "data": { "month": "2026-12", "productId": "pr_01jfz3k9q8w2c7d5x0m4t6v1bn", "retailerId": "fairprice",
     "observations": [ { "availability": "in_stock", "channel": "online", "currency": "SGD", "effectivePrice": 4.95,
       "id": "po_01jg0a…", "matchType": "exact", "membershipRequired": false, "observedAt": "2026-12-21T01:14:09+08:00",
-      "packSize": { "quantity": 1, "unit": "l", "baseQuantity": 1000, "baseUnit": "ml" }, "priceKind": "market",
+      "packSize": { "packQuantity": 1, "packUnit": "l", "packCount": 1, "baseUnit": "ml", "baseQuantity": 1000, "label": "1 L" }, "priceKind": "market",
       "productId": "pr_01jfz3k9q8w2c7d5x0m4t6v1bn", "retailerId": "fairprice", "scrapeRunId": "rn_01jg0a…",
       "shelfPrice": 5.45, "source": "scraper", "sourceAdapter": "fairprice@1.0.0",
       "sourceUrl": "https://www.fairprice.com.sg/product/…", "unitPrice": { "…": "…" },
