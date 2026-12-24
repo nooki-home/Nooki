@@ -5,13 +5,14 @@ import { useDataset } from "@/components/data/StoreProvider";
 import { recommendAppliance } from "@/core/buyNow/buyNow";
 import type { ApplianceBuyNowFacts } from "@/core/domain/types";
 import { formatSGD, formatDate } from "@/lib/format";
-import { annualEnergyCost, applianceById, applianceRetailers, applianceTitle, ENERGY_WORDS, offersFor } from "@/lib/appliances";
+import { annualEnergyCost, applianceById, applianceTitle, ENERGY_WORDS, offersFor } from "@/lib/appliances";
 import { applianceSeries } from "@/lib/view/series";
 import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
 import { Verdict } from "@/components/tag/Verdict";
 import { PriceWatch } from "@/components/charts/Charts";
-import { ApplianceActions } from "@/components/appliances/ApplianceActions";
-import { QuoteForm } from "@/components/appliances/QuoteForm";
+import { ApplianceActions } from "./ApplianceActions";
+import { QuoteForm } from "./QuoteForm";
+import { QuoteExtras } from "./QuoteExtras";
 
 const feeWords = (n: number | undefined) => (n === undefined ? "not stated" : n === 0 ? "free" : formatSGD(n));
 
@@ -50,9 +51,6 @@ export function ApplianceDetailScreen({ id }: { id: string }) {
     ["Manufacturer warranty", s.standardWarrantyMonths ? `${s.standardWarrantyMonths} months` : "Not listed"],
     ...Object.entries(s.extra ?? {}).map(([k, v]) => [k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()), typeof v === "boolean" ? (v ? "Yes" : "No") : String(v)] as [string, string]),
   ];
-  const shortlists = ds.shortlists
-    .filter((sl) => sl.status === "open" && sl.categoryId === a.categoryId)
-    .map((sl) => ({ id: sl.id, name: sl.name, has: sl.items.some((i) => i.productId === a.id) }));
   const chartPoints = series.length >= 3;
 
   return (
@@ -142,7 +140,8 @@ export function ApplianceDetailScreen({ id }: { id: string }) {
                     {o.promo && <> Offer: {o.promo}.</>}
                     {o.manual && <> Entered by hand from a store visit.</>}
                   </p>
-                  <p className="md:text-right">
+                  <div className="md:col-start-2 md:row-start-2">{o.manual && <QuoteExtras offer={o} />}</div>
+                  <p className="md:col-start-3 md:row-start-1 md:text-right">
                     <span className="font-num font-display block text-[1.5rem] leading-none">{formatSGD(o.landed)}</span>
                     <span className="text-[0.8125rem] text-muted">landed</span>
                   </p>
@@ -169,16 +168,12 @@ export function ApplianceDetailScreen({ id }: { id: string }) {
 
       <Section title="Decide">
         <Panel>
-          <ApplianceActions title={applianceTitle(a)} shortlists={shortlists} />
+          <ApplianceActions appliance={a} />
         </Panel>
       </Section>
 
       <Section title="Add an in-store quote">
-        <QuoteForm
-          retailers={applianceRetailers(ds).map((r) => ({ id: r.id, label: r.name }))}
-          appliances={[{ id: a.id, label: `${applianceTitle(a)}, ${a.modelNumber}` }]}
-          defaultApplianceId={a.id}
-        />
+        <QuoteForm applianceId={a.id} />
       </Section>
     </ScreenGrid>
   );

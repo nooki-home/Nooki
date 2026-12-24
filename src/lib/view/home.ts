@@ -69,7 +69,8 @@ export function homeModel(ds: Dataset) {
   const shortlist = ds.shortlists.find((s) => s.status === "open");
   const topPick = shortlist?.items.slice().sort((a, b) => a.rank - b.rank)[0];
   const topAppliance = topPick ? ds.appliances.find((a) => a.id === topPick.productId) : undefined;
-  const applianceRec: BuyNowRecommendation | undefined = topPick ? recommendAppliance(topPick.productId, ds) : undefined;
+  // A shortlist can name a model whose record is gone; the engine throws for those.
+  const applianceRec: BuyNowRecommendation | undefined = topAppliance ? recommendAppliance(topAppliance.id, ds) : undefined;
   const applianceFacts = applianceRec?.facts as ApplianceBuyNowFacts | undefined;
   const assetEvents = upcomingAssetEvents(ds).slice(0, 2);
 

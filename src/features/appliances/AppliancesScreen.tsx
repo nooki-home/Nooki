@@ -7,11 +7,13 @@ import { useDataset } from "@/components/data/StoreProvider";
 import { upcomingAssetEvents } from "@/core/selectors/selectors";
 import { recommendAppliance } from "@/core/buyNow/buyNow";
 import { formatSGD } from "@/lib/format";
-import { applianceById, applianceRetailers, applianceTitle, bestAnyOffer, bestOnlineOffer } from "@/lib/appliances";
+import { applianceById, applianceTitle, bestAnyOffer, bestOnlineOffer } from "@/lib/appliances";
 import { dueWords } from "@/lib/view/dates";
 import { ScreenGrid, ScreenHeader, Section, Panel, EmptyNote } from "@/components/layout/Screen";
 import { Verdict } from "@/components/tag/Verdict";
-import { QuoteForm } from "@/components/appliances/QuoteForm";
+import { QuoteForm } from "./QuoteForm";
+import { AddModelForm, NewShortlistForm } from "./CatalogueForms";
+import { RemoveShortlist } from "./RemoveShortlist";
 
 export function AppliancesScreen() {
   const ds = useDataset();
@@ -19,9 +21,13 @@ export function AppliancesScreen() {
     return (
       <>
         <ScreenHeader title="Appliances" subline="Fridges, washers and air-conditioners you are weighing, and what you already own." />
-        <Panel flush className="max-w-xl">
-          <EmptyNote title="No appliances yet" body="Models you are weighing and appliances you own will show here." />
-        </Panel>
+        <div className="max-w-xl space-y-4">
+          <Panel flush>
+            <EmptyNote title="No appliances yet" body="Models you are weighing and appliances you own will show here." action={{ href: "/appliances/assets", label: "Register one you own" }} />
+          </Panel>
+          <h2 className="pt-3 text-[1.5rem] leading-tight">Add a model you are weighing</h2>
+          <AddModelForm />
+        </div>
       </>
     );
   }
@@ -31,13 +37,13 @@ export function AppliancesScreen() {
 function Appliances() {
   const ds = useDataset();
   const open = ds.shortlists.filter((s) => s.status === "open");
-  const watchedIds = [...new Set(ds.applianceListings.map((l) => l.observation.productId))];
+  const watchedIds = ds.appliances.map((a) => a.id);
   const events = upcomingAssetEvents(ds);
   const next = events[0];
 
   const strip = [
     { n: String(open.length), label: open.length === 1 ? "shortlist open" : "shortlists open", href: "#shortlists" },
-    { n: String(watchedIds.length), label: "prices watched", href: "#watched" },
+    { n: String(watchedIds.length), label: watchedIds.length === 1 ? "model followed" : "models followed", href: "#watched" },
     { n: String(ds.assets.filter((a) => a.status === "active").length), label: "assets registered", href: "/appliances/assets" },
     next && next.daysUntil < 0
       ? { n: String(-next.daysUntil), label: next.daysUntil === -1 ? "day overdue, next reminder" : "days overdue, next reminder", href: "#upcoming" }
@@ -61,7 +67,10 @@ function Appliances() {
 
       <Section id="shortlists" title="Open shortlists" action={{ href: "/appliances/compare", label: "Compare" }}>
         {open.length === 0 ? (
-          <Panel flush><EmptyNote title="No open shortlists" body="Open a model below and choose Add to shortlist." /></Panel>
+          <div className="space-y-4">
+            <Panel flush><EmptyNote title="No open shortlists" body="Open a model and choose Add to shortlist." /></Panel>
+            <NewShortlistForm />
+          </div>
         ) : (
           <div className="space-y-4">
             {open.map((s) => (
@@ -97,16 +106,18 @@ function Appliances() {
                     );
                   })}
                 </ul>
+                <RemoveShortlist shortlist={s} />
               </Panel>
             ))}
+            <NewShortlistForm />
           </div>
         )}
       </Section>
 
-      <Section id="watched" title="Prices watched" action={{ href: "/appliances/compare", label: "Compare shortlist" }}>
+      <Section id="watched" title="Models and prices" action={{ href: "/appliances/compare", label: "Compare shortlist" }}>
         <Panel flush>
           <ul className="divide-y divide-hairline">
-            {watchedIds.length === 0 && <li><EmptyNote title="No prices watched" body="Store prices for models you follow show here." /></li>}
+            {watchedIds.length === 0 && <li><EmptyNote title="No models yet" body="Add a model below to follow its prices." /></li>}
             {watchedIds.map((id) => {
               const a = applianceById(ds, id);
               const o = bestOnlineOffer(ds, id);
@@ -161,12 +172,13 @@ function Appliances() {
         </Panel>
       </Section>
 
+      <Section title="Add a model">
+        <AddModelForm />
+      </Section>
+
       {ds.appliances.length > 0 && (
-        <Section id="quote" className="lg:col-span-2" title="Log an in-store quote">
-          <QuoteForm
-            retailers={applianceRetailers(ds).map((r) => ({ id: r.id, label: r.name }))}
-            appliances={ds.appliances.map((a) => ({ id: a.id, label: `${applianceTitle(a)}, ${a.modelNumber}` }))}
-          />
+        <Section id="quote" title="Log an in-store quote">
+          <QuoteForm />
         </Section>
       )}
     </ScreenGrid>

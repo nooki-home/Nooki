@@ -1,17 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { FileText } from "lucide-react";
 import { useDataset } from "@/components/data/StoreProvider";
 import { formatDate, formatSGD } from "@/lib/format";
 import { assetName, warrantyState } from "@/lib/appliances";
 import { retailerName } from "@/lib/view/names";
 import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
-import { AssetUpkeep } from "@/components/appliances/AssetUpkeep";
-
-const ROLE: Record<string, string> = { receipt: "Purchase receipt", manual: "Manual", warranty_card: "Warranty card", installation: "Installation record", service_report: "Service report", photo: "Photo" };
-const WARR: Record<string, string> = { manufacturer: "Manufacturer", extended: "Extended", retailer: "Retailer" };
-const mb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`;
+import { AssetUpkeep, Warranties } from "./AssetUpkeep";
+import { AssetDocuments } from "./AssetDocuments";
+import { AssetForm } from "./AssetForm";
+import { DeleteAsset } from "./DeleteAsset";
 
 export function AssetDetailScreen({ id }: { id: string }) {
   const ds = useDataset();
@@ -57,56 +55,17 @@ export function AssetDetailScreen({ id }: { id: string }) {
         {a.notes && <p className="mt-2 text-[0.9375rem] text-muted">{a.notes}</p>}
       </Section>
 
-      <Section title="Warranty">
-        <Panel flush>
-          {a.warranties.length === 0 ? (
-            <EmptyNote title="No warranty recorded" body="Add the provider and dates from the warranty card." />
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {a.warranties.map((x) => {
-                const over = x.endsOn < ds.today;
-                return (
-                  <li key={x.id} className="px-4 py-3">
-                    <p className="text-[1rem] font-semibold">{x.provider}, {WARR[x.kind].toLowerCase()}</p>
-                    <p className="text-[0.875rem] text-muted">{formatDate(x.startsOn)} to {formatDate(x.endsOn)}: <span className="font-semibold text-text">{over ? "expired" : "active"}</span></p>
-                    {x.coverage && <p className="text-[0.875rem] text-muted">Covers: {x.coverage}</p>}
-                    {x.claimContact && <p className="text-[0.875rem] text-muted">To claim: {x.claimContact}</p>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Panel>
-      </Section>
+      <Warranties asset={a} />
 
-      <Section title="Documents">
-        <Panel flush>
-          {a.documents.length === 0 ? (
-            <EmptyNote title="No documents yet" body="Receipts, manuals and warranty cards you upload are kept here." />
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {a.documents.map((d) => (
-                <li key={d.documentId} className="flex items-center gap-3 px-4 py-3">
-                  <FileText className="size-5 shrink-0 text-muted" aria-hidden strokeWidth={1.75} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[1rem] font-semibold">{ROLE[d.role] ?? d.role}</span>
-                    <span className="block text-[0.875rem] text-muted">
-                      {d.document ? `${d.document.mimeType === "application/pdf" ? "PDF" : "Image"}, ${mb(d.document.byteSize)}, added ${formatDate(d.document.createdAt)}` : "File"}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <p className="mt-2 text-[0.8125rem] text-muted">Stored privately; sample documents have no preview in this prototype.</p>
-      </Section>
+      <AssetUpkeep asset={a} />
 
-      <AssetUpkeep
-        reminders={a.reminders.filter((r) => r.active).map((r) => ({ id: r.id, title: r.title, dueOn: r.dueOn, intervalMonths: r.intervalMonths }))}
-        records={a.serviceRecords.map((r) => ({ id: r.id, type: r.serviceType, on: r.performedOn, provider: r.provider, cost: r.cost, description: r.description }))}
-        today={ds.today}
-      />
+      <AssetDocuments asset={a} />
+
+      <Section title="Edit details">
+        {/* Keyed: a change from another device redraws the fields. */}
+        <AssetForm key={JSON.stringify([a.nickname, a.brand, a.modelNumber, a.room, a.serialNumber, a.status, a.purchasePrice])} asset={a} />
+        <DeleteAsset id={a.id} />
+      </Section>
     </ScreenGrid>
   );
 }
