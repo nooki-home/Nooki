@@ -1,6 +1,6 @@
-# Builds the Nooki prototype as a static site and publishes it to GitHub Pages.
-# Site: https://<owner>.github.io/<repo>/  (sample data only; no secrets used)
-name: Deploy prototype to GitHub Pages
+# Builds the Nooki app as a static site and publishes it to GitHub Pages.
+# Site: https://nooki-home.github.io/Nooki/  (no secrets used; user data never touches this repo)
+name: Deploy Nooki to GitHub Pages
 
 on:
   push:

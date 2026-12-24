@@ -13,8 +13,8 @@ Nooki is an AI-powered Home Hub that helps households track purchases, compare p
 | Type | Personal household app (not commercial SaaS); modular, secure, extensible |
 | Market | Singapore, SGD, GST 9% (D20) |
 | Form | Mobile-first responsive PWA (D6) |
-| Current scope | Spec + architecture docs + clickable prototype with typed mock data. No production build, DB, OCR, auth or scraping yet (D1, D2) |
-| Repo / hosting | Public `nooki-home/Nooki`; GitHub Pages static hosting; household data private in Supabase (D3, D19, D21) |
+| Current scope | Working single-user app: screens sync to the private `nooki-data` GitHub repo; receipt reading, nightly price checks, barcode lookups and Telegram alerts run as Actions jobs there (see docs/architecture.md) |
+| Repo / hosting | Public `nooki-home/Nooki`; GitHub Pages static hosting; household data in the private `nooki-data` GitHub repo, no Supabase (see docs/decisions.md) |
 
 ## 2. Vision & core philosophy
 
