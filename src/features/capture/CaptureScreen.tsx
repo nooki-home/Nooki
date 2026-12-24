@@ -2,9 +2,9 @@
 
 import { useMemo } from "react";
 import { Send } from "lucide-react";
-import { useDataset } from "@/components/data/StoreProvider";
+import { useAppData, useDataset } from "@/components/data/StoreProvider";
 import type { Dataset } from "@/core/domain/dataset";
-import { Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
+import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
 import { CaptureFlow } from "@/components/capture/CaptureFlow";
 import { RecentReceipts } from "@/components/capture/RecentReceipts";
 import { ManualEntry } from "@/components/capture/ManualEntry";
@@ -29,6 +29,8 @@ function summarise(ds: Dataset, r: Dataset["receipts"][number]): ReceiptSummary 
 
 export function CaptureScreen() {
   const ds = useDataset();
+  // The add-a-receipt and manual-entry flows are still simulations over the sample data: nothing is saved.
+  const demo = useAppData().mode === "sample";
   const { all, samples, stores, productNames, telegram } = useMemo(() => {
     const sortKey = (r: { purchasedAt?: string; createdAt: string }) => r.purchasedAt ?? r.createdAt;
     const all = [...ds.receipts].sort((a, b) => sortKey(b).localeCompare(sortKey(a))).map((r) => summarise(ds, r));
@@ -49,7 +51,13 @@ export function CaptureScreen() {
       <ScreenHeader title="Add a receipt" subline="Every receipt is checked by rules before it counts toward your prices." />
       <ScreenGrid className="mt-2">
         <Section title="Choose how to add it">
-          <CaptureFlow samples={samples} />
+          {demo ? (
+            <CaptureFlow samples={samples} />
+          ) : (
+            <Panel flush>
+              <EmptyNote title="Adding receipts is not switched on yet" body="Nothing can be saved from here for now. To see how it will work, switch on Try sample data." />
+            </Panel>
+          )}
         </Section>
 
         <Section title="Send to the Nooki Telegram bot">
@@ -79,7 +87,13 @@ export function CaptureScreen() {
         </Section>
 
         <Section id="manual" title="Enter manually" className="mt-12 lg:mt-10">
-          <ManualEntry stores={stores} today={ds.today} productNames={productNames} />
+          {demo ? (
+            <ManualEntry stores={stores} today={ds.today} productNames={productNames} />
+          ) : (
+            <Panel flush>
+              <EmptyNote title="Typing a receipt in is not switched on yet" body="It comes with receipt capture." />
+            </Panel>
+          )}
         </Section>
       </ScreenGrid>
     </>

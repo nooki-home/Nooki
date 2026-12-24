@@ -1,5 +1,6 @@
 "use client";
 
+import { receiptHref } from "@/lib/view/routes";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { CheckCircle2, XCircle, Info } from "lucide-react";
@@ -229,7 +230,7 @@ export function ReviewScreen({
           {original && (
             <p className="mt-3 text-[0.9375rem] text-text">
               Possible duplicate of{" "}
-              <Link href={`/capture/review/${original.id}`} className="hit-24 font-medium underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
+              <Link href={receiptHref(original.id)} className="hit-24 font-medium underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
                 {original.label}
               </Link>
               .

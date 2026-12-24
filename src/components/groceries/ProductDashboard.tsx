@@ -1,5 +1,6 @@
 "use client";
 
+import { productHref } from "@/lib/view/routes";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import clsx from "clsx";
@@ -185,7 +186,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
           <ul className="sheet mt-4 divide-y divide-hairline lg:hidden">
             {items.map((c) => (
               <li key={c.row.id}>
-                <Link href={`/groceries/${c.row.id}`} className="block px-4 py-3.5 hover:bg-surface-2">
+                <Link href={productHref(c.row.id)} className="block px-4 py-3.5 hover:bg-surface-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-[1.0625rem] font-semibold leading-snug">{c.row.name}</p>
@@ -242,7 +243,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
                 {items.map((c) => (
                   <tr key={c.row.id} className="hover:bg-surface-2">
                     <td className="px-3 py-3 align-top">
-                      <Link href={`/groceries/${c.row.id}`} className="hit-24 font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
+                      <Link href={productHref(c.row.id)} className="hit-24 font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
                         {c.row.name}
                       </Link>
                       <span className="block text-[0.8125rem] text-muted">{c.row.pack}, per {c.row.basis}</span>

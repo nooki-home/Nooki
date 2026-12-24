@@ -1,5 +1,6 @@
 "use client";
 
+import { assetHref } from "@/lib/view/routes";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { useDataset } from "@/components/data/StoreProvider";
@@ -27,7 +28,7 @@ export function AssetsScreen() {
               const r = nextReminder(a);
               return (
                 <li key={a.id}>
-                  <Link href={`/appliances/assets/${a.id}`} className="flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2">
+                  <Link href={assetHref(a.id)} className="flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2">
                     <span className="min-w-0 flex-1">
                       <span className="block text-[1.0625rem] font-semibold leading-snug">{assetName(a)}</span>
                       <span className="block text-[0.875rem] text-muted">{a.brand} {a.modelNumber}{a.room && <>, {a.room}</>}</span>

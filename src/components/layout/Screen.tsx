@@ -1,5 +1,6 @@
 import Link from "next/link";
 import clsx from "clsx";
+import { SampleNote } from "@/components/data/SampleControls";
 
 /**
  * Shared screen building blocks (see DESIGN.md). Every screen uses these so
@@ -29,7 +30,7 @@ export function ScreenHeader({
         <div>
           <h1 className="text-[2.75rem] leading-[0.98] md:text-[3.5rem]">{title}</h1>
           {subline && <div className="mt-2 text-[1rem] text-muted">{subline}</div>}
-          <p className="mt-1 text-[0.8125rem] text-muted">Prototype with sample prices and receipts.</p>
+          <SampleNote />
         </div>
         {children && <div className="mt-5 lg:mt-0">{children}</div>}
       </div>
