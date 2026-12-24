@@ -1,13 +1,13 @@
 # Telegram alerts (docs/architecture.md section 6, D28, D35). jobs/alerts.ts decides what is due, applies quiet
 # hours (22:00-08:00 SGT) and dedupes by deterministic notification ids, so an extra run never sends twice.
-# Hourly from 08:23 to 21:23 SGT; on Sundays the 18:23, 19:23, 20:23 and 21:23 runs (and the 18:43 run) can
-# send the weekly digest, which goes out from 18:00 SGT. The job exits 1 on an outright failure and 0 with
+# Once a day at 08:17 SGT (architecture section 6; hourly runs would cost ~425 Actions minutes a month) and on
+# Sundays at 18:43 SGT for the weekly digest, which goes out from 18:00 SGT. The job exits 1 on an outright failure and 0 with
 # run status not_configured when the Telegram secrets are missing.
 name: alerts
 
 on:
   schedule:
-    - cron: "23 0-13 * * *" # hourly 08:23-21:23 SGT
+    - cron: "17 0 * * *" # daily 08:17 SGT
     - cron: "43 10 * * 0" # Sunday 18:43 SGT, weekly digest
   workflow_dispatch:
 

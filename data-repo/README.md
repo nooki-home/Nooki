@@ -27,12 +27,12 @@ other workflows, so results never loop.
 |---|---|---|---|---|
 | `receipt-reader.yml` | push to `inbox/**` (a new receipt photo or a retry); manual run | **prepare** picks up to 5 pending receipts (`jobs/receipt-prepare.ts`) and stages only their page images; **read** runs Claude (`anthropics/claude-code-action`, owner's subscription) with only Read and Write to `out/`, no shell, no web, no git; **apply** validates the JSON, reconciles totals, applies the auto-approve rules and commits `receipts/…` (+ purchase, audit, run) (`jobs/receipt-apply.ts`) | prepare, read: `contents: read`; apply: `contents: write` | `CLAUDE_CODE_OAUTH_TOKEN`, only in the Claude step |
 | `scraper.yml` | nightly 02:17 SGT; manual run with `store` and `probe` | Shelf prices of starred products from enabled stores, politely (robots.txt, 3 s per request, stops on 403/429/bot challenge) (`jobs/scrape.ts`). `probe: true` makes one robots + one page request to one store and writes nothing | scrape: `contents: write`; probe: `contents: read` | none |
-| `alerts.yml` | hourly 08:23-21:23 SGT; Sunday 18:43 SGT; manual run | Telegram alerts: price drops, running out, warranty, maintenance; weekly digest on Sunday from 18:00 SGT. Quiet 22:00-08:00; never sends the same alert twice (`jobs/alerts.ts`). Exits 0 with run status `not_configured` when the Telegram secrets are missing | `contents: write` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, only in the send step |
+| `alerts.yml` | daily 08:17 SGT; Sunday 18:43 SGT; manual run | Telegram alerts: price drops, running out, warranty, maintenance; weekly digest on Sunday from 18:00 SGT. Quiet 22:00-08:00; never sends the same alert twice (`jobs/alerts.ts`). Exits 0 with run status `not_configured` when the Telegram secrets are missing | `contents: write` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, only in the send step |
 | `barcode-lookup.yml` | push to `lookups/**`; manual run | Looks up unknown barcodes on Open Food Facts and writes `lookups/<gtin14>.result.json` (`jobs/barcode-lookup.ts`) | `contents: write` | none |
 
 Actions minutes (GitHub Free: 2,000 a month for private repos; each job is rounded up to a whole minute):
-receipt-reader ~5 per run (3 jobs), ~40 runs ≈ 200; scraper ~4 × 30 ≈ 120; alerts 1 × (14 × 30 + 4) ≈ 425;
-barcode-lookup ≈ 10. About **750 a month (~38%)**; the hourly alerts are more than half of it. Settings ›
+receipt-reader ~5 per run (3 jobs), ~40 runs ≈ 200; scraper ~4 × 30 ≈ 120; alerts 1 × (30 + 4) ≈ 34;
+barcode-lookup ≈ 10. About **365 a month (~18%)**. Settings ›
 System in the app shows the minutes used.
 
 ## Owner setup

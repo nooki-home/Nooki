@@ -85,7 +85,7 @@ jobs:
       - name: Select pending receipts
         env:
           NOOKI_CODE_SHA: ${{ steps.code.outputs.sha }}
-        run: node --experimental-strip-types --no-warnings nooki/jobs/receipt-prepare.ts .
+        run: node --experimental-strip-types --no-warnings nooki/jobs/receipt-prepare.ts --data .
 
       # Only the page images named in the plan leave this job. Paths are matched against the contract's inbox
       # pattern; anything else in plan.json is ignored.
@@ -271,4 +271,4 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          node --experimental-strip-types --no-warnings nooki/jobs/receipt-apply.ts .
+          node --experimental-strip-types --no-warnings nooki/jobs/receipt-apply.ts --data .

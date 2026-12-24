@@ -487,7 +487,7 @@ async function main(args: string[]): Promise<number> {
   const data = arg(args, "--data") ?? process.env.NOOKI_DATA_DIR;
   if (!data) { console.error("--data <nooki-data checkout> is required"); return 2; }
   const repo = new DataRepo({ root: path.resolve(data), ownedPrefixes: OWNED_PREFIXES });
-  const report = await runScrape({ repo, deps, version, codeSha: process.env.GITHUB_SHA, only: storeArg ? [storeArg] : undefined });
+  const report = await runScrape({ repo, deps, version, codeSha: process.env.NOOKI_CODE_SHA ?? process.env.GITHUB_SHA, only: storeArg ? [storeArg] : undefined });
   for (const s of report.stores) console.log(`${s.retailerId}: ${s.outcome}${s.skipped ? ` (${s.skipped})` : ""} fetched=${s.fetched} requests=${s.requests}`);
   if (report.error) { console.error(report.error); return 1; }
   const c = await repo.commitAndPush(`scraper: nightly prices ${sgtDate(deps.now())}`);

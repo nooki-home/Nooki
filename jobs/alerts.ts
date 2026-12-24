@@ -326,7 +326,7 @@ async function main(args: string[]): Promise<number> {
     repo,
     deps: { fetch: (url, init) => fetch(url, init), now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) },
     env: process.env,
-    codeSha: process.env.GITHUB_SHA,
+    codeSha: process.env.NOOKI_CODE_SHA ?? process.env.GITHUB_SHA,
   });
   console.log(`alerts: ${report.result} messages=${report.messages} alerts=${report.alerts}${report.error ? ` (${report.error})` : ""}`);
   return report.status === "failed" ? 1 : 0;
