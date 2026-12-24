@@ -35,12 +35,9 @@ Buy Now scoring detail: see Architecture doc, Buy Now engine. Prototype (D1, D2)
   - Given lines that do not sum to the entered total (+/- S$0.01), when saved, then it goes to review with the mismatch shown.
   - Given a valid entry, when saved, then it is eligible for auto-approval.
 
-### CAP-05 Telegram capture - MVP1 (D14)
-- **Inputs:** photo or PDF sent to the Nooki Telegram bot (direct or household group).
-- **Behaviour:** bot maps the Telegram chat/user to a household member; file enters pipeline as CAP-01; bot replies "received"; receipt lands in review queue (or auto-approved per REV-03) and the bot replies with the outcome.
-- **Acceptance:**
-  - Given a linked chat, when a receipt photo is sent, then a receipt record exists with source "telegram" and the sender recorded.
-  - Given an unlinked chat, when a file is sent, then it is rejected with linking instructions and nothing is stored.
+### CAP-05 Telegram capture - Dropped (D28)
+- Not built. D28 supersedes D14's Telegram capture channel: Telegram is alerts only, with no receipt forwarding and no inbound bot. ID kept so it is not reused.
+- **Acceptance:** n/a; UI shows no Telegram capture option.
 
 ### CAP-06 Email forwarding capture - Later (D14)
 - Deferred. Not built in MVP1-P5. Receipts@ address, sender allow-list and attachment parsing to be specified when scheduled.
@@ -90,7 +87,7 @@ Buy Now scoring detail: see Architecture doc, Buy Now engine. Prototype (D1, D2)
 - **Behaviour:** detects same file (hash) and same retailer + date + receipt no. + total; reprocessing the same file never creates a second purchase.
 - **Acceptance:**
   - Given the same file uploaded twice, then only one purchase record exists and the user is told.
-  - Given the same receipt via Telegram and upload, then the second is flagged duplicate and not auto-approved.
+  - Given the same receipt captured by camera and as a PDF, then the second is flagged duplicate and not auto-approved.
 
 ### REV-05 Approve / reject receipt - MVP1
 - **Behaviour:** approve creates verified purchase records and updates history and catalogue; reject keeps the original and raw data, creates no purchase; any member may do either (D16).
@@ -406,7 +403,7 @@ Buy Now scoring detail: see Architecture doc, Buy Now engine. Prototype (D1, D2)
   - Given a member removed, then access ends immediately and their past audit entries remain.
 
 ### HH-04 Authentication - MVP1
-- **Behaviour:** member sign-in via auth provider; session-based; Telegram identity linked in Settings (CAP-05).
+- **Behaviour:** member sign-in via auth provider; session-based.
 - **Acceptance:**
   - Given no session, then no household data is accessible.
 
@@ -445,10 +442,9 @@ Buy Now scoring detail: see Architecture doc, Buy Now engine. Prototype (D1, D2)
 - **Acceptance:**
   - Given a task reaching its due date, then an alert is sent once.
 
-### NOTIF-06 Receipt outcome message - MVP1 (D14)
-- **Behaviour:** reply to Telegram captures: received, auto-approved, or needs review.
-- **Acceptance:**
-  - Given a Telegram receipt processed, then the sender gets the outcome.
+### NOTIF-06 Receipt outcome message - Dropped (D28)
+- Not built. It replied to Telegram captures (CAP-05), which D28 dropped. The outcome shows on `/capture`. ID kept so it is not reused.
+- **Acceptance:** n/a.
 
 ---
 ## 14. Platform (PLAT)

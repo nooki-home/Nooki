@@ -40,7 +40,7 @@ Guiding rules:
 ### Module A - Grocery Intelligence
 | Capability | Spec (decision) |
 |---|---|
-| Capture | In-app camera, image upload, PDF upload, manual entry; Telegram bot photo/PDF forwarding into review queue (D14). Email forwarding deferred (see Roadmap) |
+| Capture | In-app camera, image upload, PDF upload, manual entry (D14). No Telegram capture: Telegram is alerts only (D28). Email forwarding deferred (see Roadmap) |
 | Storage | Original receipt retained in private storage |
 | Extraction | Vision LLM (Claude) reads image/PDF into strict JSON schema with per-field confidence, behind a provider abstraction; deterministic code reconciles totals (D8). Fields: retailer, date, receipt no., descriptions, quantities, unit prices, discounts, taxes, totals |
 | Data separation | Raw extracted data kept separate from verified product/purchase records |
@@ -117,14 +117,14 @@ Guiding rules:
 
 | Phase | Scope |
 |---|---|
-| **MVP1** Grocery capture & product intelligence | Household and auth; capture (camera, image, PDF, manual, Telegram); original file storage; vision extraction; auto-approval + review queue; duplicate detection; catalogue and purchase history; barcode scan and resolution; purchase dashboard; audit log |
+| **MVP1** Grocery capture & product intelligence | Household and auth; capture (camera, image, PDF, manual); original file storage; vision extraction; auto-approval + review queue; duplicate detection; catalogue and purchase history; barcode scan and resolution; purchase dashboard; audit log |
 | **MVP2** Price intelligence | Retailer scraper adapters with guardrails; price observations; household vs market history; unit-price normalisation; exact/alternative comparison; Buy Now; Telegram price-drop notifications |
 | **Phase 3** Grocery optimisation | Consumption and replenishment estimates; smart shopping lists; basket optimisation; spending and savings analytics; weekly digest |
 | **Phase 4** Appliance intelligence | Appliance catalogue; online price tracking; in-store manual quotes; spec comparison; shortlists; appliance Buy Now |
 | **Phase 5** Home asset management | Asset register; receipts/manuals; warranty tracking; maintenance and service history; reminders; asset insights |
 | **Later** | Email forwarding capture (moved out of MVP1, D14); WhatsApp notifications (adapter, D12); paid barcode provider (D9) |
 
-Changes vs v1.1: email forwarding moved later; Telegram capture added (D14).
+Changes vs v1.1: email forwarding moved later (D14). Telegram capture, added by D14, was dropped by D28.
 
 ## 8. Resolved decisions
 

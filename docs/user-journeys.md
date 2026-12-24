@@ -11,7 +11,7 @@ Household: 2-4 members in Singapore, all with **equal rights** (D16, HH-03). Pri
 | Persona | Role in journeys |
 |---|---|
 | **Mei (primary shopper)** | Does most grocery runs; uses the PWA on her phone in store; scans barcodes, reviews receipts, acts on Buy Now. Set up the household (J1). |
-| **Daniel (Telegram partner)** | Rarely opens the app. Snaps receipts and sends them to the Nooki bot in the household group; reads bot replies and alerts. Can still approve or edit anything (equal rights). |
+| **Daniel (partner)** | Opens the app mainly to photograph receipts; reads alerts in Telegram. Can still approve or edit anything (equal rights). |
 | **Household (shared)** | Shared shopping list, shortlist, asset register and audit log; one Telegram group chat (D12). |
 
 Conventions: "tab bar" is the phone bottom nav (PLAT-05); desktop uses a sidebar. Market prices always show retailer, source link and timestamp (PRICE-05). Paid prices and market prices are never merged (PRICE-02).
@@ -28,19 +28,17 @@ Conventions: "tab bar" is the phone bottom nav (PLAT-05); desktop uses a sidebar
 1. `/settings` (empty state) → Mei signs in and taps "Create household", enters a name → household created, Mei is first member, becomes the active household (HH-04, HH-01).
 2. `/settings` → "Invite member" → system generates an invite link (or sends email); Mei shares it to Daniel (HH-02).
 3. Daniel opens the link, signs in, accepts → he is a full member immediately; both appear in the members list (HH-02, HH-03).
-4. `/settings` → "Connect Telegram" → system shows the bot name and a one-time link code (HH-04, CAP-05).
+4. `/settings` → "Connect Telegram" → system shows the bot name and a one-time link code (HH-04, NOTIF-01).
 5. Telegram (outside app) → Mei adds the Nooki bot to the household group and sends the code → bot replies that the group is linked to the household.
-6. `/settings` → each member taps "Link my Telegram identity" (code sent by them in the group or DM) → sender mapped to member, so captures record who sent them (CAP-05).
-7. `/settings` → "Send test message" → bot posts a test line to the group (NOTIF-01); per-type toggles shown (price drop, digest, warranty, maintenance, receipt outcome).
-8. `/` → home shows an empty-state prompt "Capture your first receipt" (HOME-01; price cards hidden, not zero).
+6. `/settings` → "Send test message" → bot posts a test line to the group (NOTIF-01); per-type toggles shown (price drop, digest, warranty, maintenance).
+7. `/` → home shows an empty-state prompt "Capture your first receipt" (HOME-01; price cards hidden, not zero).
 
 **Screens:** `/settings`, `/`, `/capture` (CTA only).
-**Functions:** HH-01, HH-02, HH-03, HH-04, HH-05, CAP-05, NOTIF-01, NOTIF-06, PLAT-05.
+**Functions:** HH-01, HH-02, HH-03, HH-04, HH-05, NOTIF-01, PLAT-05.
 
 **Edge cases and failure paths**
 - Invite link expired or already used → clear message; Mei can regenerate.
 - Wrong or expired link code in Telegram → bot replies with how to get a new code; nothing linked.
-- Bot added to a group but never linked → files sent are rejected with linking instructions, nothing stored (CAP-05).
 - A user belongs to two households → active-household switcher in `/settings`; data shown is only from the active one (HH-01, HH-05).
 - Removing the last member is blocked (HH-03).
 - Telegram test message fails (bot removed from group) → error shown in Settings with re-link action.
@@ -55,12 +53,11 @@ flowchart TD
     D --> E{Invite accepted?}
     E -- No / expired --> D
     E -- Yes --> F[Daniel is full member HH-03]
-    F --> G[Connect Telegram: get link code CAP-05]
+    F --> G[Connect Telegram: get link code NOTIF-01]
     G --> H[Add bot to group, send code]
     H --> I{Code valid?}
     I -- No --> G
-    I -- Yes --> J[Members link own Telegram identity]
-    J --> K[Send test message NOTIF-01]
+    I -- Yes --> K[Send test message NOTIF-01]
     K --> L{Delivered?}
     L -- No --> G
     L -- Yes --> M[/ Home: capture first receipt/]
@@ -98,53 +95,51 @@ flowchart TD
 
 ---
 
-## J3 Capture via Telegram → review → fix a line, match a product, approve
+## J3 Capture in app → review → fix a line, match a product, approve
 
-- **Goal:** Daniel's forwarded receipt becomes a verified record after a quick human fix.
-- **Trigger:** Daniel sends a receipt photo to the bot in the household group.
+- **Goal:** Daniel's receipt becomes a verified record after a quick human fix.
+- **Trigger:** Daniel photographs a receipt in the app, and it fails the auto-approval rule.
 - **Phase:** MVP1.
 
 **Steps**
-1. Telegram → Daniel posts the photo → bot replies "received" (CAP-05, NOTIF-06); receipt created with source "telegram" and sender recorded.
+1. `/capture` → Daniel photographs the receipt and confirms → original stored; receipt shows as "processing" with Daniel recorded as the uploader (CAP-01).
 2. System extracts and reconciles (EXT-01, EXT-02); one line is unmatched and totals differ by S$0.20 → fails REV-03, goes to review queue.
-3. Telegram → bot replies "needs review: unmatched line, total mismatch" with a deep link (NOTIF-06).
+3. `/capture` → status changes to needs review, with the reasons (unmatched line, total mismatch) and a link to the review screen (REV-01).
 4. `/capture` → Mei opens the review queue, oldest first, with reason chips (REV-01).
 5. `/capture/review/[id]` → side-by-side original image and extracted data; low-confidence fields highlighted; reconciliation difference shown (REV-02, EXT-02).
 6. `/capture/review/[id]` → Mei edits the mis-read quantity → the difference drops to S$0.00; the edit is audit-logged with before/after (REV-02, PLAT-01).
 7. `/capture/review/[id]` → on the unmatched line she taps "Match product", searches the catalogue or creates a product (BAR-04, CAT-01); the mapping is remembered as a prior mapping (CAT-03, BAR-06).
 8. `/capture/review/[id]` → Approve is enabled once reconciled → Mei taps Approve → verified purchases created, method "manual", approver recorded (REV-05).
-9. Telegram → bot posts "approved" (NOTIF-06). `/groceries` shows updated history.
+9. `/groceries` shows updated history.
 
-**Screens:** `/capture`, `/capture/review/[id]`, `/groceries`, `/settings` (Telegram link).
-**Functions:** CAP-05, NOTIF-06, EXT-01, EXT-02, REV-01, REV-02, REV-03, REV-05, CAT-01, CAT-03, BAR-04, BAR-06, PLAT-01.
+**Screens:** `/capture`, `/capture/review/[id]`, `/groceries`.
+**Functions:** CAP-01, EXT-01, EXT-02, REV-01, REV-02, REV-03, REV-05, CAT-01, CAT-03, BAR-04, BAR-06, PLAT-01.
 
 **Edge cases and failure paths**
-- Sender's chat not linked → file rejected with linking instructions, nothing stored (CAP-05; see J1).
 - Edit leaves totals unreconciled → Approve blocked until reconciled or Mei overrides with a reason, which is logged (REV-02).
 - Receipt is wrong or irrelevant → Reject: original and raw data kept, no purchase or price record (REV-05).
-- Same receipt also uploaded in-app → flagged duplicate (J4).
+- Same receipt captured again → flagged duplicate (J4).
 - Unreadable photo → "extraction failed" in queue; can re-capture or enter manually (CAP-04).
 - Daniel can approve too; there are no permission tiers (HH-03).
 
-**Success outcome:** One verified purchase set exists, the fix and approval are in the audit log (who/when/before/after), the product mapping will auto-match next time, and Daniel was told the outcome.
+**Success outcome:** One verified purchase set exists, the fix and approval are in the audit log (who/when/before/after), the product mapping will auto-match next time, and the outcome shows on `/capture`.
 
 ---
 
 ## J4 Duplicate receipt submitted
 
 - **Goal:** Never double-count a receipt.
-- **Trigger:** The same receipt arrives twice (Mei uploads it after Daniel sent it on Telegram, or the same file is uploaded again).
+- **Trigger:** The same receipt arrives twice (Mei uploads it after Daniel photographed it, or the same file is uploaded again).
 - **Phase:** MVP1.
 
 **Steps**
 1. `/capture` → Mei uploads a receipt already captured → system hashes the file and compares retailer + date + receipt no. + total (REV-04).
 2. `/capture` → same file hash: no second purchase is created; she is told "Already captured" with a link to the existing receipt (REV-04).
-3. Different file but same retailer/date/number/total (e.g. Telegram photo vs PDF): receipt is created but flagged "possible duplicate", not auto-approved, and goes to review (REV-03, REV-04).
+3. Different file but same retailer/date/number/total (e.g. photo vs PDF): receipt is created but flagged "possible duplicate", not auto-approved, and goes to review (REV-03, REV-04).
 4. `/capture/review/[id]` → duplicate chip links to the original; Mei taps Reject (keeps the original file, creates no purchase) or, if it is genuinely a different receipt, edits and approves with a reason (REV-05, REV-02).
-5. Telegram sender (if applicable) receives the outcome message (NOTIF-06).
 
 **Screens:** `/capture`, `/capture/review/[id]`.
-**Functions:** REV-04, REV-03, REV-01, REV-05, REV-02, NOTIF-06, PLAT-01.
+**Functions:** REV-04, REV-03, REV-01, REV-05, REV-02, PLAT-01.
 
 **Edge cases and failure paths**
 - Two genuinely separate receipts with identical retailer/date/total (no receipt no.) → flagged, reviewer decides; override with reason is audit-logged.
@@ -316,7 +311,7 @@ flowchart TD
 5. `/appliances/[id]` → quote saved as "in-store, manual" with the photo, entered-by and timestamp; shown in a separate series from scraped prices (APP-03).
 6. `/appliances/compare` → side-by-side of 2-4 shortlisted models: differences highlighted, warranty, energy efficiency, ownership cost with running-cost assumptions displayed (APP-04).
 7. `/appliances/[id]` → appliance Buy Now verdict where history is sufficient, including delivery, installation, bundles when known; else Insufficient data (APP-06, BUY-03).
-8. Mei and Daniel choose a model and buy (online or in store); they capture the receipt (J2/J3) (CAP-01..05).
+8. Mei and Daniel choose a model and buy (online or in store); they capture the receipt (J2/J3) (CAP-01..04).
 9. Approval of the appliance receipt creates a prefilled asset entry, continuing in J10 (APP-07).
 
 **Screens:** `/appliances`, `/appliances/[id]`, `/appliances/compare`, `/capture`, `/capture/review/[id]`, `/appliances/assets`.
@@ -441,4 +436,4 @@ flowchart TD
 | `/appliances/compare` | Side-by-side specs and ownership cost | J9 | P4 |
 | `/appliances/assets` | Asset register list | J9, J10 | P5 |
 | `/appliances/assets/[id]` | Asset detail: serial, warranty, documents, maintenance, insights | J10, J11 | P5 |
-| `/settings` | Household, members, invites, Telegram link, alert toggles, adapter health | J1, J3, J7, J10 | MVP1 (alerts and adapters MVP2) |
+| `/settings` | Household, members, invites, Telegram link, alert toggles, adapter health | J1, J7, J10 | MVP1 (alerts and adapters MVP2) |
