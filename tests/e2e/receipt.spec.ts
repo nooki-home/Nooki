@@ -56,3 +56,46 @@ test("capture, review and approve a receipt, writing the purchase and audit to t
   const review = repoJson<{ decision: { status: string; purchaseId: string } }>(fake, paths(fake, /review\.json$/)[0]);
   expect(review.data.decision).toMatchObject({ status: "approved", purchaseId: purchase.id });
 });
+
+test("review opens only what needs a look, adds a new product in place, and ticks the shopping list", async ({ page, fake }) => {
+  const milk = product("Meiji Fresh Milk", "2 L", 2000, "ml", "09556001012340");
+  await seed(fake, milk.files);
+  await connect(page);
+  await page.goto("shop/");
+  await page.getByLabel("Add an item").fill("milk");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Mark Meiji Fresh Milk as bought" })).toBeVisible();
+
+  await page.goto("capture/");
+  await page.getByLabel(/Upload image/).setInputFiles(PHOTO);
+  await page.getByRole("button", { name: "Save receipt" }).click();
+  await expect.poll(() => paths(fake, /^inbox\/.*\/(capture\.json|p1\.jpg)$/).length).toBe(2);
+  await runReceiptJob(fake, {
+    documentQuality: { isReceipt: true, legible: true, truncated: false, notes: null },
+    retailer: { name: "NTUC FAIRPRICE CO-OPERATIVE LTD", branch: "Junction 8", uen: null, confidence: 0.99 },
+    transaction: { date: today(), time: null, receiptNumber: "FP 0012346", confidence: 0.99 },
+    lines: [line(1, "Meiji Fresh Milk 2L", 7.9, "09556001012340"), line(2, "KAMPUNG EGGS 10 PCS", 3.2, null)],
+    adjustments: [],
+    tenders: [{ method: "visa", amount: 11.1 }],
+    totals: { subtotal: 11.1, gstMode: "inclusive", gstAmount: 0.92, gstRate: 0.09, total: 11.1, confidence: 0.99 },
+  });
+
+  await page.getByRole("link", { name: "Review this receipt" }).click();
+  await expect(page.getByRole("heading", { name: "Check and correct" })).toBeVisible();
+  await expect(page.getByLabel("Quantity", { exact: true })).toHaveCount(0);
+  await expect(page.locator('li[data-line="1"]').getByRole("button")).toHaveCount(1);
+  const second = page.locator('li[data-line="2"]');
+  await second.getByRole("button", { name: "Find the product" }).click();
+  await second.getByRole("button", { name: "Add as a new product" }).click();
+  await expect(second.getByLabel("Product name")).toHaveValue("Kampung Eggs");
+  await expect(second.getByLabel(/Pack size/)).toHaveValue("10 PCS");
+  await second.getByLabel("Category").selectOption({ label: "Dairy & eggs" });
+  await second.getByRole("button", { name: "Add and use for this line" }).click();
+  await page.getByRole("button", { name: "Approve receipt" }).click();
+  await expect(page.getByRole("heading", { name: "Result" })).toBeVisible();
+
+  await page.goto("shop/");
+  await expect(page.getByText("On your FairPrice receipt")).toBeVisible();
+  await page.getByRole("button", { name: "Put Meiji Fresh Milk back on the list" }).click();
+  await expect(page.getByRole("button", { name: "Mark Meiji Fresh Milk as bought" })).toBeVisible();
+});

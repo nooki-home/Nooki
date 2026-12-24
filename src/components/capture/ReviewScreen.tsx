@@ -7,8 +7,8 @@ import { CheckCircle2, XCircle, Info, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Panel } from "@/components/layout/Screen";
 import { formatSGD } from "@/lib/format";
-import { CHANNEL_LABEL, RULE_LABEL, STATUS_LABEL, STATUS_TONE, formatDateTime } from "@/lib/capture";
-import type { ApprovalCheck, ExtractedLine, Receipt, ReceiptAdjustment } from "@/core/domain/types";
+import { CHANNEL_LABEL, RULE_LABEL, STATUS_LABEL, STATUS_TONE, formatDateTime, isLowConfidence } from "@/lib/capture";
+import type { ApprovalCheck, Receipt, ReceiptAdjustment } from "@/core/domain/types";
 import { linkCls } from "./styles";
 
 export interface AuditNote {
@@ -18,7 +18,6 @@ export interface AuditNote {
 }
 
 const KIND_WORD: Record<string, string> = { product: "No product", fee: "Fee", deposit: "Deposit", other: "Other" };
-const low = (l: ExtractedLine) => Math.min(l.confidence.description, l.confidence.quantity, l.confidence.unitPrice, l.confidence.amount) < 0.8;
 
 /** What the reader saw: status, header as read, and the lines as printed (with the reader's confidence). */
 export function AsExtractedPanel({
@@ -78,7 +77,7 @@ export function AsExtractedPanel({
                     {l.discounts.map((d, i) => (
                       <span key={`${d.label}-${i}`} className="font-num">{d.label}: -{formatSGD(d.amount)}</span>
                     ))}
-                    {low(l) && <span className="font-medium text-warning">Read with low confidence: check this line</span>}
+                    {isLowConfidence(l) && <span className="font-medium text-warning">Read with low confidence: check this line</span>}
                   </div>
                 </li>
               ))}

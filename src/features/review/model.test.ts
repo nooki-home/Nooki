@@ -324,3 +324,17 @@ describe("reject and not-a-duplicate", () => {
     assert.equal(keptDecision(receiptFrom(), audit), undefined);
   });
 });
+
+test("a new product starts from the receipt text, with the pack size split off when there is one", async () => {
+  const { newProductDraft } = await import("./model.ts");
+  assert.deepEqual(newProductDraft("MEIJI FRESH MILK 2L"), { name: "Meiji Fresh Milk", quantityText: "2L" });
+  assert.deepEqual(newProductDraft("PSR EGG 10"), { name: "Psr Egg 10" });
+  assert.deepEqual(newProductDraft("Coke 12 x 330ml"), { name: "Coke", quantityText: "12 x 330ml" });
+});
+
+test("matching a line also matches unmatched lines with the same text, and nothing else", async () => {
+  const { matchLines, newLine } = await import("./model.ts");
+  const line = (lineNo: number, description: string, productId?: string) => ({ ...newLine([]), lineNo, description, productId });
+  const out = matchLines([line(1, "Eggs"), line(2, "EGGS"), line(3, "Milk"), line(4, "Eggs", "other")], 1, "eggs");
+  assert.deepEqual(out.map((l) => l.productId), ["eggs", "eggs", undefined, "other"]);
+});

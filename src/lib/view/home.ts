@@ -6,9 +6,9 @@ import { frequentProducts, monthlySpendByCategory, replenishmentEstimates, retai
 import { monthName } from "../../core/dates.ts";
 import { formatRelative } from "../format.ts";
 import { SPEND_GROUPS } from "../insights.ts";
-import { daysFrom } from "./dates.ts";
 import { productName } from "./names.ts";
 import { productSeries } from "./series.ts";
+import { isRunningOut, isSnoozed } from "./shoppingList.ts";
 import { groceriesMonthToDate } from "./spend.ts";
 import type { PriceHistoryOption } from "@/components/charts/PriceHistoryPicker";
 
@@ -28,7 +28,7 @@ export function homeModel(ds: Dataset) {
   const runningAll = replenishmentEstimates(ds)
     .filter((e) => (e.status === "due" || e.status === "soon") && e.confidence !== "none" && e.nextDueOn)
     .sort((a, b) => (a.nextDueOn ?? "").localeCompare(b.nextDueOn ?? "") || rank[a.confidence] - rank[b.confidence])
-    .filter((e) => daysFrom(ds.today, e.nextDueOn!) <= 3);
+    .filter((e) => isRunningOut(ds, e.nextDueOn) && !isSnoozed(ds, e.productId));
   const running = runningAll.slice(0, MAX_RUNNING);
 
   const review = reviewQueue(ds);

@@ -19,6 +19,7 @@ import { Verdict } from "@/components/tag/Verdict";
 import { PriceWatch } from "@/components/charts/Charts";
 import { ManualPrices } from "@/components/groceries/ManualPrices";
 import { ProductForm } from "@/components/groceries/ProductForm";
+import { AddToList } from "@/components/shop/AddToList";
 import { StarButton } from "@/components/groceries/StarButton";
 import { StoreLinks } from "@/components/groceries/StoreLinks";
 
@@ -70,7 +71,10 @@ export function ProductScreen({ productId }: { productId: string }) {
           <Link href="/groceries" className="inline-flex min-h-11 items-center gap-2 text-[0.9375rem] font-medium underline decoration-accent decoration-2 underline-offset-[0.2em]">
             <ArrowLeft className="size-4" aria-hidden /> All products
           </Link>
-          <StarButton productId={productId} name={title} />
+          <span className="flex items-center gap-1">
+            <AddToList productId={productId} />
+            <StarButton productId={productId} name={title} />
+          </span>
         </div>
       </ScreenHeader>
 

@@ -1,4 +1,4 @@
-import type { ApprovalRuleId, ReceiptStatus } from "@/core/domain/types";
+import type { ApprovalRuleId, ExtractedLine, ReceiptStatus } from "@/core/domain/types";
 
 /** Pure helpers for receipt capture and review (CAP-*, EXT-02, REV-03). No dataset access here. */
 
@@ -108,3 +108,7 @@ export const CHANNEL_LABEL: Record<string, string> = {
 };
 
 export type SampleOutcome = "auto" | "review" | "duplicate";
+
+/** The reader was unsure of some part of the line. */
+export const isLowConfidence = (l: Pick<ExtractedLine, "confidence">): boolean =>
+  Math.min(l.confidence.description, l.confidence.quantity, l.confidence.unitPrice, l.confidence.amount) < 0.8;

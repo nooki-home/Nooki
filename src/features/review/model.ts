@@ -26,6 +26,8 @@ import { buildPurchase } from "../../core/receipts/purchase.ts";
 import { qtyTimesUnitPriceCents, reconcileReview } from "../../core/receipts/reconcile.ts";
 import { normaliseLineText, tokenSimilarity, tokens } from "../../core/receipts/text.ts";
 import type { DedupeRecord, DuplicateResult, ReconciliationCents, ReviewDecision, ReviewHeader } from "../../core/receipts/types.ts";
+import { parsePackText } from "../../core/scrape/pack.ts";
+import { isLowConfidence } from "../../lib/capture.ts";
 import type { RecordData } from "../../core/schema/records.ts";
 
 /** review.json data as the schema has it (header keys may be `null`: cleared by the reviewer). */
@@ -335,6 +337,38 @@ export function searchProducts(query: string, products: readonly ProductOption[]
     hits.push({ p, score: tokenSimilarity(query, p.label) });
   }
   return hits.sort((a, b) => b.score - a.score || a.p.label.localeCompare(b.p.label)).slice(0, limit).map((h) => h.p);
+}
+
+const PACK = /(?:\d{1,4}\s*[x×]\s*)?\d+(?:\.\d+)?\s*(?:kg|g|ml|ltr|litres?|l|pcs?|rolls|s)\b(?:\s*[x×]\s*\d{1,4})?/i;
+
+/** A starting point for a new product from the receipt text: "MEIJI FRESH MILK 2L" is "Meiji Fresh Milk", pack "2L". */
+export function newProductDraft(text: string): { name: string; quantityText?: string } {
+  const pack = PACK.exec(text)?.[0].trim();
+  const good = pack !== undefined && parsePackText(pack) !== null;
+  const name = (good ? text.replace(pack, " ") : text).replace(/\s+/g, " ").trim();
+  // Only shouted text is recased; anything already in mixed case is the way someone wrote it.
+  const cased = name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s(])\p{L}/gu, (c) => c.toUpperCase()) : name;
+  return good ? { name: cased, quantityText: pack } : { name: cased };
+}
+
+/** Match a line to a product, and every other unmatched line with the same text along with it. */
+export function matchLines(lines: readonly LineDraft[], lineNo: number, productId: string): LineDraft[] {
+  const text = normaliseLineText(lines.find((l) => l.lineNo === lineNo)?.description ?? "");
+  return lines.map((l) =>
+    l.lineNo === lineNo || (l.kind === "product" && !l.productId && text !== "" && normaliseLineText(l.description) === text)
+      ? { ...l, productId, identification: MANUAL_MATCH }
+      : l,
+  );
+}
+
+/** Lines whose figures need a look when the screen opens: unsure reading, sums that do not work, or missing parts. */
+export function linesToCheck(receipt: Pick<Receipt, "extractedLines">, draft: Draft, flagged: ReadonlySet<number>): Set<number> {
+  const unsure = new Set(receipt.extractedLines.filter(isLowConfidence).map((l) => l.id));
+  return new Set(
+    draft.lines
+      .filter((l) => flagged.has(l.lineNo) || !l.description.trim() || !l.total.trim() || (l.base?.extractedLineId !== undefined && unsure.has(l.base.extractedLineId)))
+      .map((l) => l.lineNo),
+  );
 }
 
 /** Identification for a product the reviewer chose (exact, by a person: R4 counts it as matched). */

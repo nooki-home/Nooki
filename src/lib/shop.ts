@@ -1,8 +1,9 @@
 /** Pure helpers for the shopping list screen (LIST-*). Every figure comes from selectors over the dataset. */
 import type { Dataset } from "../core/domain/dataset.ts";
 import { replenishmentEstimates, retailerBasketComparison, type BasketComparison } from "../core/selectors/selectors.ts";
-import type { ConfidenceLevel, Id } from "../core/domain/types.ts";
+import type { ConfidenceLevel, Id, IsoDate } from "../core/domain/types.ts";
 import { agoWords, everyDays } from "./view/dates.ts";
+import { GROCERY_CATEGORIES } from "./view/groceryCategories.ts";
 import { packLabel as packLabelOf, productName } from "./view/names.ts";
 
 export interface ListItem {
@@ -14,6 +15,10 @@ export interface ListItem {
   source: "replenishment" | "manual";
   /** Why it is suggested (replenishment items only). */
   reason?: string;
+  /** Estimated day it runs out (suggestions only). */
+  dueOn?: IsoDate;
+  /** Set when a checked receipt, not a tap, marked the item as bought. */
+  boughtFrom?: string;
 }
 
 /** Ids are minted from a counter that only goes up, so removing and re-adding never reuses one. */
@@ -46,17 +51,67 @@ export function suggestedItems(ds: Dataset): ListItem[] {
         checked: false,
         source: "replenishment" as const,
         reason: `${parts[0]}; ${CONFIDENCE_WORDS[e.confidence]}.`,
+        dueOn: e.nextDueOn,
       };
     });
 }
 
-export function searchCatalogue(query: string, ds: Dataset, limit = 6) {
+const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+export interface CatalogueHit {
+  productId: Id;
+  title: string;
+  pack: string;
+  /** Every typed word starts a word of the product, so "ice" is not a strong match for "rice". */
+  strong: boolean;
+}
+
+/** Catalogue products for what was typed: whole-word matches first, then the ones bought most often. */
+export function searchCatalogue(query: string, ds: Dataset, limit = 6): CatalogueHit[] {
   const q = query.trim().toLowerCase();
-  if (q.length < 2) return [];
+  const typed = words(q);
+  if (q.length < 2 || !typed.length) return [];
+  const bought = new Map<Id, number>();
+  for (const p of ds.purchases) for (const l of p.lines) if (l.productId) bought.set(l.productId, (bought.get(l.productId) ?? 0) + 1);
   return ds.products
-    .filter((p) => `${p.brand ?? ""} ${p.name} ${p.variantLabel ?? ""}`.toLowerCase().includes(q))
-    .slice(0, limit)
-    .map((p) => ({ productId: p.id, title: productName(ds, p.id), pack: p.packSize.label }));
+    .flatMap((p) => {
+      const label = `${p.brand ?? ""} ${p.name} ${p.variantLabel ?? ""}`.toLowerCase();
+      const own = words(label);
+      const strong = typed.every((t) => own.some((w) => w.startsWith(t)));
+      return strong || label.includes(q) ? [{ productId: p.id, title: productName(ds, p.id), pack: p.packSize.label, strong }] : [];
+    })
+    .sort((a, b) => Number(b.strong) - Number(a.strong) || (bought.get(b.productId) ?? 0) - (bought.get(a.productId) ?? 0) || a.title.localeCompare(b.title))
+    .slice(0, limit);
+}
+
+export type Entry = { productId: Id; title: string } | { freeText: string; title: string };
+
+/** What Add does with the typed text: "eggs, bread" is two items, and each becomes a known product when one matches. */
+export function parseEntries(text: string, ds: Dataset): Entry[] {
+  return text
+    .split(",")
+    .map((t) => t.trim().slice(0, 200))
+    .filter(Boolean)
+    .map((t) => {
+      const hit = searchCatalogue(t, ds, 1)[0];
+      return hit?.strong ? { productId: hit.productId, title: hit.title } : { freeText: t, title: t };
+    });
+}
+
+/** The order most supermarkets are walked in; anything else comes after, under "Other". */
+const AISLES = ["cat-produce", "cat-meat", "cat-dairy", "cat-bakery", "cat-pantry", "cat-beverages", "cat-household", "cat-personal-care", "cat-baby"];
+
+export function groupByAisle(items: readonly ListItem[], ds: Dataset): Array<{ id: string; name: string; items: ListItem[] }> {
+  const groups = new Map<string, ListItem[]>();
+  for (const i of items) {
+    const cat = i.productId ? ds.products.find((p) => p.id === i.productId)?.categoryId : undefined;
+    const key = cat && AISLES.includes(cat) ? cat : "other";
+    groups.set(key, [...(groups.get(key) ?? []), i]);
+  }
+  return [...AISLES, "other"].flatMap((id) => {
+    const own = groups.get(id);
+    return own ? [{ id, name: GROCERY_CATEGORIES.find((c) => c.id === id)?.name ?? "Other", items: own }] : [];
+  });
 }
 
 export function addProduct(list: ListItem[], productId: Id): ListItem[] {

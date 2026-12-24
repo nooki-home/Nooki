@@ -13,6 +13,7 @@ import { dueWords, everyDays, daysFrom } from "@/lib/view/dates";
 import { homeModel, MAX_CHEAPER } from "@/lib/view/home";
 import { productName, retailerName } from "@/lib/view/names";
 import { shelfTagFor } from "@/lib/view/shelfTag";
+import { AddToList } from "@/components/shop/AddToList";
 import { ShelfTag } from "@/components/tag/ShelfTag";
 import { EmptyNote, Panel, ScreenHeader, Section } from "@/components/layout/Screen";
 import { Verdict } from "@/components/tag/Verdict";
@@ -94,7 +95,12 @@ function Today() {
             {cheaper.length === 0 && <EmptyNote title="No good prices right now" body="Prices below what you usually pay show here." />}
             {cheaper.map(({ r }) => {
               const tag = shelfTagFor(ds, r.productId, r);
-              return tag ? <ShelfTag key={r.id} href={productHref(r.productId)} {...tag} /> : null;
+              return tag ? (
+                <div key={r.id}>
+                  <ShelfTag href={productHref(r.productId)} {...tag} />
+                  <div className="px-4 pb-4"><AddToList productId={r.productId} /></div>
+                </div>
+              ) : null;
             })}
           </div>
           <p className="mt-2.5 text-[0.875rem] text-muted">
@@ -112,8 +118,8 @@ function Today() {
               {running.map((e) => {
                 const d = daysFrom(ds.today, e.nextDueOn!);
                 return (
-                  <li key={e.productId}>
-                    <Link href={productHref(e.productId)} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+                  <li key={e.productId} className="flex items-center pr-2">
+                    <Link href={productHref(e.productId)} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 hover:bg-surface-2">
                       <span className="min-w-0 flex-1">
                         <span className="block text-[1rem] font-semibold leading-snug">{productName(ds, e.productId)}</span>
                         <span className="block text-[0.875rem] text-muted">
@@ -124,6 +130,7 @@ function Today() {
                         {dueWords(e.nextDueOn!, ds.today)}
                       </span>
                     </Link>
+                    <AddToList productId={e.productId} source="replenishment" compact />
                   </li>
                 );
               })}
