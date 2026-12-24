@@ -11,6 +11,8 @@ on:
     branches: [main]
     paths:
       - "inbox/**"
+  schedule:
+    - cron: "7 19 * * *" # 03:07 SGT daily sweep: retries failed or missed reads (about 1 minute when idle)
   workflow_dispatch:
 
 permissions: {}
@@ -21,7 +23,7 @@ concurrency:
 
 env:
   NOOKI_CODE_REPO: nooki-home/Nooki
-  NOOKI_CODE_BRANCH: main
+  NOOKI_CODE_BRANCH: claude/tego-prototype
 
 defaults:
   run:
@@ -217,7 +219,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: receipt-output
-          path: out/rc_*.json
+          # Only answers: an error file written by the model could mark a receipt failed (security review L4).
+          path: |
+            out/rc_*.json
+            !out/*.error.json
           retention-days: 1
           if-no-files-found: ignore
 

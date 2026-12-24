@@ -26,7 +26,7 @@ concurrency:
 
 env:
   NOOKI_CODE_REPO: nooki-home/Nooki
-  NOOKI_CODE_BRANCH: main
+  NOOKI_CODE_BRANCH: claude/tego-prototype
 
 defaults:
   run:

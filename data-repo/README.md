@@ -26,14 +26,14 @@ other workflows, so results never loop.
 
 | Workflow | When | What it does | Token | Secrets |
 |---|---|---|---|---|
-| `receipt-reader.yml` | push to `inbox/**` (a new receipt photo or a retry); manual run | **prepare** picks up to 5 pending receipts (`jobs/receipt-prepare.ts`) and stages only their page images; **read** runs Claude (`anthropics/claude-code-action`, owner's subscription) with only Read and Write to `out/`, no shell, no web, no git; **apply** validates the JSON, reconciles totals, applies the auto-approve rules and commits `receipts/…` (+ purchase, audit, run) (`jobs/receipt-apply.ts`) | prepare, read: `contents: read`; apply: `contents: write` | `CLAUDE_CODE_OAUTH_TOKEN`, only in the Claude step |
+| `receipt-reader.yml` | push to `inbox/**` (a new receipt photo or a retry); daily 03:07 SGT retry sweep; manual run | **prepare** picks up to 5 pending receipts (`jobs/receipt-prepare.ts`) and stages only their page images; **read** runs Claude (`anthropics/claude-code-action`, owner's subscription) with only Read and Write to `out/`, no shell, no web, no git; **apply** validates the JSON, reconciles totals, applies the auto-approve rules and commits `receipts/…` (+ purchase, audit, run) (`jobs/receipt-apply.ts`) | prepare, read: `contents: read`; apply: `contents: write` | `CLAUDE_CODE_OAUTH_TOKEN`, only in the Claude step |
 | `scraper.yml` | nightly 02:17 SGT; manual run with `store` and `probe` | Shelf prices of starred products from enabled stores, politely (robots.txt, 3 s per request, stops on 403/429/bot challenge) (`jobs/scrape.ts`). `probe: true` makes one robots + one page request to one store and writes nothing | scrape: `contents: write`; probe: `contents: read` | none |
 | `alerts.yml` | daily 08:17 SGT; Sunday 18:43 SGT; manual run | Telegram alerts: price drops, running out, warranty, maintenance; weekly digest on Sunday from 18:00 SGT. Quiet 22:00-08:00; never sends the same alert twice (`jobs/alerts.ts`). Exits 0 with run status `not_configured` when the Telegram secrets are missing | `contents: write` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, only in the send step |
 | `barcode-lookup.yml` | push to `lookups/**`; manual run | Looks up unknown barcodes on Open Food Facts and writes `lookups/<gtin14>.result.json` (`jobs/barcode-lookup.ts`) | `contents: write` | none |
 
 Actions minutes (GitHub Free: 2,000 a month for private repos; each job is rounded up to a whole minute):
-receipt-reader ~5 per run (3 jobs), ~40 runs ≈ 200; scraper ~4 × 30 ≈ 120; alerts 1 × (30 + 4) ≈ 34;
-barcode-lookup ≈ 10. About **365 a month (~18%)**. Settings ›
+receipt-reader ~5 per run (3 jobs), ~40 runs ≈ 200, plus the daily sweep ≈ 30; scraper ~4 × 30 ≈ 120; alerts 1 × (30 + 4) ≈ 34;
+barcode-lookup ≈ 10. About **395 a month (~20%)**. Settings ›
 System in the app shows the minutes used.
 
 ## Owner setup
@@ -42,7 +42,7 @@ System in the app shows the minutes used.
    to run otherwise, and so does the app).
 2. Copy this folder's contents into it (keep `.github/`) and push to `main`.
 3. Put the Nooki release commit in `.github/nooki-code.txt`: the full 40-character SHA of a commit on the
-   `main` branch of `nooki-home/Nooki` whose CI passed (the jobs refuse any other commit). Protect `main` in
+   `claude/tego-prototype` branch (the default) of `nooki-home/Nooki` whose CI passed (the jobs refuse any other commit). Protect that branch in
    that repo (no force pushes, no deletion) so a release commit cannot be replaced. Bump it yourself on each release; the jobs run exactly that code.
 4. Settings › Secrets and variables › Actions › New repository secret:
    - `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` on your computer (Claude Pro or Max) and paste the

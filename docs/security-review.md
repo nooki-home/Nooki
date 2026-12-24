@@ -56,7 +56,7 @@ a step refuses the run unless the SHA is an ancestor of `origin/main`:
 git -C nooki merge-base --is-ancestor "$NOOKI_CODE_SHA" "refs/remotes/origin/${NOOKI_CODE_BRANCH}"
 ```
 
-`NOOKI_CODE_BRANCH: main` is set in each workflow's `env`. If the SHA is missing or there is any git error, the
+`NOOKI_CODE_BRANCH: claude/tego-prototype` (the Nooki default branch; it has no `main`) is set in each workflow's `env`. If the SHA is missing or there is any git error, the
 run fails closed. Probe: in a throwaway upstream with `main` and a side branch, the step passed the `main` commit
 and refused the side commit and an unknown SHA. `data-repo/README.md` step 3 and architecture S5 now say this.
 
@@ -64,7 +64,7 @@ and refused the side commit and an unknown SHA. `data-repo/README.md` step 3 and
 `fetch-depth: 0`, `persist-credentials: false`, and the guard as the next step, before any `npm ci` or
 `node … nooki/`. It counts all 6 checkouts. Run against the old workflows, the test fails.
 
-**Owner:** protect `main` on `nooki-home/Nooki` (no force push, no deletion). Only org members can push there.
+**Owner:** protect `claude/tego-prototype` (the default branch) on `nooki-home/Nooki` (no force push, no deletion). Only org members can push there.
 
 ## Medium
 

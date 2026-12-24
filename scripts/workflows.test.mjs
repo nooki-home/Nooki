@@ -66,7 +66,7 @@ test("data-repo: every Nooki checkout has full history and is followed by the ma
   let checkouts = 0;
   for (const name of ymls(DATA)) {
     const text = read(DATA, name);
-    assert.match(text, /\n {2}NOOKI_CODE_BRANCH: main\n/, `${name}: NOOKI_CODE_BRANCH`);
+    assert.match(text, /\n {2}NOOKI_CODE_BRANCH: claude\/tego-prototype\n/, `${name}: NOOKI_CODE_BRANCH`);
     for (const job of jobs(text)) {
       const i = job.steps.findIndex(isNookiCheckout);
       const firstRun = job.steps.findIndex(runsNookiCode);
