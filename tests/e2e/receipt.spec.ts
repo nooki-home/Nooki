@@ -1,0 +1,58 @@
+import path from "node:path";
+import { connect, paths, product, repoJson, seed, today } from "./fixtures/data.ts";
+import { runReceiptJob } from "./fixtures/receiptJob.ts";
+import { expect, test } from "./fixtures/test.ts";
+
+const PHOTO = path.join(__dirname, "../../public/icon-512.png");
+const sure = { description: 0.99, quantity: 0.99, unitPrice: 0.99, amount: 0.99 };
+const line = (lineNo: number, description: string, amount: number, barcode: string | null) => ({
+  lineNo, rawText: description.toUpperCase(), description, barcode, quantity: 1, quantityUnit: "each",
+  unitPrice: amount, amount, discounts: [], isNonProduct: false, confidence: sure,
+});
+
+test("capture, review and approve a receipt, writing the purchase and audit to the repo", async ({ page, fake }) => {
+  const milk = product("Meiji Fresh Milk", "2 L", 2000, "ml", "09556001012340");
+  const eggs = product("Pasar Fresh Eggs", "10 pcs", 10, "unit");
+  await seed(fake, { ...milk.files, ...eggs.files });
+  await connect(page);
+
+  await page.goto("capture/");
+  await page.getByLabel(/Upload image/).setInputFiles(PHOTO);
+  await page.getByRole("button", { name: "Save receipt" }).click();
+  await expect(page.getByText("Reading your receipt…")).toBeVisible();
+  await expect.poll(() => paths(fake, /^inbox\/.*\/(capture\.json|p1\.jpg)$/).length).toBe(2);
+  const receiptId = paths(fake, /capture\.json$/)[0].split("/")[2];
+
+  // The second line matches no product, so the job sends the receipt to review.
+  const decisions = await runReceiptJob(fake, {
+    documentQuality: { isReceipt: true, legible: true, truncated: false, notes: null },
+    retailer: { name: "NTUC FAIRPRICE CO-OPERATIVE LTD", branch: "Junction 8", uen: null, confidence: 0.99 },
+    transaction: { date: today(), time: "00:01", receiptNumber: "FP 0012345", confidence: 0.99 },
+    lines: [line(1, "Meiji Fresh Milk 2L", 7.9, "09556001012340"), line(2, "PSR EGG 10", 3.2, null)],
+    adjustments: [],
+    tenders: [{ method: "visa", amount: 11.1 }],
+    totals: { subtotal: 11.1, gstMode: "inclusive", gstAmount: 0.92, gstRate: 0.09, total: 11.1, confidence: 0.99 },
+  });
+  expect(decisions).toEqual(["needs_review"]);
+  expect(paths(fake, /^purchases\//)).toEqual([]);
+
+  // The app polls the receipt's result folder and shows the outcome without a reload.
+  await page.getByRole("link", { name: "Review this receipt" }).click();
+  await expect(page.getByRole("heading", { name: "Check and correct" })).toBeVisible();
+  const second = page.locator('li[data-line="2"]');
+  await second.getByRole("button", { name: "Find the product" }).click();
+  await second.getByLabel("Search the catalogue").fill("eggs");
+  await second.getByRole("button", { name: "Pasar Fresh Eggs" }).click();
+  await page.getByRole("button", { name: "Approve receipt" }).click();
+  await expect(page.getByRole("heading", { name: "Result" })).toBeVisible();
+
+  await expect.poll(() => paths(fake, /^(purchases|audit)\/|review\.json$/).length).toBe(3);
+  const purchasePath = paths(fake, /^purchases\//)[0];
+  const purchase = repoJson<{ total: number; receiptId: string; approvedVia: string; lines: Array<{ productId: string }> }>(fake, purchasePath);
+  expect(purchase.data).toMatchObject({ total: 11.1, receiptId, approvedVia: "member" });
+  expect(purchase.data.lines.map((l) => l.productId)).toEqual([milk.id, eggs.id]);
+  const audit = repoJson<{ recordId: string; action: string }>(fake, paths(fake, /^audit\//)[0]);
+  expect(audit.data).toMatchObject({ recordId: receiptId, action: "approve" });
+  const review = repoJson<{ decision: { status: string; purchaseId: string } }>(fake, paths(fake, /review\.json$/)[0]);
+  expect(review.data.decision).toMatchObject({ status: "approved", purchaseId: purchase.id });
+});

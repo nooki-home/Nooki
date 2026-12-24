@@ -51,3 +51,8 @@ next-env.d.ts
 /.impeccable/questions/
 /.impeccable/mocks/
 .claude/worktrees/
+
+# end-to-end test output
+/test-results/
+/playwright-report/
+/blob-report/
