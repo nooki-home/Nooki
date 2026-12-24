@@ -1,0 +1,414 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Loader2, Plus, Trash2, Search, CheckCircle2 } from "lucide-react";
+import type { Dataset } from "@/core/domain/dataset";
+import type { LineKind, Receipt, ReceiptAdjustmentKind } from "@/core/domain/types";
+import { centsToNumber } from "@/core/money";
+import { newId, isId } from "@/core/ids";
+import { parseIsoTimestamp, toSgtIso } from "@/core/dates";
+import { Panel } from "@/components/layout/Screen";
+import { ChecksList } from "@/components/capture/ReviewScreen";
+import { inputCls, labelCls, primaryBtn, secondaryBtn, smallLabelCls, textBtn, SAMPLE_READ_ONLY } from "@/components/capture/styles";
+import { formatSGD } from "@/lib/format";
+import type { NookiStore } from "@/storage/store";
+import {
+  draftFromReceipt,
+  draftToCopy,
+  keptDecision,
+  liveChecks,
+  MANUAL_MATCH,
+  newLine,
+  notDuplicateOf,
+  planApproval,
+  planDecision,
+  productLabel,
+  recomputeLineTotal,
+  reviewData,
+  searchProducts,
+  type Draft,
+  type LineDraft,
+  type ProductOption,
+} from "./model";
+import { saveReview, writeApproval, writeDecision } from "./actions";
+
+const KIND_LABEL: Record<LineKind, string> = { product: "Product", fee: "Fee (bag, delivery)", deposit: "Deposit", other: "Other" };
+const ADJ_LABEL: Record<ReceiptAdjustmentKind, string> = { receipt_discount: "Receipt discount", voucher_discount: "Voucher", service_charge: "Service charge", rounding: "Rounding" };
+const SOURCE_WORDS: Record<string, string> = {
+  barcode_off: "barcode lookup", barcode_cache: "barcode on file", barcode_paid: "barcode lookup", receipt_alias: "learned from earlier receipts",
+  receipt_fuzzy: "similar name", llm_suggested: "reader's suggestion", manual: "chosen by you", scraper_listing: "store listing",
+};
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+const money = (c: number) => formatSGD(centsToNumber(c));
+
+type Save = { state: "idle" | "saving" | "saved" | "blocked" | "error"; message?: string };
+
+export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receipt; ds: Dataset; store: NookiStore<Dataset> | null; readOnly: boolean }) {
+  const uid = useId();
+  // The receipt as it was when the screen opened: the working copy is built against it, so the store's own
+  // refresh after each save does not count as a new edit.
+  const [base] = useState(receipt);
+  const [draft, setDraft] = useState<Draft>(() => draftFromReceipt(receipt));
+  const [edited, setEdited] = useState(false);
+  const [ack, setAck] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ copy: unknown; error: string | null }>({ copy: null, error: null });
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [dupReason, setDupReason] = useState("");
+  const [searchFor, setSearchFor] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const decided = useRef(false);
+
+  const products: ProductOption[] = useMemo(() => ds.products.map((p) => ({ id: p.id, label: productLabel(p) })), [ds.products]);
+  const labelOf = (id?: string) => products.find((p) => p.id === id)?.label;
+  const known = useMemo(() => new Set(ds.products.map((p) => p.id)), [ds.products]);
+  const nowMs = parseIsoTimestamp(ds.now) ?? 0;
+  const copy = useMemo(() => draftToCopy(draft, base), [draft, base]);
+  const notDup = notDuplicateOf(receipt);
+  const checks = useMemo(
+    () => liveChecks(base, copy, { receipts: ds.receipts, knownProductIds: known, nowMs, notDuplicateOf: notDup }),
+    [base, copy, ds.receipts, known, nowMs, notDup],
+  );
+  const failed = checks.d15.checks.filter((c) => !c.passed);
+  const rec = checks.reconciliation;
+  const actor = ds.members.find((m) => m.status === "active" && isId(m.userId))?.userId;
+  const problemFields = new Set(copy.problems.map((p) => p.field));
+
+  // Edits are saved to review.json (the full working copy) a moment after typing stops.
+  useEffect(() => {
+    if (!edited || readOnly || !store || copy.problems.length) return;
+    const t = setTimeout(() => {
+      if (decided.current) return;
+      saveReview(store, reviewData(receipt.id, copy, keptDecision(receipt, ds.audit)))
+        .then(() => setSaved({ copy, error: null }))
+        .catch((e: unknown) => setSaved({ copy, error: e instanceof Error ? e.message : "Could not save." }));
+    }, 900);
+    return () => clearTimeout(t);
+    // Only a change of the working copy saves; a dataset refresh does not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copy, edited]);
+  const save: Save = !edited
+    ? { state: "idle" }
+    : copy.problems.length
+      ? { state: "blocked", message: "Not saved yet: fix the fields marked below." }
+      : saved.copy !== copy
+        ? { state: "saving" }
+        : saved.error
+          ? { state: "error", message: saved.error }
+          : { state: "saved" };
+
+  const change = (fn: (d: Draft) => Draft) => {
+    setDraft(fn);
+    setEdited(true);
+    setAck(false);
+    setError(null);
+  };
+  const setLine = (lineNo: number, patch: Partial<LineDraft>, recompute = false) =>
+    change((d) => ({
+      ...d,
+      lines: d.lines.map((l) => {
+        if (l.lineNo !== lineNo) return l;
+        const next = { ...l, ...patch };
+        if (recompute) {
+          const t = recomputeLineTotal(next);
+          if (t !== null) next.total = t;
+        }
+        return next;
+      }),
+    }));
+
+  const disabled = readOnly || busy || !store;
+
+  async function run(fn: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      decided.current = false;
+      setError(e instanceof Error ? e.message : "Something went wrong; nothing was changed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function approve() {
+    if (!store) return;
+    void run(async () => {
+      // R3 again with the receipts as they are now: another copy may have arrived since the screen opened.
+      const now = store.dataset();
+      const fresh = liveChecks(base, copy, {
+        receipts: now.receipts, knownProductIds: new Set(now.products.map((p) => p.id)), nowMs: parseIsoTimestamp(now.now) ?? nowMs, notDuplicateOf: notDup,
+      });
+      const shown = new Set(failed.map((c) => c.rule));
+      const surprise = fresh.d15.checks.find((c) => !c.passed && !shown.has(c.rule));
+      if (surprise) throw new Error(`A check changed just now: ${surprise.detail ?? surprise.rule}. Look at the checks again before approving.`);
+      const at = Date.now();
+      const plan = planApproval({
+        receipt: { ...base, status: receipt.status }, copy, checks: fresh, acknowledged: ack, products: now.products, aliases: now.aliases, at: toSgtIso(at), actorMemberId: actor,
+        ids: { purchaseId: newId("pu", at), auditId: newId("au", at), newAliasId: () => newId("al", at) },
+      });
+      if (!plan.ok) throw new Error(plan.message);
+      decided.current = true;
+      await writeApproval(store, plan);
+    });
+  }
+
+  function decide(status: "rejected" | "not_duplicate", reason: string) {
+    if (!store) return;
+    void run(async () => {
+      const at = Date.now();
+      const plan = planDecision({ receipt, copy, status, reason, auditId: newId("au", at), at: toSgtIso(at), actorMemberId: actor });
+      if (!plan.ok) throw new Error(plan.message);
+      decided.current = status === "rejected";
+      await writeDecision(store, plan);
+    });
+  }
+
+  const r1 = failed.find((c) => c.rule === "R1_total_reconciles");
+  const others = failed.length - 1;
+  const ackText =
+    r1 && rec.difference !== undefined && rec.blockers.length === 0
+      ? `Totals differ by ${money(Math.abs(rec.difference))}${others > 0 ? ` and ${others} more ${others === 1 ? "check has" : "checks have"} not passed` : ""}. Approve anyway`
+      : `${failed.length} ${failed.length === 1 ? "check has" : "checks have"} not passed. Approve anyway`;
+  const lineWarnings = rec.lineFlags.map((f) => `Line ${draft.lines.findIndex((l) => l.lineNo === f.lineNo) + 1}: quantity × price is ${money(f.expected)}, the amount is ${money(f.actual)} before discount.`);
+  if (rec.gstPlausible === false && draft.gstMode === "inclusive") lineWarnings.push("The GST amount is not about 9/109 of the total. GST-inclusive receipts are only warned about, not blocked.");
+
+  const fieldProps = (field: string) => ({ "aria-invalid": problemFields.has(field) || undefined });
+
+  return (
+    <div className="space-y-4">
+      {readOnly && <Panel><p className="text-[0.9375rem] text-muted">{SAMPLE_READ_ONLY}</p></Panel>}
+
+      <Panel>
+        <h3 className="text-[1.125rem]">Store and date</h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor={`${uid}-store`} className={labelCls}>Store</label>
+            <select id={`${uid}-store`} value={draft.retailerId} disabled={disabled} onChange={(e) => change((d) => ({ ...d, retailerId: e.target.value }))} className={inputCls}>
+              <option value="">Choose a store</option>
+              {ds.retailers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`${uid}-branch`} className={labelCls}>Branch (optional)</label>
+            <input id={`${uid}-branch`} value={draft.storeLabel} disabled={disabled} onChange={(e) => change((d) => ({ ...d, storeLabel: e.target.value }))} className={inputCls} />
+          </div>
+          <div>
+            <label htmlFor={`${uid}-date`} className={labelCls}>Date</label>
+            <input id={`${uid}-date`} type="date" value={draft.date} max={ds.today} disabled={disabled} {...fieldProps("date")} onChange={(e) => change((d) => ({ ...d, date: e.target.value }))} className={inputCls} />
+          </div>
+          <div>
+            <label htmlFor={`${uid}-time`} className={labelCls}>Time (optional)</label>
+            <input id={`${uid}-time`} type="time" value={draft.time} disabled={disabled} {...fieldProps("time")} onChange={(e) => change((d) => ({ ...d, time: e.target.value }))} className={inputCls} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor={`${uid}-no`} className={labelCls}>Receipt number (optional)</label>
+            <input id={`${uid}-no`} value={draft.receiptNumber} disabled={disabled} onChange={(e) => change((d) => ({ ...d, receiptNumber: e.target.value }))} className={`${inputCls} font-num`} />
+          </div>
+        </div>
+      </Panel>
+
+      <Panel>
+        <h3 className="text-[1.125rem]">Lines</h3>
+        {draft.lines.length === 0 && <p className="mt-2 text-[0.9375rem] text-muted">No lines yet. Add each item and its amount as printed.</p>}
+        <ul className="mt-2 divide-y divide-hairline">
+          {draft.lines.map((l, i) => {
+            const n = i + 1;
+            const f = (k: string) => `line${l.lineNo}.${k}`;
+            const suggestion = l.base?.suggestions[0];
+            const results = searchFor === l.lineNo ? searchProducts(query, products) : [];
+            return (
+              <li key={l.lineNo} className="py-3" data-line={n}>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+                  <div className="min-w-0">
+                    <label htmlFor={`${uid}-d${l.lineNo}`} className={smallLabelCls}>Line {n}</label>
+                    <input id={`${uid}-d${l.lineNo}`} value={l.description} disabled={disabled} {...fieldProps(f("description"))} onChange={(e) => setLine(l.lineNo, { description: e.target.value })} className={inputCls} placeholder="What was bought" />
+                  </div>
+                  <button type="button" aria-label={`Remove line ${n}`} disabled={disabled} onClick={() => change((d) => ({ ...d, lines: d.lines.filter((x) => x.lineNo !== l.lineNo) }))} className="inline-flex size-11 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40">
+                    <Trash2 aria-hidden className="size-4" />
+                  </button>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  <div className="col-span-2 sm:col-span-1">
+                    <label htmlFor={`${uid}-k${l.lineNo}`} className={smallLabelCls}>Kind</label>
+                    <select id={`${uid}-k${l.lineNo}`} value={l.kind} disabled={disabled} onChange={(e) => setLine(l.lineNo, { kind: e.target.value as LineKind })} className={inputCls}>
+                      {(Object.keys(KIND_LABEL) as LineKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor={`${uid}-q${l.lineNo}`} className={smallLabelCls}>Quantity</label>
+                    <input id={`${uid}-q${l.lineNo}`} inputMode="decimal" value={l.qty} disabled={disabled} {...fieldProps(f("qty"))} onChange={(e) => setLine(l.lineNo, { qty: e.target.value }, true)} className={`${inputCls} font-num`} />
+                  </div>
+                  <div>
+                    <label htmlFor={`${uid}-u${l.lineNo}`} className={smallLabelCls}>Price each (S$)</label>
+                    <input id={`${uid}-u${l.lineNo}`} inputMode="decimal" value={l.unitPrice} disabled={disabled} {...fieldProps(f("unitPrice"))} onChange={(e) => setLine(l.lineNo, { unitPrice: e.target.value }, true)} className={`${inputCls} font-num`} />
+                  </div>
+                  <div>
+                    <label htmlFor={`${uid}-x${l.lineNo}`} className={smallLabelCls}>Discount (S$)</label>
+                    <input id={`${uid}-x${l.lineNo}`} inputMode="decimal" value={l.discount} disabled={disabled} {...fieldProps(f("discount"))} onChange={(e) => setLine(l.lineNo, { discount: e.target.value }, true)} className={`${inputCls} font-num`} />
+                  </div>
+                  <div>
+                    <label htmlFor={`${uid}-t${l.lineNo}`} className={smallLabelCls}>Amount (S$)</label>
+                    <input id={`${uid}-t${l.lineNo}`} inputMode="decimal" value={l.total} disabled={disabled} {...fieldProps(f("total"))} onChange={(e) => setLine(l.lineNo, { total: e.target.value })} className={`${inputCls} font-num`} />
+                  </div>
+                </div>
+                {l.kind === "product" && (
+                  <div className="mt-2">
+                    <p className="text-[0.875rem] text-text">
+                      Product: <span className="font-medium">{labelOf(l.productId) ?? "none yet"}</span>
+                      {l.productId && l.identification && (
+                        <span className="text-muted">, {SOURCE_WORDS[l.identification.source] ?? l.identification.source}{l.identification.source === "manual" ? "" : `, ${pct(l.identification.confidence)} sure`}</span>
+                      )}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-4">
+                      {!l.productId && suggestion && labelOf(suggestion.productId) && (
+                        <button type="button" disabled={disabled} onClick={() => setLine(l.lineNo, { productId: suggestion.productId, identification: MANUAL_MATCH })} className={textBtn}>
+                          Use {labelOf(suggestion.productId)} ({pct(suggestion.confidence)} similar name)
+                        </button>
+                      )}
+                      <button type="button" disabled={disabled} aria-expanded={searchFor === l.lineNo} onClick={() => { setSearchFor(searchFor === l.lineNo ? null : l.lineNo); setQuery(""); }} className={textBtn}>
+                        <Search aria-hidden className="size-4" /> {l.productId ? "Change product" : "Find the product"}
+                      </button>
+                      {l.productId && (
+                        <button type="button" disabled={disabled} onClick={() => setLine(l.lineNo, { productId: undefined, identification: undefined })} className={textBtn}>Clear match</button>
+                      )}
+                    </div>
+                    {searchFor === l.lineNo && (
+                      <div className="mt-2">
+                        <label htmlFor={`${uid}-s${l.lineNo}`} className={smallLabelCls}>Search the catalogue</label>
+                        <input id={`${uid}-s${l.lineNo}`} type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} className={inputCls} placeholder="Brand or name" />
+                        {query.trim() && (
+                          <ul className="mt-1 divide-y divide-hairline border-y border-hairline" aria-label="Matching products">
+                            {results.length === 0 && <li className="py-2 text-[0.875rem] text-muted">No product matches. Products are added from Groceries.</li>}
+                            {results.map((p) => (
+                              <li key={p.id}>
+                                <button type="button" onClick={() => { setLine(l.lineNo, { productId: p.id, identification: MANUAL_MATCH }); setSearchFor(null); }} className="flex min-h-11 w-full items-center px-2 text-left text-[0.9375rem] text-text hover:bg-surface-2">
+                                  {p.label}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        <p className="mt-1 text-[0.8125rem] text-muted">Your choice is remembered for this store&rsquo;s receipt text when you approve.</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <button type="button" disabled={disabled} onClick={() => change((d) => ({ ...d, lines: [...d.lines, newLine(d.lines)] }))} className={`${textBtn} mt-2`}>
+          <Plus aria-hidden className="size-4" /> Add a line
+        </button>
+      </Panel>
+
+      <Panel>
+        <h3 className="text-[1.125rem]">Totals</h3>
+        {draft.adjustments.length > 0 && (
+          <ul className="mt-2 space-y-2">
+            {draft.adjustments.map((a) => (
+              <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-end gap-2">
+                <p className="pb-3 text-[0.9375rem] text-text">{a.label} <span className="text-muted">({ADJ_LABEL[a.kind]})</span></p>
+                <div>
+                  <label htmlFor={`${uid}-a-${a.id}`} className={smallLabelCls}>Amount (S$)</label>
+                  <input id={`${uid}-a-${a.id}`} inputMode="decimal" value={a.amount} disabled={disabled} {...fieldProps(`adj.${a.id}`)} onChange={(e) => change((d) => ({ ...d, adjustments: d.adjustments.map((x) => (x.id === a.id ? { ...x, amount: e.target.value } : x)) }))} className={`${inputCls} font-num`} />
+                </div>
+                <button type="button" aria-label={`Remove ${a.label}`} disabled={disabled} onClick={() => change((d) => ({ ...d, adjustments: d.adjustments.filter((x) => x.id !== a.id) }))} className="inline-flex size-11 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40">
+                  <Trash2 aria-hidden className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div>
+            <label htmlFor={`${uid}-total`} className={labelCls}>Printed total (S$)</label>
+            <input id={`${uid}-total`} inputMode="decimal" value={draft.printedTotal} disabled={disabled} {...fieldProps("printedTotal")} onChange={(e) => change((d) => ({ ...d, printedTotal: e.target.value }))} className={`${inputCls} font-num`} />
+          </div>
+          <div>
+            <label htmlFor={`${uid}-gstm`} className={labelCls}>GST</label>
+            <select id={`${uid}-gstm`} value={draft.gstMode} disabled={disabled} onChange={(e) => change((d) => ({ ...d, gstMode: e.target.value as Draft["gstMode"] }))} className={inputCls}>
+              <option value="">Not shown</option>
+              <option value="inclusive">Included in prices</option>
+              <option value="exclusive">Added on top</option>
+              <option value="absent">No GST</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`${uid}-gst`} className={labelCls}>GST amount (S$)</label>
+            <input id={`${uid}-gst`} inputMode="decimal" value={draft.gstAmount} disabled={disabled || draft.gstMode === "absent" || draft.gstMode === ""} {...fieldProps("gstAmount")} onChange={(e) => change((d) => ({ ...d, gstAmount: e.target.value }))} className={`${inputCls} font-num`} />
+          </div>
+        </div>
+        <dl className="mt-3 space-y-1 border-t border-hairline pt-2 text-[0.9375rem]" aria-label="Totals worked out">
+          <div className="flex justify-between gap-3"><dt className="text-muted">Lines (after line discounts)</dt><dd className="font-num text-text">{money(rec.linesTotal)}</dd></div>
+          {rec.adjustmentsTotal !== 0 && <div className="flex justify-between gap-3"><dt className="text-muted">Receipt adjustments</dt><dd className="font-num text-text">{money(rec.adjustmentsTotal)}</dd></div>}
+          {rec.gstAdded !== 0 && <div className="flex justify-between gap-3"><dt className="text-muted">GST added</dt><dd className="font-num text-text">{money(rec.gstAdded)}</dd></div>}
+          <div className="flex justify-between gap-3"><dt className="font-medium text-text">Adds up to</dt><dd className="font-num font-medium text-text" data-testid="computed-total">{money(rec.computedTotal)}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted">Printed total</dt><dd className="font-num text-text">{rec.printedTotal !== undefined ? money(rec.printedTotal) : "Not entered"}</dd></div>
+          {rec.difference !== undefined && rec.difference !== 0 && (
+            <div className="flex justify-between gap-3"><dt className="text-muted">Difference</dt><dd className="font-num font-medium text-negative">{money(Math.abs(rec.difference))}</dd></div>
+          )}
+        </dl>
+      </Panel>
+
+      <ChecksList checks={checks.d15.checks} warnings={lineWarnings} note={checks.duplicateOverridden ? "You marked this receipt as not a duplicate of the receipt it matches; that match no longer counts against it." : undefined} />
+
+      {copy.problems.length > 0 && (
+        <Panel>
+          <p className="text-[0.9375rem] font-medium text-text">Fix these to save:</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[0.875rem] text-negative">
+            {copy.problems.map((p) => <li key={p.field}>{p.message}</li>)}
+          </ul>
+        </Panel>
+      )}
+
+      <Panel>
+        {failed.length > 0 && (
+          <label className="mb-3 flex min-h-11 items-start gap-3 text-[0.9375rem] text-text">
+            <input type="checkbox" checked={ack} disabled={disabled} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent-2)]" />
+            <span>{ackText}. This is recorded with the receipt.</span>
+          </label>
+        )}
+        <div className="flex flex-wrap gap-3">
+          <button type="button" disabled={disabled || (failed.length > 0 && !ack) || copy.problems.length > 0} onClick={approve} className={primaryBtn}>
+            {busy && <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+            {failed.length > 0 ? "Approve anyway" : "Approve receipt"}
+          </button>
+          <button type="button" disabled={disabled} onClick={() => setRejecting((v) => !v)} aria-expanded={rejecting} className={secondaryBtn}>Reject receipt</button>
+        </div>
+        {failed.length > 0 && !ack && <p className="mt-2 text-[0.875rem] text-muted">Correct the receipt until every check passes, or tick the box to approve it as it is.</p>}
+        {rejecting && (
+          <div className="mt-3">
+            <label htmlFor={`${uid}-rej`} className={labelCls}>Reason for rejecting</label>
+            <input id={`${uid}-rej`} value={rejectReason} disabled={disabled} onChange={(e) => setRejectReason(e.target.value)} className={inputCls} />
+            <p className="mt-1 text-[0.8125rem] text-muted">The photo and what was read are kept. No purchase is created.</p>
+            <button type="button" disabled={disabled || !rejectReason.trim()} onClick={() => decide("rejected", rejectReason)} className={`${secondaryBtn} mt-2 text-negative`}>Confirm rejection</button>
+          </div>
+        )}
+        {receipt.status === "duplicate" && (
+          <div className="mt-4 border-t border-hairline pt-3">
+            <p className="text-[0.9375rem] font-medium text-text">Not a copy?</p>
+            <label htmlFor={`${uid}-dup`} className={smallLabelCls}>Why is it a different receipt?</label>
+            <input id={`${uid}-dup`} value={dupReason} disabled={disabled} onChange={(e) => setDupReason(e.target.value)} className={inputCls} />
+            <button type="button" disabled={disabled || !dupReason.trim()} onClick={() => decide("not_duplicate", dupReason)} className={`${secondaryBtn} mt-2`}>Mark as not a duplicate</button>
+          </div>
+        )}
+        <div className="mt-3 min-h-5 text-[0.875rem]" aria-live="polite">
+          {error ? (
+            <p role="alert" className="text-negative">{error}</p>
+          ) : save.state === "saving" ? (
+            <p className="text-muted">Saving…</p>
+          ) : save.state === "saved" ? (
+            <p className="flex items-center gap-1 text-muted"><CheckCircle2 aria-hidden className="size-4 text-positive" /> Changes saved on this device.</p>
+          ) : save.state === "blocked" || save.state === "error" ? (
+            <p className="text-negative">{save.message}</p>
+          ) : null}
+        </div>
+      </Panel>
+    </div>
+  );
+}

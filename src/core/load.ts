@@ -360,6 +360,8 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
       approvedAt,
       rejectedReason: status === "rejected" ? rev?.decision?.reason : undefined,
       createdAt: g.capture?.capturedAt ?? idTimeIso(id),
+      pages: g.capture ? g.capture.pages.map((p) => ({ path: p.path, mimeType: p.mimeType, byteSize: p.byteSize, sha256: p.sha256 })) as Receipt["pages"] : undefined,
+      readRequest: g.capture ? Math.max(1, ...g.retries, ...g.extractions.map((e) => e.n)) : undefined,
     }) as Receipt;
   }).sort(byId);
 

@@ -1,7 +1,7 @@
-import { ReceiptReviewRoute } from "@/features/capture/ReceiptReviewRoute";
+import { ReviewRoute } from "@/features/review/ReviewScreen";
 
 export const metadata = { title: "Review receipt" };
 
 export default function Page() {
-  return <ReceiptReviewRoute />;
+  return <ReviewRoute />;
 }

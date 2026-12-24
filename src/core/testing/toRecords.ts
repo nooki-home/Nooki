@@ -293,6 +293,9 @@ export function sampleToRecords(sample: Dataset): SampleRecords {
     put("receipt.capture", p("receipt.capture", { receiptId: r.id }), r.id, {
       receiptId: r.id, captureChannel: r.captureChannel, pages: page ? [page] : [], capturedAt: r.createdAt,
     });
+    // The loader hands the capture's pages and the read request number (1: one capture, at most extraction-1) back.
+    (r as Json).pages = page ? [clone(page)] : [];
+    (r as Json).readRequest = 1;
     if (r.latestExtraction && r.status !== "processing") {
       const { parsed: _p, ...run } = r.latestExtraction as Json;
       void _p;
