@@ -80,6 +80,16 @@ export function Panel({ children, flush = false, className }: { children: React.
   return <div className={clsx("sheet flex flex-col", !flush && "p-4", className)}>{children}</div>;
 }
 
+/** Something seldom needed, closed until asked for. The content brings its own Panel. */
+export function Fold({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details open={open}>
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 border-b border-hairline text-[1rem] font-medium text-text before:content-['+'] [details[open]>&]:before:content-['−']">{title}</summary>
+      <div className="pt-3">{children}</div>
+    </details>
+  );
+}
+
 /** Empty state inside a sheet: what belongs here and the one action that fills it. */
 export function EmptyNote({ title, body, action }: { title: string; body: string; action?: { href: string; label: string } }) {
   return (

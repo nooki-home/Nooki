@@ -2,7 +2,9 @@
 
 import { assetHref } from "@/lib/view/routes";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { useState } from "react";
+import { ChevronRight, Plus } from "lucide-react";
+import { secondary } from "@/components/groceries/styles";
 import { useDataset } from "@/components/data/StoreProvider";
 import { formatDate, formatSGD } from "@/lib/format";
 import { assetName, nextReminder, warrantyState } from "@/lib/appliances";
@@ -13,15 +15,26 @@ import { AssetForm } from "./AssetForm";
 
 export function AssetsScreen() {
   const ds = useDataset();
-  const assets = ds.assets;
+  const [adding, setAdding] = useState(false);
+  // What needs doing soonest comes first; appliances with nothing due keep their order after it.
+  const due = (a: (typeof ds.assets)[number]) => nextReminder(a)?.dueOn ?? "9999";
+  const assets = [...ds.assets].sort((a, b) => due(a).localeCompare(due(b)));
   return (
     <>
-      <ScreenHeader title="Asset register" subline="Appliances you own, with warranty and upkeep.">
-        <p className="text-[0.9375rem]"><Link href="/appliances" className="hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em]">Back to appliances</Link></p>
+      <ScreenHeader title="Appliances" subline="Warranties, servicing and papers for what you own.">
+        <button type="button" aria-expanded={adding} onClick={() => setAdding((a) => !a)} className={secondary}>
+          <Plus className="size-5" aria-hidden /> Add an appliance
+        </button>
       </ScreenHeader>
+      {adding && (
+        <section className="mb-9 max-w-2xl">
+          <h2 className="mb-3 text-[1.5rem] leading-tight">New appliance</h2>
+          <AssetForm />
+        </section>
+      )}
       <div className="sheet">
         {assets.length === 0 ? (
-          <EmptyNote title="Nothing registered yet" body="Add an appliance you own below, or mark a model as bought." />
+          <EmptyNote title="Nothing registered yet" body="Add an appliance you own to keep its warranty, servicing and papers here." />
         ) : (
           <ul className="divide-y divide-hairline">
             {assets.map((a) => {
@@ -49,9 +62,7 @@ export function AssetsScreen() {
           </ul>
         )}
       </div>
-      <p className="mt-2.5 text-[0.8125rem] text-muted">Warranty dates come from the records you entered.</p>
-      <h2 className="mb-3 mt-9 text-[1.5rem] leading-tight">Add an asset</h2>
-      <div className="max-w-2xl"><AssetForm /></div>
+      <p className="mt-2.5 text-[0.8125rem] text-muted">Sorted by what is due next.</p>
     </>
   );
 }

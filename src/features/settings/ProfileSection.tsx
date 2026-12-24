@@ -40,7 +40,7 @@ export function ProfileSection() {
 
   const disabled = w.readOnly || w.busy;
   return (
-    <Section id="profile" title="Me">
+    <Section id="profile" title="About you">
       <Panel>
         {w.readOnly && <ReadOnlyNote className="mb-3" />}
         <form onSubmit={onSave} noValidate aria-busy={w.busy}>
@@ -58,7 +58,7 @@ export function ProfileSection() {
             className={inputClass}
           />
           <p id="profile-programs-hint" className="mt-1.5 text-[0.875rem] text-muted">
-            Separate with commas, spelled as the store does. Member prices count for you only in these programmes.
+            Separate with commas and spell each as the store does. Nooki uses member prices only for these.
           </p>
           <p className="mt-3 text-[0.875rem] text-muted">
             Prices in {base.currency}, GST {Math.round(base.gstRate * 100)}%, times in Singapore.

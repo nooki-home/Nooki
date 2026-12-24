@@ -340,7 +340,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
                         <Search aria-hidden className="size-4" /> {l.productId ? "Change product" : "Find the product"}
                       </button>
                       {l.productId && (
-                        <button type="button" disabled={disabled} onClick={() => setLine(l.lineNo, { productId: undefined, identification: undefined })} className={textBtn}>Clear match</button>
+                        <button type="button" disabled={disabled} onClick={() => setLine(l.lineNo, { productId: undefined, identification: undefined })} className={textBtn}>Not this product</button>
                       )}
                     </div>
                     {searchFor === l.lineNo && (
@@ -451,7 +451,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
         {failed.length > 0 && (
           <label className="mb-3 flex min-h-11 items-start gap-3 text-[0.9375rem] text-text">
             <input type="checkbox" checked={ack} disabled={disabled} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent-2)]" />
-            <span>{ackText}. This is recorded with the receipt.</span>
+            <span>{ackText}. Your choice is noted on the receipt.</span>
           </label>
         )}
         <div className="flex flex-wrap gap-3">
@@ -461,7 +461,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
           </button>
           <button type="button" disabled={disabled} onClick={() => setRejecting((v) => !v)} aria-expanded={rejecting} className={secondaryBtn}>Reject receipt</button>
         </div>
-        {failed.length > 0 && !ack && <p className="mt-2 text-[0.875rem] text-muted">Correct the receipt until every check passes, or tick the box to approve it as it is.</p>}
+        {failed.length > 0 && !ack && <p className="mt-2 text-[0.875rem] text-muted">Fix the lines above, or tick the box to approve it as it is.</p>}
         {rejecting && (
           <div className="mt-3">
             <label htmlFor={`${uid}-rej`} className={labelCls}>Reason for rejecting</label>

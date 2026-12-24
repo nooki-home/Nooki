@@ -2,12 +2,13 @@
 
 // Presentational parts of the receipt review screen. The working copy, the rule checks and the writes live in
 // src/features/review; these only show what they are given.
+import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, XCircle, Info, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Panel } from "@/components/layout/Screen";
+import { Fold, Panel } from "@/components/layout/Screen";
 import { formatSGD } from "@/lib/format";
-import { CHANNEL_LABEL, RULE_LABEL, STATUS_LABEL, STATUS_TONE, formatDateTime, isLowConfidence } from "@/lib/capture";
+import { CHANNEL_LABEL, RULE_LABEL, STATUS_LABEL, STATUS_TONE, formatDateTime, isLowConfidence, plainDetail } from "@/lib/capture";
 import type { ApprovalCheck, Receipt, ReceiptAdjustment } from "@/core/domain/types";
 import { linkCls } from "./styles";
 
@@ -31,6 +32,8 @@ export function AsExtractedPanel({
 }) {
   const read = receipt.latestExtraction?.parsed;
   const printed = receipt.extractedLines;
+  // Beside the form on a computer; folded on a phone, where it would push the form two screens down.
+  const [wide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
   return (
     <Panel>
       <div className="flex flex-wrap items-center gap-2">
@@ -59,7 +62,8 @@ export function AsExtractedPanel({
       )}
       {receipt.captureChannel !== "manual_entry" && (
         <>
-          <h3 className="mt-5 text-[1.125rem]">Lines as printed</h3>
+          <div className="mt-4">
+          <Fold title={`Lines as printed (${printed.length})`} open={wide}>
           {printed.length === 0 ? (
             <p className="mt-2 text-[0.9375rem] text-muted">Nothing has been read from this receipt yet.</p>
           ) : (
@@ -77,13 +81,14 @@ export function AsExtractedPanel({
                     {l.discounts.map((d, i) => (
                       <span key={`${d.label}-${i}`} className="font-num">{d.label}: -{formatSGD(d.amount)}</span>
                     ))}
-                    {isLowConfidence(l) && <span className="font-medium text-warning">Read with low confidence: check this line</span>}
+                    {isLowConfidence(l) && <span className="font-medium text-warning">Hard to read, please check</span>}
                   </div>
                 </li>
               ))}
             </ul>
           )}
-          <p className="mt-2 text-[0.8125rem] text-muted">The reader&rsquo;s confidence is shown to help you check; it never approves anything on its own.</p>
+          </Fold>
+          </div>
         </>
       )}
     </Panel>
@@ -94,16 +99,16 @@ export function AsExtractedPanel({
 export function ChecksList({ checks, note, warnings }: { checks: ApprovalCheck[]; note?: string; warnings?: string[] }) {
   return (
     <Panel>
-      <h3 className="text-[1.125rem]">Approval checks</h3>
+      <h3 className="text-[1.125rem]">Checks</h3>
       <ul className="mt-2 divide-y divide-hairline" aria-label="Approval checks">
         {checks.map((c) => (
           <li key={c.rule} className="flex items-start gap-3 py-2.5" data-rule={c.rule} data-passed={c.passed}>
             {c.passed ? <CheckCircle2 aria-hidden className="mt-0.5 size-5 shrink-0 text-positive" /> : <XCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-negative" />}
             <div className="min-w-0">
               <p className="text-[0.9375rem] font-medium text-text">
-                {RULE_LABEL[c.rule]}: <span className={c.passed ? "text-positive" : "text-negative"}>{c.passed ? "Passed" : "Not passed"}</span>
+                {RULE_LABEL[c.rule]}: <span className={c.passed ? "text-positive" : "text-negative"}>{c.passed ? "OK" : "Needs a look"}</span>
               </p>
-              {c.detail && <p className="font-num break-words text-[0.8125rem] text-muted">{c.detail}</p>}
+              {c.detail && <p className="font-num break-words text-[0.8125rem] text-muted">{plainDetail(c.detail)}</p>}
             </div>
           </li>
         ))}

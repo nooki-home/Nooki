@@ -48,6 +48,17 @@ export function formatRelative(d: Date | string | number, now: Date | string | n
   return formatDate(d);
 }
 
+/** Saved alert and offer texts carry ISO dates; people read "26 Nov 2026". */
+export function readableDates(text: string): string {
+  return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => (Number.isFinite(Date.parse(d)) ? formatDate(d) : d));
+}
+
+/** "11 Nov", with the year only when it is not this one. */
+export function shortDate(d: string, today: string): string {
+  const s = formatDate(d);
+  return d.slice(0, 4) === today.slice(0, 4) ? s.slice(0, -5) : s;
+}
+
 /** formatUnitPrice(0.42, "100 g") -> "S$0.42 / 100 g" */
 export function formatUnitPrice(price: number, unit: string): string {
   return `${formatSGD(price)} / ${unit}`;

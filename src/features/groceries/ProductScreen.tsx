@@ -1,19 +1,18 @@
 "use client";
 
-import { productHref, receiptHref } from "@/lib/view/routes";
+import { receiptHref } from "@/lib/view/routes";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useDataset } from "@/components/data/StoreProvider";
 import { paidLines, productStats, replenishmentFor } from "@/core/selectors/selectors";
 import { recommendGrocery } from "@/core/buyNow/buyNow";
 import type { GroceryBuyNowFacts } from "@/core/domain/types";
-import { formatDate, formatSGD } from "@/lib/format";
-import { SOURCE_LABEL } from "@/lib/groceries";
+import { formatDate, formatSGD, readableDates } from "@/lib/format";
 import { dueClause, everyDays } from "@/lib/view/dates";
 import { categoryName, productTitle, retailerName } from "@/lib/view/names";
 import { productSeries } from "@/lib/view/series";
 import { shelfTagFor } from "@/lib/view/shelfTag";
-import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
+import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section, Fold } from "@/components/layout/Screen";
 import { ShelfTag } from "@/components/tag/ShelfTag";
 import { Verdict } from "@/components/tag/Verdict";
 import { PriceWatch } from "@/components/charts/Charts";
@@ -55,7 +54,6 @@ export function ProductScreen({ productId }: { productId: string }) {
   const repl = replenishmentFor(productId, ds);
   const lines = paidLines(ds, productId).slice().reverse();
   const basis = stats?.averagePaidUnitPrice.displayBasis.label.replace(/^per /, "") ?? f.currentUnitPrice?.displayBasis.label.replace(/^per /, "") ?? "";
-  const gtinShown = (g: string) => g.replace(/^0/, "");
 
   const replText = (() => {
     if (repl.status === "insufficient" || repl.confidence === "none" || !repl.nextDueOn)
@@ -79,50 +77,69 @@ export function ProductScreen({ productId }: { productId: string }) {
       </ScreenHeader>
 
       <ScreenGrid>
-        <Section title="Best price right now" className="lg:order-1">
-          {tag ? (
-            <div className="sheet">
-              <ShelfTag href={productHref(productId)} {...tag} />
-            </div>
-          ) : (
+        <div className="flex flex-col lg:order-1 lg:gap-10">
+          <Section title="Best price right now">
+            {tag ? (
+              <div className="sheet">
+                <ShelfTag {...tag} verdict={undefined} />
+              </div>
+            ) : (
+              <Panel>
+                <p className="text-[1rem] font-semibold">No shelf price tracked</p>
+                <p className="mt-1 text-[0.9375rem] text-muted">There is no recent price for this product. Under Manage this product, save a store link or enter a price you saw.</p>
+              </Panel>
+            )}
+          </Section>
+
+          <Section title="When you will need it again" className="lg:flex-1">
             <Panel>
-              <p className="text-[1rem] font-semibold">No shelf price tracked</p>
-              <p className="mt-1 text-[0.9375rem] text-muted">There is no recent price for this product. Save a store link below, or enter a price you saw.</p>
+              <p className="text-[1rem]">{replText}</p>
+              {stats && (
+                <p className="mt-2 text-[0.9375rem] text-muted">
+                  Bought {stats.purchaseCount} {stats.purchaseCount === 1 ? "time" : "times"}, {stats.totalQuantity} in all, most recently on {formatDate(stats.lastPurchasedAt)}. Lowest paid{" "}
+                  <span className="font-num text-text">{formatSGD(stats.lowestPaid.unitPrice.displayValue)}</span> at {retailerName(ds, stats.lowestPaid.retailerId)}, highest{" "}
+                  <span className="font-num text-text">{formatSGD(stats.highestPaid.unitPrice.displayValue)}</span> at {retailerName(ds, stats.highestPaid.retailerId)}, per {basis}.
+                </p>
+              )}
             </Panel>
-          )}
-        </Section>
+          </Section>
+        </div>
 
         <Section title="Should I buy now?" className="lg:order-2">
           <Panel>
             <p className="font-display text-[1.75rem] leading-tight">
               <Verdict verdict={rec.verdict} className="!text-[1.75rem] !font-normal font-display" />
             </p>
-            <p className="mt-1 text-[0.9375rem] text-muted">{CONFIDENCE_WORDS[rec.confidence]} in this call.</p>
+            <p className="mt-1 text-[0.9375rem] text-muted">{CONFIDENCE_WORDS[rec.confidence]}.</p>
 
             {rec.reasons.length > 0 && (
               <>
                 <h3 className="mt-4 text-[1.125rem]">Why</h3>
-                <ul className="mt-1 list-disc space-y-1 pl-5 text-[1rem]">{rec.reasons.map((r) => <li key={r.code}>{r.text}</li>)}</ul>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-[1rem]">{rec.reasons.map((r) => <li key={r.code}>{readableDates(r.text)}</li>)}</ul>
               </>
             )}
             {rec.limitations.length > 0 && (
               <>
-                <h3 className="mt-4 text-[1.125rem]">What to keep in mind</h3>
+                <h3 className="mt-4 text-[1.125rem]">Worth knowing</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-5 text-[0.9375rem] text-muted">{rec.limitations.map((l) => <li key={l.code}>{l.text}</li>)}</ul>
               </>
             )}
 
-            <h3 className="mt-4 text-[1.125rem]">The facts behind it</h3>
-            <dl className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 text-[0.9375rem]">
+            <div className="mt-4">
+              <Fold title="The numbers behind this">
+            <dl className=" grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 text-[0.9375rem]">
               {f.currentUnitPrice && (<><dt className="text-muted">Shelf price, per {basis}</dt><dd className="font-num text-right">{formatSGD(f.currentUnitPrice.displayValue)}</dd></>)}
               {f.avgPaidUnitPrice && (<><dt className="text-muted">You usually pay, per {basis}</dt><dd className="font-num text-right">{formatSGD(f.avgPaidUnitPrice.displayValue)}</dd></>)}
               {f.minPaidUnitPrice && (<><dt className="text-muted">Lowest you paid, per {basis}</dt><dd className="font-num text-right">{formatSGD(f.minPaidUnitPrice.displayValue)}</dd></>)}
-              {f.pctDiffVsAvgPaid !== undefined && (<><dt className="text-muted">Shelf vs what you usually pay</dt><dd className="font-num text-right">{f.pctDiffVsAvgPaid < 0 ? "−" : "+"}{Math.abs(Math.round(f.pctDiffVsAvgPaid * 100))}%</dd></>)}
-              {f.market90dMedian && (<><dt className="text-muted">Typical shelf price, 90 days</dt><dd className="font-num text-right">{formatSGD(f.market90dMedian.displayValue)}</dd></>)}
-              {f.marketPercentile !== undefined && (<><dt className="text-muted">Cheaper than this share of shelf days</dt><dd className="font-num text-right">{Math.round((1 - f.marketPercentile) * 100)}%</dd></>)}
-              <dt className="text-muted">Purchases / days of shelf prices</dt><dd className="font-num text-right">{f.nPaid} / {f.nMarketDays}</dd>
+              {f.pctDiffVsAvgPaid !== undefined && (<><dt className="text-muted">Shelf price against your usual</dt><dd className="font-num text-right">{f.pctDiffVsAvgPaid < 0 ? "−" : "+"}{Math.abs(Math.round(f.pctDiffVsAvgPaid * 100))}%</dd></>)}
+              {f.market90dMedian && (<><dt className="text-muted">Typical shelf price, last 90 days</dt><dd className="font-num text-right">{formatSGD(f.market90dMedian.displayValue)}</dd></>)}
+              {f.marketPercentile !== undefined && (<><dt className="text-muted">Days at this price or higher</dt><dd className="font-num text-right">{Math.round((1 - f.marketPercentile) * 100)}%</dd></>)}
+              <dt className="text-muted">Times you bought it</dt><dd className="font-num text-right">{f.nPaid}</dd>
+              <dt className="text-muted">Days with a shelf price</dt><dd className="font-num text-right">{f.nMarketDays}</dd>
             </dl>
-            <p className="mt-3 text-[0.8125rem] text-muted">Shelf prices are market prices from store websites or entered by you; paid prices come from your approved receipts. A saving is potential until you buy it.</p>
+            <p className="mt-3 text-[0.8125rem] text-muted">Shelf prices come from store websites or from you. What you paid comes from your receipts.</p>
+              </Fold>
+            </div>
           </Panel>
         </Section>
 
@@ -137,7 +154,7 @@ export function ProductScreen({ productId }: { productId: string }) {
                   <li className="flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-4 bg-[var(--chart-peri-3)]" /> Highest shelf price</li>
                 </ul>
                 {!series.hasMarket && <p className="mt-1 text-[0.8125rem] text-muted">No shelf prices tracked for this product yet, so only what you paid is shown.</p>}
-                <p className="mt-1 text-[0.8125rem] text-muted">Shelf prices are weekly, after store offers; member prices not included. Hover or tap a point for the store.</p>
+                <p className="mt-1 text-[0.8125rem] text-muted">Shelf prices are weekly, after store offers but without member prices. Tap a point to see the store.</p>
               </>
             ) : (
               <p className="text-[1rem] text-muted">Not enough history for a chart yet. It needs at least two prices, from receipts or store listings.</p>
@@ -145,62 +162,7 @@ export function ProductScreen({ productId }: { productId: string }) {
           </Panel>
         </Section>
 
-        <Section title="When you will need it again" className="lg:order-4">
-          <Panel>
-            <p className="text-[1rem]">{replText}</p>
-            {stats && (
-              <p className="mt-2 text-[0.9375rem] text-muted">
-                Bought {stats.purchaseCount} {stats.purchaseCount === 1 ? "time" : "times"}, {stats.totalQuantity} in total, last on {formatDate(stats.lastPurchasedAt)}. Lowest paid{" "}
-                <span className="font-num text-text">{formatSGD(stats.lowestPaid.unitPrice.displayValue)}</span> at {retailerName(ds, stats.lowestPaid.retailerId)}, highest{" "}
-                <span className="font-num text-text">{formatSGD(stats.highestPaid.unitPrice.displayValue)}</span> at {retailerName(ds, stats.highestPaid.retailerId)}, per {basis}.
-              </p>
-            )}
-          </Panel>
-        </Section>
-
-        <Section title="Store pages" className="lg:order-5">
-          <StoreLinks key={productId} productId={productId} />
-        </Section>
-
-        <Section title="Prices you entered" className="lg:order-5">
-          <ManualPrices key={productId} productId={productId} />
-        </Section>
-
-        <Section title="Product details" className="lg:order-5">
-          <Panel>
-            <details>
-              <summary className="min-h-11 cursor-pointer py-2.5 text-[1rem] font-medium">Edit name, brand, pack size or category</summary>
-              <div className="mt-3">
-                <ProductForm key={productId} existing={p} submitLabel="Save changes" />
-              </div>
-            </details>
-          </Panel>
-        </Section>
-
-        <Section title="Barcodes and how we know" className="lg:order-5">
-          <Panel>
-            <p className="text-[1rem]">
-              Identified by <span className="font-semibold">{SOURCE_LABEL[p.identSource] ?? p.identSource}</span>,{" "}
-              <span className="font-num">{Math.round(p.identConfidence * 100)}%</span> sure.
-            </p>
-            {p.barcodes.length ? (
-              <ul className="mt-3 divide-y divide-hairline">
-                {p.barcodes.map((b) => (
-                  <li key={b.barcode} className="py-2">
-                    <span className="font-num text-[1rem]">{gtinShown(b.barcode)}</span>
-                    <span className="block text-[0.875rem] text-muted">
-                      {b.packagingNote ?? "Main pack"}, {SOURCE_LABEL[b.source] ?? b.source}, <span className="font-num">{Math.round(b.confidence * 100)}%</span> sure
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 text-[0.9375rem] text-muted">{p.isVariableWeight ? "No barcode: this is sold loose or by weight, so receipts identify it." : "No barcode saved for this product."}</p>
-            )}
-          </Panel>
-        </Section>
-
-        <Section title="Your purchases" className="lg:order-6 lg:col-span-2">
+        <Section title="Your purchases" className="lg:order-5 lg:col-span-2">
           {lines.length ? (
             <Panel flush>
               <ul className="divide-y divide-hairline">
@@ -232,7 +194,22 @@ export function ProductScreen({ productId }: { productId: string }) {
               <p className="mt-1 text-[0.9375rem] text-muted">There is no purchase history, so Nooki will not guess. Scan the receipt when you buy it.</p>
             </Panel>
           )}
-          <p className="mt-2 text-[0.8125rem] text-muted">Price paid is after discounts and any share of receipt-level discounts.</p>
+          <p className="mt-2 text-[0.8125rem] text-muted">Prices are after every discount, including any taken off the whole receipt.</p>
+        </Section>
+        <Section title="Manage this product" className="lg:order-6 lg:col-span-2">
+          <div className="space-y-4">
+            <Fold title="Store pages">
+              <StoreLinks key={productId} productId={productId} />
+            </Fold>
+            <Fold title="Prices you entered">
+              <ManualPrices key={productId} productId={productId} />
+            </Fold>
+            <Fold title="Edit name, brand, pack size or category">
+              <Panel>
+                <ProductForm key={productId} existing={p} submitLabel="Save changes" />
+              </Panel>
+            </Fold>
+          </div>
         </Section>
       </ScreenGrid>
     </div>

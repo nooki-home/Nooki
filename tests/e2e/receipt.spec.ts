@@ -17,7 +17,7 @@ test("capture, review and approve a receipt, writing the purchase and audit to t
   await connect(page);
 
   await page.goto("capture/");
-  await page.getByLabel(/Upload image/).setInputFiles(PHOTO);
+  await page.getByLabel(/Choose photos/).setInputFiles(PHOTO);
   await page.getByRole("button", { name: "Save receipt" }).click();
   await expect(page.getByText("Reading your receipt…")).toBeVisible();
   await expect.poll(() => paths(fake, /^inbox\/.*\/(capture\.json|p1\.jpg)$/).length).toBe(2);
@@ -37,7 +37,7 @@ test("capture, review and approve a receipt, writing the purchase and audit to t
   expect(paths(fake, /^purchases\//)).toEqual([]);
 
   // The app polls the receipt's result folder and shows the outcome without a reload.
-  await page.getByRole("link", { name: "Review this receipt" }).click();
+  await page.getByRole("link", { name: "Check this receipt" }).click();
   await expect(page.getByRole("heading", { name: "Check and correct" })).toBeVisible();
   const second = page.locator('li[data-line="2"]');
   await second.getByRole("button", { name: "Find the product" }).click();
@@ -67,7 +67,7 @@ test("review opens only what needs a look, adds a new product in place, and tick
   await expect(page.getByRole("button", { name: "Mark Meiji Fresh Milk as bought" })).toBeVisible();
 
   await page.goto("capture/");
-  await page.getByLabel(/Upload image/).setInputFiles(PHOTO);
+  await page.getByLabel(/Choose photos/).setInputFiles(PHOTO);
   await page.getByRole("button", { name: "Save receipt" }).click();
   await expect.poll(() => paths(fake, /^inbox\/.*\/(capture\.json|p1\.jpg)$/).length).toBe(2);
   await runReceiptJob(fake, {
@@ -80,7 +80,7 @@ test("review opens only what needs a look, adds a new product in place, and tick
     totals: { subtotal: 11.1, gstMode: "inclusive", gstAmount: 0.92, gstRate: 0.09, total: 11.1, confidence: 0.99 },
   });
 
-  await page.getByRole("link", { name: "Review this receipt" }).click();
+  await page.getByRole("link", { name: "Check this receipt" }).click();
   await expect(page.getByRole("heading", { name: "Check and correct" })).toBeVisible();
   await expect(page.getByLabel("Quantity", { exact: true })).toHaveCount(0);
   await expect(page.locator('li[data-line="1"]').getByRole("button")).toHaveCount(1);

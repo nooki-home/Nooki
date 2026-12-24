@@ -49,8 +49,17 @@ Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`); never hard
 - No middle-dot separators (use commas or separate lines), no emoji, no eyebrow labels above headings, no decorative status dots.
 - Data is sample data: say "Prototype with sample …" once per screen header.
 
+## Folding and removing
+- `Fold`: a "+" heading that opens in place, for forms and reference facts that are not needed on most visits (add, edit, manage, advanced). Never fold something that needs action; open it instead.
+- `RemoveButton`: every remove without an undo asks once, in place ("Yes, remove", "Keep").
+- On a phone, filters fold behind one button so the first results show on the first screen.
+
+## Words
+- Say what the person would say: "appliance", not "asset"; "to check", not "needs review"; "running low" everywhere; "less than", not "vs" in sentences. Dates always read "26 Nov 2026".
+- Saved records keep their terse text; `plainDetail` and `readableDates` turn it into plain words on screen.
+
 ## Shell
-- Phone: sticky top bar (wordmark + tagline, Appliances and Household icons) and the owner-pinned floating glass tab bar: Home, Groceries, Capture (raised periwinkle centre), Shop, Insights. Leave ~9rem bottom padding.
+- Phone: sticky top bar (wordmark + tagline, Appliances and Household icons) and the owner-pinned floating glass tab bar: Home, Groceries, Capture (raised periwinkle centre), List, Insights. Leave ~9rem bottom padding.
 - Desktop (md+): paper-2 side rail with all destinations and "Add a receipt".
 
 ## Motion

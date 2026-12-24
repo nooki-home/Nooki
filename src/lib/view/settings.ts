@@ -95,7 +95,7 @@ const KIND_WORDS: Record<string, string> = {
   member: "Member", product: "Product", appliance: "Appliance", barcode: "Barcode", star: "Star", alias: "Receipt name",
   listing: "Store page", "receipt.capture": "Receipt", "receipt.retry": "Receipt retry", "receipt.review": "Receipt review",
   purchase: "Purchase", quote: "Price you entered", "lookup.request": "Barcode lookup", "shopping.item": "Shopping item",
-  shortlist: "Shortlist", asset: "Asset", document: "Document", notification: "Alert", audit: "Change log entry",
+  shortlist: "Shortlist", asset: "Appliance", document: "Document", notification: "Alert", audit: "Change log entry",
 };
 
 export function kindWords(kind: string): string {
@@ -349,7 +349,7 @@ export function storeRows(ds: Dataset, files: SettingsFiles | undefined): StoreR
       row.outcomeCode = st.lastOutcome;
       row.outcome = `${outcomeWords(st.lastOutcome)}, ${formatDate(st.lastOutcomeAt)}`;
       row.robots = st.lastOutcome === "robots_disallowed" ? "robots.txt does not allow these pages; Nooki skips them." : st.robotsSha256 ? "robots.txt read and followed." : undefined;
-      if (st.consecutiveFailures > 0) row.failures = `${st.consecutiveFailures} ${st.consecutiveFailures === 1 ? "night" : "nights"} in a row without prices.`;
+      if (st.consecutiveFailures > 0) row.failures = st.consecutiveFailures === 1 ? "No prices last night." : `No prices for ${st.consecutiveFailures} nights in a row.`;
       if (st.disabledReason) row.disabledReason = st.disabledReason;
       if (row.robots === undefined) delete row.robots;
     } else {
@@ -359,7 +359,7 @@ export function storeRows(ds: Dataset, files: SettingsFiles | undefined): StoreR
         row.outcome = `${RUN_STATUS[cfg.lastRun.status] ?? cfg.lastRun.status}, ${formatDate(at)}`;
         if (cfg.lastRun.blockedByRobots > 0) row.robots = `robots.txt blocked ${cfg.lastRun.blockedByRobots} ${cfg.lastRun.blockedByRobots === 1 ? "page" : "pages"}.`;
       }
-      if (cfg && cfg.consecutiveFailures > 0) row.failures = `${cfg.consecutiveFailures} ${cfg.consecutiveFailures === 1 ? "night" : "nights"} in a row without prices.`;
+      if (cfg && cfg.consecutiveFailures > 0) row.failures = cfg.consecutiveFailures === 1 ? "No prices last night." : `No prices for ${cfg.consecutiveFailures} nights in a row.`;
       if (cfg?.disabledReason) row.disabledReason = cfg.disabledReason;
     }
     return row;
@@ -393,11 +393,11 @@ export function withStoreEnabled(
 
 export const ALERT_EVENTS: ReadonlyArray<{ eventType: NotificationEventType; title: string; description: string }> = [
   { eventType: "price_drop", title: "Price drop", description: "When a starred product is cheaper than you usually pay." },
-  { eventType: "running_out", title: "Running out", description: "When something you buy regularly is due." },
-  { eventType: "warranty_expiry", title: "Warranty ending", description: "Before a warranty on one of your things ends." },
+  { eventType: "running_out", title: "Running low", description: "When something you buy regularly is due." },
+  { eventType: "warranty_expiry", title: "Warranty ending", description: "Before a warranty on something you own ends." },
   { eventType: "maintenance_due", title: "Maintenance due", description: "Before a maintenance reminder is due." },
-  { eventType: "weekly_digest", title: "Weekly digest", description: "A short weekly summary, only when there is something to report." },
-  { eventType: "receipt_needs_review", title: "Receipt needs a look", description: "When a receipt cannot be approved automatically." },
+  { eventType: "weekly_digest", title: "Weekly summary", description: "A short round-up, only when there is something to report." },
+  { eventType: "receipt_needs_review", title: "Receipt to check", description: "When Nooki needs you to check a receipt." },
   { eventType: "receipt_processed", title: "Receipt read", description: "Each time a receipt has been read." },
 ];
 
@@ -478,7 +478,7 @@ export function applyAlertParams(a: AlertsData, input: AlertParamsInput): { ok: 
   const drop = wholeIn(input.dropPct, 1, 90);
   if (drop === null) return { ok: false, field: "dropPct", message: "Price drop: enter a whole percent from 1 to 90." };
   const running = wholeIn(input.runningOutDays, 0, 14);
-  if (running === null) return { ok: false, field: "runningOutDays", message: "Running out: enter a number of days from 0 to 14." };
+  if (running === null) return { ok: false, field: "runningOutDays", message: "Running low: enter a number of days from 0 to 14." };
   const warranty = wholeIn(input.warrantyDays, 0, 365);
   if (warranty === null) return { ok: false, field: "warrantyDays", message: "Warranty: enter a number of days from 0 to 365." };
   const maintenance = wholeIn(input.maintenanceDays, 0, 365);

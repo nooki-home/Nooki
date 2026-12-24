@@ -123,7 +123,11 @@ export function ShoppingList() {
     </ul>
   );
 
-  const fair = !cmp.cheapestComplete && cmp.commonCount > 0;
+  // Comparing whole stores on one or two shared items misleads, so it needs at least half the list.
+  const fair = !cmp.cheapestComplete && cmp.commonCount > 0 && cmp.commonCount * 2 >= cmp.comparableCount;
+  const pricedSomewhere = cmp.comparableCount - cmp.unpriced.length;
+  const nowhere = new Set(cmp.unpriced);
+  const stores = [...cmp.stores].sort((a, b) => b.pricedCount - a.pricedCount || a.total - b.total);
   const chartRows = (cmp.cheapestComplete ? cmp.stores.filter((s) => s.complete) : fair ? cmp.stores : []).map((s) => ({
     retailer: s.retailerName,
     total: fair ? s.commonTotal : s.total,
@@ -145,7 +149,7 @@ export function ShoppingList() {
           {open.length === 0 && <EmptyNote title="Everything is ticked off" body="Add the receipt when you have it, so Nooki learns what you paid." action={{ href: "/capture", label: "Add a receipt" }} />}
           {aisles.map((g) => (
             <section key={g.id} aria-label={g.name} className="border-b border-hairline last:border-b-0">
-              <h2 className="bg-surface-2 px-4 py-1.5 font-sans text-[0.875rem] font-medium text-muted">{g.name}</h2>
+              <h2 className="bg-surface-2 px-4 py-1.5 !font-sans text-[0.875rem] !font-medium !tracking-normal !text-muted">{g.name}</h2>
               <ul className="divide-y divide-hairline">
                 {g.items.map((i) => (
                   <li key={i.id}>
@@ -179,27 +183,24 @@ export function ShoppingList() {
     );
   }
 
+  const saving = cmp.cheapestComplete ? cmp.storeSaving : cmp.commonSaving;
+  const tiles = [
+    { n: String(open.length), label: open.length === 1 ? "item to buy" : "items to buy", hot: false },
+    ...(cmp.cheapestComplete
+      ? [{ n: formatSGD(cmp.cheapestComplete.total), label: `for everything at ${cmp.cheapestComplete.retailerName}`, hot: false }]
+      : fair && cmp.cheapestCommon
+        ? [{ n: formatSGD(cmp.cheapestCommon.commonTotal), label: `at ${cmp.cheapestCommon.retailerName}, for ${cmp.commonCount} of ${cmp.comparableCount} items`, hot: false }]
+        : [{ n: open.length ? `${pricedSomewhere} of ${open.length}` : "–", label: open.length ? "have a store price" : "add items to compare stores", hot: false }]),
+    ...((cmp.cheapestComplete || fair) && saving > 0 ? [{ n: formatSGD(saving), label: "less than the dearest store", hot: true }] : []),
+  ];
+
   return (
     <>
       <ScreenHeader title="Shopping list" subline="What to buy, and where it costs least.">
-        <dl className="sheet grid grid-cols-3 divide-x divide-hairline">
-          {[
-            { n: String(open.length), label: open.length === 1 ? "item on the list" : "items on the list", hot: false },
-            cmp.cheapestComplete
-              ? { n: formatSGD(cmp.cheapestComplete.total), label: `at ${cmp.cheapestComplete.retailerName}, cheapest full basket`, hot: false }
-              : fair && cmp.cheapestCommon
-                ? { n: formatSGD(cmp.cheapestCommon.commonTotal), label: `at ${cmp.cheapestCommon.retailerName}, for the ${cmp.commonCount} ${cmp.commonCount === 1 ? "item" : "items"} every store lists`, hot: false }
-                : { n: "–", label: "not enough shelf prices to compare", hot: false },
-            open.length === 0
-              ? { n: "–", label: "add items to compare stores", hot: false }
-              : !cmp.cheapestComplete && !fair
-                ? { n: "–", label: "no saving to show yet", hot: false }
-              : cmp.cheapestComplete
-                ? { n: formatSGD(cmp.storeSaving), label: "potential saving vs dearest store", hot: cmp.storeSaving > 0 }
-                : { n: formatSGD(cmp.commonSaving), label: "potential saving vs dearest store, same items", hot: cmp.commonSaving > 0 },
-          ].map((s) => (
+        <dl className={clsx("sheet grid divide-x divide-hairline", tiles.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+          {tiles.map((s) => (
             <div key={s.label} className="px-3 py-3 sm:px-5 sm:py-4">
-              <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.length > 5 ? "text-[1.75rem] sm:text-[2.25rem]" : "text-[2.75rem]", s.hot ? "text-accent-text" : "text-text")}>{s.n}</dd>
+              <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.startsWith("S$") ? "text-[1.5rem] sm:text-[2.25rem]" : s.n.length > 6 ? "text-[2rem]" : "text-[2.75rem]", s.hot ? "text-accent-text" : "text-text")}>{s.n}</dd>
               <dt className="mt-2 text-[0.875rem] font-medium leading-tight text-muted">{s.label}</dt>
             </div>
           ))}
@@ -280,7 +281,7 @@ export function ShoppingList() {
                 </div>
                 {aisles.map((g) => (
                   <section key={g.id} aria-label={g.name} className="border-b border-hairline last:border-b-0">
-                    <h3 className="bg-surface-2 px-4 py-1.5 font-sans text-[0.8125rem] font-medium text-muted">{g.name}</h3>
+                    <h3 className="bg-surface-2 px-4 py-1.5 !font-sans text-[0.8125rem] !font-medium !tracking-normal !text-muted">{g.name}</h3>
                     <ul className="divide-y divide-hairline">
                       {g.items.map((i) => (
                         <li key={i.id} className="flex items-center gap-3 px-4 py-2">
@@ -360,7 +361,7 @@ export function ShoppingList() {
         <Section title="Where to buy" className="mt-9">
           {cmp.comparableCount === 0 ? (
             <Panel flush>
-              <EmptyNote title="Nothing to compare yet" body="Add products from the catalogue and Nooki will price the list at each store." />
+              <EmptyNote title="Nothing to compare yet" body="Add products you have bought before and Nooki will price them at each store." />
             </Panel>
           ) : cmp.stores.length === 0 ? (
             <Panel flush>
@@ -370,47 +371,49 @@ export function ShoppingList() {
             <Panel>
               {cmp.cheapestComplete ? (
                 <p className="mb-3 text-[1rem]">
-                  <span className="font-semibold">{cmp.cheapestComplete.retailerName}</span> is the cheapest store that lists everything:{" "}
+                  <span className="font-semibold">{cmp.cheapestComplete.retailerName}</span> is the cheapest store with a price for everything:{" "}
                   <span className="font-num">{formatSGD(cmp.cheapestComplete.total)}</span>
                   {cmp.storeSaving > 0 && cmp.dearestComplete && (
                     <>
-                      , <span className="font-num">{formatSGD(cmp.storeSaving)}</span> less than {cmp.dearestComplete.retailerName} (potential saving).
+                      , <span className="font-num">{formatSGD(cmp.storeSaving)}</span> less than {cmp.dearestComplete.retailerName}.
                     </>
                   )}
                   {cmp.storeSaving <= 0 && "."}
                 </p>
               ) : (
                 <p className="mb-3 text-[1rem]">
-                  No single store lists everything at a current price, so the chart compares the {cmp.commonCount} {cmp.commonCount === 1 ? "item" : "items"} every store lists
-                  {cmp.cheapestCommon && cmp.dearestCommon && cmp.commonSaving > 0 && (
+                  {fair && cmp.cheapestCommon && cmp.dearestCommon ? (
                     <>
-                      : <span className="font-semibold">{cmp.cheapestCommon.retailerName}</span> is cheapest,{" "}
-                      <span className="font-num">{formatSGD(cmp.commonSaving)}</span> less than {cmp.dearestCommon.retailerName} (potential saving)
+                      No store has a price for everything. On the {cmp.commonCount} items they all price, <span className="font-semibold">{cmp.cheapestCommon.retailerName}</span> is cheapest
+                      {cmp.commonSaving > 0 && <>, <span className="font-num">{formatSGD(cmp.commonSaving)}</span> less than {cmp.dearestCommon.retailerName}</>}.
                     </>
+                  ) : (
+                    <>Too few of these items have a price at every store to say which is cheapest overall. The best price for each item is below.</>
                   )}
-                  .
                 </p>
               )}
 
               {chartRows.length > 0 && <BasketCompare data={chartRows} />}
 
               <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
-                {cmp.stores.map((s) => (
+                {stores.map((s) => {
+                  const only = s.missing.filter((id) => !nowhere.has(id));
+                  return (
                   <li key={s.retailerId} className="py-2 text-[0.9375rem]">
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="font-semibold">{s.retailerName}</span>
                       <span className="font-num">{s.pricedCount > 0 ? formatSGD(s.total) : "n/a"}</span>
                     </div>
                     <p className="text-[0.875rem] text-muted">
-                      {s.complete
-                        ? "Lists every item"
-                        : `Missing ${s.missing.length} of ${cmp.comparableCount}: ${s.missing.map(name).join(", ")}`}
+                      {s.complete ? "Has a price for everything" : `${s.pricedCount} of ${cmp.comparableCount} items priced`}
+                      {only.length > 0 && `, not ${only.map(name).join(", ")}`}
                     </p>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
 
-              <h3 className="mt-5 text-[1.25rem] leading-tight">Split the shop</h3>
+              <h3 className="mt-5 text-[1.25rem] leading-tight">Best price for each item</h3>
               <ul className="mt-2 divide-y divide-hairline">
                 {cmp.split.map((l) => (
                   <li key={l.productId} className="flex items-start gap-3 py-2">
@@ -420,7 +423,7 @@ export function ShoppingList() {
                         {l.quantity > 1 && <span className="font-num font-normal text-muted"> × {l.quantity}</span>}
                       </span>
                       <span className="block text-[0.8125rem] text-muted">
-                        {storeName(l.retailerId)}, shelf price seen {l.observedAt ? formatRelative(l.observedAt, ds.now) : "date unknown"}
+                        {storeName(l.retailerId)}, seen {l.observedAt ? formatRelative(l.observedAt, ds.now) : "date unknown"}
                         {l.note ? `, ${l.note}` : ""}
                       </span>
                     </span>
@@ -429,17 +432,17 @@ export function ShoppingList() {
                 ))}
               </ul>
               {cmp.unpriced.length > 0 && (
-                <p className="mt-2 text-[0.875rem] text-muted">No current price at any store for {cmp.unpriced.map(name).join(", ")}.</p>
+                <p className="mt-2 text-[0.875rem] text-muted">No store price yet for {cmp.unpriced.map(name).join(", ")}.</p>
               )}
               {cmp.splitTotal != null && (
                 <p className="mt-3 text-[1rem]">
-                  Buying each item at its cheapest store comes to <span className="font-num font-semibold">{formatSGD(cmp.splitTotal)}</span>
+                  Bought at the best prices, these come to <span className="font-num font-semibold">{formatSGD(cmp.splitTotal)}</span>
                   {cmp.cheapestComplete && cmp.unpriced.length === 0 && (
                     <>
                       {cmp.splitSaving > 0 ? (
                         <>
                           , <span className="font-num text-accent-text">{formatSGD(cmp.splitSaving)}</span> less than{" "}
-                          <span className="font-num">{formatSGD(cmp.cheapestComplete.total)}</span> at {cmp.cheapestComplete.retailerName} alone. That is a potential saving; it needs{" "}
+                          <span className="font-num">{formatSGD(cmp.cheapestComplete.total)}</span> at {cmp.cheapestComplete.retailerName} alone, but it takes{" "}
                           {new Set(cmp.split.map((l) => l.retailerId)).size} stops.
                         </>
                       ) : (
@@ -451,8 +454,8 @@ export function ShoppingList() {
                 </p>
               )}
               <p className="mt-2 text-[0.8125rem] text-muted">
-                Shelf prices from store websites or entered by you, after current offers{oldest ? `, oldest seen ${formatRelative(oldest, ds.now)}` : ""}. Not what you paid.
-                {cmp.freeTextCount > 0 && ` ${cmp.freeTextCount} free-text ${cmp.freeTextCount === 1 ? "item is" : "items are"} not priced.`}
+                Store website prices or ones you entered, after any current offer{oldest ? `, the oldest seen ${formatRelative(oldest, ds.now)}` : ""}.
+                {cmp.freeTextCount > 0 && ` ${cmp.freeTextCount} ${cmp.freeTextCount === 1 ? "item" : "items"} you typed in ${cmp.freeTextCount === 1 ? "has" : "have"} no price.`}
               </p>
             </Panel>
           )}

@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Send } from "lucide-react";
 import { useAppData, useDataset } from "@/components/data/StoreProvider";
 import type { Dataset } from "@/core/domain/dataset";
 import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
@@ -149,6 +148,7 @@ export function CaptureScreen() {
   const readOnly = mode === "sample";
   const router = useRouter();
   const cap = useCapture(ds);
+  const [manual, setManual] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!cap.savedId) return;
@@ -161,7 +161,6 @@ export function CaptureScreen() {
     const all = [...ds.receipts].sort((a, b) => sortKey(b).localeCompare(sortKey(a))).map((r) => summarise(ds, r));
     return { all, stores: ds.retailers.filter((r) => r.sellsGrocery).map((r) => ({ id: r.id, name: r.name })) };
   }, [ds]);
-  const telegram = ds.notificationChannels.find((c) => c.kind === "telegram");
 
   const saved = cap.savedId ? ds.receipts.find((r) => r.id === cap.savedId) : undefined;
   const savedSummary = saved ? summarise(ds, saved) : undefined;
@@ -170,9 +169,9 @@ export function CaptureScreen() {
 
   return (
     <>
-      <ScreenHeader title="Add a receipt" subline="Every receipt is checked by rules before it counts toward your prices." />
+      <ScreenHeader title="Add a receipt" subline="Nooki reads it and asks you only about what it is unsure of." />
       <ScreenGrid className="mt-2">
-        <Section title="Choose how to add it">
+        <Section title="How would you like to add it?">
           <div className="space-y-4">
             {saved && savedSummary ? (
               <CaptureResult
@@ -202,39 +201,13 @@ export function CaptureScreen() {
                 onRemovePage={cap.remove}
                 onSave={() => void cap.save()}
                 onReset={cap.reset}
+                manualOpen={manual}
+                onManual={() => setManual((v) => !v)}
               />
             )}
-          </div>
-        </Section>
-
-        <Section title="Send to the Nooki Telegram bot">
-          <Panel>
-            <div className="flex items-start gap-3">
-              <Send aria-hidden className="mt-0.5 size-5 shrink-0 text-accent-text" />
-              <div>
-                <p className="text-[1rem] font-semibold text-text">Forward it from your phone</p>
-                <p className="mt-1 text-[0.9375rem] text-muted">
-                  Post a photo or PDF of the receipt in {telegram ? `the household group, ${telegram.displayName}` : "the household Telegram group"}. Anyone in the household can send one.
-                </p>
-                <ol className="mt-3 list-decimal space-y-1 pl-5 text-[0.9375rem] text-text">
-                  <li>The bot replies &ldquo;received&rdquo; and starts reading it.</li>
-                  <li>If every check passes, it is added to purchase history and the bot tells the group.</li>
-                  <li>If something needs a look, the bot replies with the reason and a link to the review screen.</li>
-                </ol>
-                <p className="mt-3 text-[0.8125rem] text-muted">
-                  Sending the same receipt twice is safe: the second copy is set aside, not counted again.
-                </p>
-              </div>
-            </div>
-          </Panel>
-        </Section>
-
-        <Section title="Recent receipts" className="mt-12 lg:mt-10">
-          <RecentReceipts receipts={all} />
-        </Section>
-
-        <Section id="manual" title="Enter manually" className="mt-12 lg:mt-10">
-          {stores.length === 0 ? (
+            {manual && !saved && cap.step === "choose" && (
+              <section aria-label="Type a receipt in">
+              {stores.length === 0 ? (
             <Panel flush>
               <EmptyNote title="No stores to choose from" body="Nooki knows no grocery stores yet." />
             </Panel>
@@ -249,6 +222,13 @@ export function CaptureScreen() {
               }}
             />
           )}
+              </section>
+            )}
+          </div>
+        </Section>
+
+        <Section title="Recent receipts" className="mt-12 lg:mt-10">
+          <RecentReceipts receipts={all} />
         </Section>
       </ScreenGrid>
     </>

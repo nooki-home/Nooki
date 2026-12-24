@@ -46,19 +46,47 @@ test("Home shows a Buy Now card for a price below what you usually pay", async (
   await synced(page);
   const card = cheaper.getByRole("link", { name: /Meiji Fresh Milk/ });
   await expect(card).toContainText("−31% vs usual");
-  await expect(card).toContainText("Good time to buy");
+  await expect(cheaper).toContainText("Good time to buy");
 });
 
 test("an asset with a warranty ending soon shows a reminder on Home", async ({ page }) => {
-  await page.goto("appliances/assets/");
-  await page.getByLabel("Name you call it (optional)").fill("Kitchen fridge");
+  await page.goto("appliances/");
+  await page.getByRole("button", { name: "Add an appliance" }).click();
+  await page.getByLabel("What you call it (optional)").fill("Kitchen fridge");
   await page.getByLabel("Brand").fill("Panasonic");
   await page.getByLabel("Model number").fill("NR-BX471");
   await page.getByLabel("Warranty ends (optional)").fill(today(20));
-  await page.getByRole("button", { name: "Add asset" }).click();
+  await page.getByRole("button", { name: "Save appliance" }).click();
   await expect(page).toHaveURL(/appliances\/assets\/item\/\?id=as_/);
 
   await page.goto("./");
   const reminder = page.getByRole("link", { name: /Panasonic warranty ends/ });
   await expect(reminder).toContainText("Kitchen fridge");
+});
+
+test("removing a warranty asks first", async ({ page }) => {
+  await page.goto("appliances/");
+  await page.getByRole("button", { name: "Add an appliance" }).click();
+  await page.getByLabel("Brand").fill("Panasonic");
+  await page.getByLabel("Model number").fill("NR-BX471");
+  await page.getByLabel("Warranty ends (optional)").fill(today(20));
+  await page.getByRole("button", { name: "Save appliance" }).click();
+  await expect(page).toHaveURL(/appliances\/assets\/item\/\?id=as_/);
+
+  const remove = page.getByRole("button", { name: "Remove warranty from Panasonic" });
+  await remove.click();
+  await page.getByRole("button", { name: "Keep" }).click();
+  await expect(page.getByText("Panasonic, manufacturer")).toBeVisible();
+  await remove.click();
+  await page.getByRole("button", { name: "Yes, remove" }).click();
+  await expect(page.getByRole("paragraph").filter({ hasText: "No warranty recorded" })).toBeVisible();
+});
+
+test("a receipt can be typed in from the add screen", async ({ page }) => {
+  await page.goto("capture/");
+  await page.getByRole("button", { name: /Type it in/ }).click();
+  await page.getByLabel("Store", { exact: true }).selectOption("fairprice");
+  await page.getByRole("button", { name: "Next: add the items" }).click();
+  await expect(page.getByRole("heading", { name: "Check a receipt" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check and correct" })).toBeVisible();
 });

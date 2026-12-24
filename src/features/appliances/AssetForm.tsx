@@ -44,7 +44,7 @@ export function AssetForm({ asset }: { asset?: Asset }) {
       }
       await save(store, "asset", storedAsset(next));
       created = next.id;
-      return asset ? "Details saved." : "Asset added.";
+      return asset ? "Details saved." : "Appliance added.";
     });
     if (ok && !asset && created) router.push(assetHref(created));
   }
@@ -53,7 +53,7 @@ export function AssetForm({ asset }: { asset?: Asset }) {
     <div className="sheet p-4">
       <form onSubmit={(e) => void submit(e)} noValidate>
         <fieldset disabled={w.readOnly || w.busy} className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name you call it (optional)" name="nickname" defaultValue={asset?.nickname} />
+          <Field label="What you call it (optional)" name="nickname" defaultValue={asset?.nickname} />
           <Field label="Brand" name="brand" defaultValue={asset?.brand} />
           <Field label="Model number" name="model" defaultValue={asset?.modelNumber} />
           <Select label="Type" name="category" defaultValue={asset?.categoryId} options={categories} />
@@ -64,7 +64,7 @@ export function AssetForm({ asset }: { asset?: Asset }) {
           <Field label="Date bought" name="purchasedOn" type="date" defaultValue={asset?.purchasedOn} />
           <Field label="Date installed" name="installedOn" type="date" defaultValue={asset?.installedOn} />
           {asset ? (
-            <Select label="Status" name="status" defaultValue={asset.status} options={[{ id: "active", label: "Active" }, { id: "sold", label: "Sold" }, { id: "disposed", label: "Disposed" }]} />
+            <Select label="Status" name="status" defaultValue={asset.status} options={[{ id: "active", label: "In use" }, { id: "sold", label: "Sold" }, { id: "disposed", label: "Disposed of" }]} />
           ) : (
             <Field label="Warranty ends (optional)" name="warrantyEnds" type="date" />
           )}
@@ -74,7 +74,7 @@ export function AssetForm({ asset }: { asset?: Asset }) {
               <textarea name="notes" className={`${areaCls} mt-1`} defaultValue={asset?.notes} />
             </label>
           </div>
-          <div className="sm:col-span-2"><button type="submit" className={primaryBtn}>{asset ? "Save details" : "Add asset"}</button></div>
+          <div className="sm:col-span-2"><button type="submit" className={primaryBtn}>{asset ? "Save details" : "Save appliance"}</button></div>
         </fieldset>
       </form>
       <div className="mt-2"><WriteStatus w={w} /></div>

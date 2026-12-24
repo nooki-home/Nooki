@@ -60,10 +60,10 @@ export function ManualEntry({
         </div>
         <button type="submit" disabled={!ready} className={`${primaryBtn} mt-4`}>
           {busy && <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-          Start and add the lines
+          Next: add the items
         </button>
         <p className="mt-2 text-[0.8125rem] text-muted">
-          {readOnly ? SAMPLE_READ_ONLY : "Next you type the lines and the total. Manual entries follow the same checks as scanned receipts."}
+          {readOnly ? SAMPLE_READ_ONLY : "You will type the items and the total on the next screen."}
         </p>
         {error && <p role="alert" className="mt-2 text-[0.9375rem] text-negative">{error}</p>}
       </form>

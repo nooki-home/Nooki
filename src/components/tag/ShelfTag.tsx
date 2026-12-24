@@ -4,7 +4,8 @@ import { ChevronRight } from "lucide-react";
 import { Verdict, type VerdictKind } from "./Verdict";
 
 export type ShelfTagProps = {
-  href: string;
+  /** Left out on the product's own page: the tag is then not a link and leads with the store. */
+  href?: string;
   name: string;
   pack: string;
   /** What you would pay for one pack today, after the store's offer. */
@@ -50,17 +51,13 @@ export function ShelfTag({
   const pct = below && usualUnitPrice ? Math.round(((usualUnitPrice - unitPrice) / usualUnitPrice) * 100) : 0;
   const [dollars, cents] = price.toFixed(2).split(".");
 
-  return (
-    <Link
-      href={href}
-      style={style}
-      className={clsx("group block px-4 py-4 transition-colors duration-[var(--dur-micro)] hover:bg-surface-2", className)}
-    >
+  const inner = (
+    <>
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <p className="text-[1.0625rem] font-semibold leading-snug text-text">{name}</p>
+          <p className="text-[1.0625rem] font-semibold leading-snug text-text">{href ? name : retailer}</p>
           <p className="mt-0.5 text-[0.875rem] text-muted">
-            {pack}, {retailer}, seen {seen}
+            {href ? `${pack}, ${retailer}` : pack}, seen {seen}
           </p>
           {promo && <p className="mt-0.5 text-[0.875rem] text-muted">Store offer: {promo}</p>}
         </div>
@@ -83,7 +80,7 @@ export function ShelfTag({
               </p>
             )}
           </div>
-          <ChevronRight className="ml-1 mt-1 size-4 shrink-0 text-muted transition-transform duration-[var(--dur-micro)] group-hover:translate-x-0.5" aria-hidden />
+          {href && <ChevronRight className="ml-1 mt-1 size-4 shrink-0 text-muted transition-transform duration-[var(--dur-micro)] group-hover:translate-x-0.5" aria-hidden />}
         </div>
       </div>
 
@@ -98,6 +95,12 @@ export function ShelfTag({
         </span>
         {verdict && <Verdict verdict={verdict} />}
       </div>
+    </>
+  );
+  if (!href) return <div style={style} className={clsx("px-4 py-4", className)}>{inner}</div>;
+  return (
+    <Link href={href} style={style} className={clsx("group block px-4 py-4 transition-colors duration-[var(--dur-micro)] hover:bg-surface-2", className)}>
+      {inner}
     </Link>
   );
 }
