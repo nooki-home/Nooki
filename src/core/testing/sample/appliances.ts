@@ -239,7 +239,7 @@ export const manualQuote: PriceObservation = {
   productId: quoteAppl.id,
   householdId: HOUSEHOLD_ID,
   source: 'manual_in_store',
-  sourceUrl: `tego://documents/${priceTagDocument.id}`,
+  sourceUrl: `nooki://documents/${priceTagDocument.id}`,
   sourceDocumentId: priceTagDocument.id,
   observedAt: '2026-11-12T15:20:00+08:00',
   validTo: at('2026-11-30', '23:59:59'),

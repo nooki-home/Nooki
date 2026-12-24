@@ -309,7 +309,7 @@ const applCur = (p: number, o: { retailer?: string; extras?: Partial<ApplianceOf
   if (o.manual) {
     ob.source = 'manual_in_store';
     ob.channel = 'in_store';
-    ob.sourceUrl = 'tego://documents/doc-1';
+    ob.sourceUrl = 'nooki://documents/doc-1';
   }
   return { observation: ob, extras: EXTRAS(p + (o.extras?.deliveryFee ?? 0) + (o.extras?.installationFee ?? 0), o.extras) };
 };
@@ -429,7 +429,7 @@ describe('mock dataset integrity', () => {
 
   test('paid and market prices stay separate and labelled', () => {
     assert.ok(dataset.purchases.every((p) => p.lines.every((l) => l.priceKind === 'paid')));
-    assert.ok(dataset.observations.every((o) => o.priceKind === 'market' && /^(https:\/\/|tego:\/\/documents\/)/.test(o.sourceUrl)));
+    assert.ok(dataset.observations.every((o) => o.priceKind === 'market' && /^(https:\/\/|nooki:\/\/documents\/)/.test(o.sourceUrl)));
     const h = S.priceHistory('prod-meiji-milk', dataset);
     assert.ok(h.paid.length > 10 && h.market.length > 100);
     assert.ok(h.paid.every((p) => p.kind === 'paid') && h.market.every((p) => p.kind === 'market'));

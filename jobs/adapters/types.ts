@@ -1,5 +1,5 @@
 // Store adapter contract (docs/architecture.md section 5). An adapter is pure: it says which URLs belong to
-// the store and how to read a page. It never fetches; jobs/lib/http.ts owns every request and stop rule.
+// the store and how to read a page (both rules live in src/core/scrape). It never fetches; jobs/lib/http.ts owns every request and stop rule.
 import type { ParseResult, StoreId } from "../../src/core/scrape/index.ts";
 
 export interface PromotionDraft {

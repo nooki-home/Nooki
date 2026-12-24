@@ -526,7 +526,7 @@ export interface PriceObservation {
   householdId?: Id; // only for manual captures
   source: ObservationSource;
   sourceAdapter?: string;
-  /** Required. https URL, or tego://documents/{id} for manual in-store captures. */
+  /** Required. https URL, or nooki://documents/{id} for manual in-store captures. */
   sourceUrl: string;
   sourceDocumentId?: Id;
   observedAt: IsoDateTime;

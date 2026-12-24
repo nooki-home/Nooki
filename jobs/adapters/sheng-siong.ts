@@ -3,9 +3,7 @@
 import { liveAdapter } from "./common.ts";
 
 export const shengsiong = liveAdapter({
-  retailerId: "sheng-siong",
   adapterKey: "sheng-siong",
   storeId: "shengsiong",
-  pathOk: (p) => p.length > 1, // any product path; search, login, cart and checkout are refused for every store
   probeUrl: "https://shengsiong.com.sg/",
 });

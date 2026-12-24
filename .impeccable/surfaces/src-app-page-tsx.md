@@ -19,7 +19,7 @@ OWN-WORLD: Supermarket shelf-edge tags. Cool grey shelf-rail ground, white tags 
 
 STORY: The shopper sees today's three kinds of action (cheaper now, running low, receipts to check), trusts them because each tag says where and when the price was seen and how it compares to what they paid, and taps a tag to buy, wait or review.
 
-FIRST VIEWPORT: Phone: ink bar with TEGO wordmark and date; one line "3 things today"; then the first two shelf tags of "Cheaper than usual", each: product + pack left, big price right, unit-price strip beneath with your average, yellow corner flash with the saving, verdict chip. Capture is the raised centre of the glass tab bar, in thumb reach. Desktop: tags column left (actions), charts column right (spend by month, basket across retailers, price watch).
+FIRST VIEWPORT: Phone: ink bar with Nooki wordmark and date; one line "3 things today"; then the first two shelf tags of "Cheaper than usual", each: product + pack left, big price right, unit-price strip beneath with your average, yellow corner flash with the saving, verdict chip. Capture is the raised centre of the glass tab bar, in thumb reach. Desktop: tags column left (actions), charts column right (spend by month, basket across retailers, price watch).
 
 FORM: Shelf tag, my top-ranked grounded candidate (1 of 7), chosen by the owner over the assigned hawker-board direction; seed:1b2edaaad3794dcf. Signature move: the ShelfTag component with its unit-price strip and yellow promo flash, reused on every product surface.
 

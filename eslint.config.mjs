@@ -26,8 +26,18 @@ const SHIM_GROUP = [...retired("data"), ...retired("domain")];
 const SHIM_MESSAGE = "The sample-data shims (@/data, @/domain) are gone: read the dataset through useDataset() and import types from @/core/domain/types.";
 const shims = restrict(SHIM_GROUP, SHIM_MESSAGE);
 const NO_UP = ["../*", "../**"];
+// The app never imports the Node jobs, whatever the path form. Code both need lives in src/core. A later
+// "no-restricted-imports" block replaces an earlier one, so every src/ block below repeats this.
+const noJobs = restrict(["**/jobs", "**/jobs/**"], "src/ must not import jobs/: put shared code in src/core (architecture section 2).");
 
 const boundaries = [
+  {
+    // Everything under src/, including folders and tests that no block below covers.
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [noJobs] }],
+    },
+  },
   {
     // Pure domain engine: runs unchanged in the browser and in jobs/.
     files: ["src/core/**/*.{ts,tsx}"],
@@ -36,6 +46,7 @@ const boundaries = [
       "no-restricted-imports": ["error", {
         paths: NODE_BUILTIN_PATHS,
         patterns: [
+          noJobs,
           restrict(
             [
               ...layer("storage"),
@@ -43,7 +54,6 @@ const boundaries = [
               ...layer("components"),
               ...layer("app"),
               ...layer("lib"),
-              "**/jobs/**",
               ...UI_FRAMEWORK,
               NODE_SCHEME,
             ],
@@ -63,6 +73,7 @@ const boundaries = [
       "no-restricted-imports": ["error", {
         paths: NODE_BUILTIN_PATHS,
         patterns: [
+          noJobs,
           restrict(
             [
               ...layer("features"),
@@ -86,6 +97,7 @@ const boundaries = [
     rules: {
       "no-restricted-imports": ["error", {
         patterns: [
+          noJobs,
           restrict(
             [
               "@/storage/github", "@/storage/idb", "@/storage/sync", "@/storage/merge",
@@ -110,6 +122,7 @@ const boundaries = [
       "no-restricted-imports": ["error", {
         paths: NODE_BUILTIN_PATHS,
         patterns: [
+          noJobs,
           restrict(["@/core", "@/core/**", "**/core/**"], "src/components may import src/core types only (import type).", { allowTypeImports: true }),
           restrict(
             [
@@ -133,6 +146,7 @@ const boundaries = [
       "no-restricted-imports": ["error", {
         paths: NODE_BUILTIN_PATHS,
         patterns: [
+          noJobs,
           restrict(
             [
               "@/core", "@/core/**", "**/core/**",

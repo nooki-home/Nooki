@@ -95,7 +95,7 @@ export function sampleToRecords(sample: Dataset): SampleRecords {
   const mapStr = (s: string): string => {
     const m = idMap.get(s);
     if (m !== undefined) return m;
-    if (s.startsWith("tego://documents/")) return `nooki://documents/${mapStr(s.slice("tego://documents/".length))}`;
+    if (s.startsWith("nooki://documents/")) return `nooki://documents/${mapStr(s.slice("nooki://documents/".length))}`;
     if (s.startsWith("/") && !s.startsWith("//")) return s.split("/").map((seg) => idMap.get(seg) ?? seg).join("/");
     return s;
   };

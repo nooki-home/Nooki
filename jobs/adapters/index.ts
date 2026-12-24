@@ -6,7 +6,7 @@ import { shengsiong } from "./sheng-siong.ts";
 import type { StoreAdapter } from "./types.ts";
 
 export type { StoreAdapter, PromotionDraft } from "./types.ts";
-export { parsePackText } from "./pack.ts";
+export { parsePackText } from "../../src/core/scrape/index.ts";
 
 export const ADAPTERS: readonly StoreAdapter[] = [fairprice, redmart, shengsiong, coldStorage, giant];
 

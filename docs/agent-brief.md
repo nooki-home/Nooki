@@ -1,6 +1,6 @@
 # Screen agent brief (shared)
 
-You are building one area of the Nooki clickable prototype at /workspace/tego (Next.js 16 App Router, React 19, TS strict, Tailwind v4, recharts). Several agents work in parallel in the same tree, each on different routes.
+You are building one area of the Nooki clickable prototype in this repo (Next.js 16 App Router, React 19, TS strict, Tailwind v4, recharts). Several agents work in parallel in the same tree, each on different routes.
 
 Read first, in order: DESIGN.md (the locked design system, binding), PRODUCT.md, AGENTS.md (Next 16 differs from training data; check node_modules/next/dist/docs/ before using unfamiliar APIs, e.g. async `params` in dynamic routes), then src/app/page.tsx (the reference screen; copy its patterns), src/components/layout/Screen.tsx (ScreenHeader, ScreenGrid, Section, Panel, EmptyNote), src/components/tag/* (ShelfTag, Verdict), src/components/charts/* (PriceWatch, SpendByMonth, BasketCompare, PriceHistoryPicker), src/lib/format.ts, src/lib/selectors.ts, src/lib/buyNow.ts, src/domain/types.ts, src/data/index.ts (`dataset`). Spec: docs/functional-spec.md and docs/user-journeys.md for your function IDs and journeys.
 

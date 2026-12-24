@@ -1,6 +1,5 @@
 // Records the grocery and shop screens write (docs/data-contract.md sections 4.2, 4.5, 4.7). Pure builders:
 // the clock is a parameter. The store validates every one of them again on put().
-import { parsePackText } from "../../../jobs/adapters/pack.ts";
 import { toSgtIso, todaySgt, isIsoDate } from "../../core/dates.ts";
 import { unitPriceFor } from "../../core/domain/units.ts";
 import type { PackSize, Product } from "../../core/domain/types.ts";
@@ -8,6 +7,7 @@ import { newId } from "../../core/ids.ts";
 import { centsToNumber, parseCents } from "../../core/money.ts";
 import { buildPath } from "../../core/paths.ts";
 import { hostBelongsTo } from "../../core/scrape/hosts.ts";
+import { parsePackText } from "../../core/scrape/pack.ts";
 import { retailerById } from "../../core/reference/retailers.ts";
 import { GROCERY_CATEGORIES } from "./groceryCategories.ts";
 

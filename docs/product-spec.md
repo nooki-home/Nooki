@@ -14,7 +14,7 @@ Nooki is an AI-powered Home Hub that helps households track purchases, compare p
 | Market | Singapore, SGD, GST 9% (D20) |
 | Form | Mobile-first responsive PWA (D6) |
 | Current scope | Spec + architecture docs + clickable prototype with typed mock data. No production build, DB, OCR, auth or scraping yet (D1, D2) |
-| Repo / hosting | Public `Vibe-coder-Milo/TEGO`; GitHub Pages static hosting; household data private in Supabase (D3, D19, D21) |
+| Repo / hosting | Public `nooki-home/Nooki`; GitHub Pages static hosting; household data private in Supabase (D3, D19, D21) |
 
 ## 2. Vision & core philosophy
 

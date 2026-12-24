@@ -2,9 +2,7 @@
 import { liveAdapter } from "./common.ts";
 
 export const redmart = liveAdapter({
-  retailerId: "redmart",
   adapterKey: "redmart",
   storeId: "redmart",
-  pathOk: (p) => p.startsWith("/products/") || p.startsWith("/product/"),
   probeUrl: "https://redmart.lazada.sg/",
 });

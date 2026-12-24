@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ADAPTERS, adapterFor, parsePackText } from "./index.ts";
-import { STORE_HOSTS } from "../../src/core/scrape/index.ts";
+import { ADAPTERS, adapterFor } from "./index.ts";
+import { STORE_HOSTS, STORE_IDS, STORE_RULES } from "../../src/core/scrape/index.ts";
 
 const fx = (n: string) => readFileSync(new URL(`../../tests/fixtures/stores/${n}`, import.meta.url), "utf8");
 
@@ -38,18 +38,6 @@ test("adapters parse the saved fixtures through the core parser", () => {
   assert.equal(adapterFor("redmart")!.parse(fx("lazada-challenge.html"), "u", 200), "challenge");
 });
 
-test("pack text to PackSize; unknown text gives null", () => {
-  assert.deepEqual(parsePackText("1L")?.baseQuantity, 1000);
-  assert.equal(parsePackText("1L")?.baseUnit, "ml");
-  const two = parsePackText("2 x 500g")!;
-  assert.deepEqual([two.packCount, two.packQuantity, two.baseQuantity, two.baseUnit], [2, 500, 1000, "g"]);
-  assert.equal(parsePackText("500g x 4")?.baseQuantity, 2000);
-  assert.equal(parsePackText("1.5kg")?.baseQuantity, 1500);
-  assert.equal(parsePackText("6s")?.baseUnit, "unit");
-  assert.equal(parsePackText("family pack"), null);
-  assert.equal(parsePackText("0g"), null);
-});
-
 test("Sheng Siong (and every store) refuses login, checkout, cart and percent-encoded search paths", () => {
   const ss = adapterFor("sheng-siong")!;
   assert.equal(ss.urlAllowed("https://shengsiong.com.sg/product/milk-1l"), true);
@@ -67,4 +55,9 @@ test("adapters take their hosts from the one STORE_HOSTS list", () => {
     for (const h of STORE_HOSTS[a.storeId!]) assert.equal(a.urlAllowed(`https://${h}${a.retailerId === "fairprice" ? "/product/x" : "/products/x.html"}`), true, `${a.retailerId} ${h}`);
     assert.equal(a.urlAllowed("https://evil.example/products/x.html"), false);
   }
+});
+
+test("the live adapters are exactly the stores the app accepts links for", () => {
+  const live = ADAPTERS.filter((a) => a.enabledInCode).map((a) => [a.storeId, a.retailerId]);
+  assert.deepEqual(live, STORE_IDS.map((id) => [id, STORE_RULES[id].retailerId]));
 });

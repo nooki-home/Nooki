@@ -1,7 +1,7 @@
 // Pack text ("1L", "2 x 500g", "6s") to a PackSize. Returns null when the text is not understood,
 // so the caller quarantines the price instead of guessing.
-import { makePackSize } from "../../src/core/domain/units.ts";
-import type { PackSize, PackUnit } from "../../src/core/domain/types.ts";
+import { makePackSize } from "../domain/units.ts";
+import type { PackSize, PackUnit } from "../domain/types.ts";
 
 const UNIT: Record<string, PackUnit> = {
   g: "g", kg: "kg", ml: "ml", l: "l", lt: "l", ltr: "l", litre: "l", litres: "l", liter: "l", liters: "l",

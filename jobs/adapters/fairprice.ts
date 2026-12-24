@@ -3,9 +3,7 @@
 import { liveAdapter } from "./common.ts";
 
 export const fairprice = liveAdapter({
-  retailerId: "fairprice",
   adapterKey: "fairprice",
   storeId: "fairprice",
-  pathOk: (p) => p.startsWith("/product/"),
   probeUrl: "https://www.fairprice.com.sg/",
 });

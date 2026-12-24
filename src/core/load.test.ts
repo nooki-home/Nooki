@@ -112,7 +112,7 @@ describe("round trip: sample -> record files -> loadDataset", () => {
     const mapStr = (s: string): string => {
       const m = rt.idMap.get(s);
       if (m !== undefined) return m;
-      if (s.startsWith("tego://documents/")) return `nooki://documents/${rt.idMap.get(s.slice(17)) ?? s.slice(17)}`;
+      if (s.startsWith("nooki://documents/")) return `nooki://documents/${rt.idMap.get(s.slice("nooki://documents/".length)) ?? s.slice("nooki://documents/".length)}`;
       return s.replace(/[a-z0-9]+(?:-[a-z0-9]+)+/g, (tok) => {
         const parts = tok.split("-");
         for (let i = 0; i < parts.length; i++) {

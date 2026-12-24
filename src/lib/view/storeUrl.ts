@@ -1,7 +1,8 @@
-// The store product URL the owner pastes. The hosts and path rules are the scraper's own (jobs/adapters), so
+// The store product URL the owner pastes. The hosts and path rules are the scraper's own (src/core/scrape), so
 // the app never saves a link the nightly job would refuse to fetch.
-import { ADAPTERS } from "../../../jobs/adapters/index.ts";
 import { hostBelongsTo } from "../../core/scrape/hosts.ts";
+import { STORE_IDS } from "../../core/scrape/types.ts";
+import { STORE_RULES, storeUrlAllowed } from "../../core/scrape/urls.ts";
 import { retailerById } from "../../core/reference/retailers.ts";
 
 export type StoreUrlCheck =
@@ -30,15 +31,16 @@ export function checkStoreUrl(input: string): StoreUrlCheck {
       return refuse(`${name} is switched off for now: its website certificate has expired. Use ${APPROVED}.`);
     }
   }
-  const adapter = ADAPTERS.find((a) => a.enabledInCode && a.storeId && hostBelongsTo(a.storeId, host));
-  if (!adapter) return refuse(`${host} is not an approved store. Nooki checks ${APPROVED} only.`);
-  const name = retailerById(adapter.retailerId)?.name ?? adapter.retailerId;
+  const store = STORE_IDS.find((id) => hostBelongsTo(id, host));
+  if (!store) return refuse(`${host} is not an approved store. Nooki checks ${APPROVED} only.`);
+  const { retailerId } = STORE_RULES[store];
+  const name = retailerById(retailerId)?.name ?? retailerId;
   // Tracking parameters are not part of the product page.
   u.search = "";
   u.hash = "";
-  if (!adapter.urlAllowed(u.href) || u.pathname === "/") {
+  if (!storeUrlAllowed(store, u.href) || u.pathname === "/") {
     return refuse(`That is not a ${name} product page. Search, category, sign-in, cart and checkout pages are never checked; open the product and copy its link.`);
   }
   const sku = (u.pathname.split("/").filter(Boolean).at(-1) ?? "").slice(0, 200);
-  return { ok: true, retailerId: adapter.retailerId, retailerName: name, url: u.href, sku };
+  return { ok: true, retailerId, retailerName: name, url: u.href, sku };
 }

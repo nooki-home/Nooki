@@ -1,5 +1,5 @@
 /**
- * TEGO domain types (camelCase mirror of docs/architecture.md §3).
+ * Nooki domain types (camelCase mirror of docs/architecture.md §3).
  * Standalone: no imports. Usable by the prototype with typed mock data.
  *
  * Conventions:
@@ -508,7 +508,7 @@ export interface PriceObservation {
   householdId?: Id; // only for manual captures
   source: ObservationSource;
   sourceAdapter?: string;
-  /** Required. https URL, or tego://documents/{id} for manual in-store captures. */
+  /** Required. https URL, or nooki://documents/{id} for manual in-store captures. */
   sourceUrl: string;
   sourceDocumentId?: Id;
   observedAt: IsoDateTime;
