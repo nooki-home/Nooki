@@ -1,0 +1,10 @@
+# Keeps the SHA-pinned actions in .github/workflows current. Review each PR before merging, especially
+# anthropics/claude-code-action: re-check its inputs and permission defaults (prompts/receipt-r1.md header
+# in the Nooki repo lists what was verified).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

@@ -1,0 +1,456 @@
+{
+  "$id": "https://nooki-home.github.io/Nooki/schemas/receipt-schema-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Generated from extractedReceiptV1 in src/core/schema/records.ts by prompts/check-schema.ts --write. Do not edit by hand.",
+  "properties": {
+    "adjustments": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "SGD amount as printed, at most 2 decimals",
+            "maximum": 100000,
+            "minimum": -100000,
+            "multipleOf": 0.01,
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "receipt_discount",
+              "voucher_discount",
+              "service_charge",
+              "rounding"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "maxItems": 50,
+      "type": "array"
+    },
+    "documentQuality": {
+      "additionalProperties": false,
+      "properties": {
+        "isReceipt": {
+          "type": "boolean"
+        },
+        "legible": {
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "isReceipt",
+        "legible",
+        "truncated",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "lines": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "description": "SGD amount as printed, at most 2 decimals",
+                "maximum": 100000,
+                "minimum": -100000,
+                "multipleOf": 0.01,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "barcode": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{8,14}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "additionalProperties": false,
+            "properties": {
+              "amount": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "description": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "quantity": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "unitPrice": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "description",
+              "quantity",
+              "unitPrice",
+              "amount"
+            ],
+            "type": "object"
+          },
+          "description": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "discounts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "description": "SGD amount as printed, at most 2 decimals",
+                  "maximum": 100000,
+                  "minimum": -100000,
+                  "multipleOf": 0.01,
+                  "type": "number"
+                },
+                "label": {
+                  "maxLength": 200,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "amount"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "isNonProduct": {
+            "type": "boolean"
+          },
+          "lineNo": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantityUnit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "each",
+                  "kg",
+                  "g"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rawText": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "unitPrice": {
+            "anyOf": [
+              {
+                "description": "SGD amount as printed, at most 2 decimals",
+                "maximum": 100000,
+                "minimum": 0,
+                "multipleOf": 0.01,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "lineNo",
+          "rawText",
+          "description",
+          "barcode",
+          "quantity",
+          "quantityUnit",
+          "unitPrice",
+          "amount",
+          "discounts",
+          "isNonProduct",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "maxItems": 120,
+      "type": "array"
+    },
+    "retailer": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uen": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "branch",
+        "uen",
+        "confidence"
+      ],
+      "type": "object"
+    },
+    "tenders": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "SGD amount as printed, at most 2 decimals",
+            "maximum": 100000,
+            "minimum": -100000,
+            "multipleOf": 0.01,
+            "type": "number"
+          },
+          "method": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "maxItems": 10,
+      "type": "array"
+    },
+    "totals": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "gstAmount": {
+          "anyOf": [
+            {
+              "description": "SGD amount as printed, at most 2 decimals",
+              "maximum": 100000,
+              "minimum": -100000,
+              "multipleOf": 0.01,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gstMode": {
+          "enum": [
+            "inclusive",
+            "exclusive",
+            "absent"
+          ],
+          "type": "string"
+        },
+        "gstRate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subtotal": {
+          "anyOf": [
+            {
+              "description": "SGD amount as printed, at most 2 decimals",
+              "maximum": 100000,
+              "minimum": -100000,
+              "multipleOf": 0.01,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "total": {
+          "anyOf": [
+            {
+              "description": "SGD amount as printed, at most 2 decimals",
+              "maximum": 100000,
+              "minimum": -100000,
+              "multipleOf": 0.01,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "subtotal",
+        "gstMode",
+        "gstAmount",
+        "gstRate",
+        "total",
+        "confidence"
+      ],
+      "type": "object"
+    },
+    "transaction": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "maxLength": 10,
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "receiptNumber": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "time": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "date",
+        "time",
+        "receiptNumber",
+        "confidence"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "retailer",
+    "transaction",
+    "lines",
+    "adjustments",
+    "totals",
+    "tenders",
+    "documentQuality"
+  ],
+  "title": "Nooki extracted receipt, schema v1",
+  "type": "object"
+}

@@ -1,0 +1,87 @@
+# Telegram alerts (docs/architecture.md section 6, D28, D35). jobs/alerts.ts decides what is due, applies quiet
+# hours (22:00-08:00 SGT) and dedupes by deterministic notification ids, so an extra run never sends twice.
+# Hourly from 08:23 to 21:23 SGT; on Sundays the 18:23, 19:23, 20:23 and 21:23 runs (and the 18:43 run) can
+# send the weekly digest, which goes out from 18:00 SGT. The job exits 1 on an outright failure and 0 with
+# run status not_configured when the Telegram secrets are missing.
+name: alerts
+
+on:
+  schedule:
+    - cron: "23 0-13 * * *" # hourly 08:23-21:23 SGT
+    - cron: "43 10 * * 0" # Sunday 18:43 SGT, weekly digest
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: alerts
+  cancel-in-progress: false
+
+env:
+  NOOKI_CODE_REPO: nooki-home/Nooki
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Refuse to run unless this repository is private
+        env:
+          EVENT_PRIVATE: ${{ github.event.repository.private }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          private="${EVENT_PRIVATE}"
+          if [ -z "$private" ]; then private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .private)"; fi
+          if [ "$private" != "true" ]; then
+            echo "::error::nooki-data must be a private repository. Refusing to run."
+            exit 1
+          fi
+
+      # Credentials stay in this checkout: alerts.ts commits and pushes with them.
+      - name: Check out nooki-data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read the pinned Nooki code SHA
+        id: code
+        run: |
+          sha="$(tr -d '[:space:]' < .github/nooki-code.txt)"
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::.github/nooki-code.txt must hold the 40-character commit SHA of ${NOOKI_CODE_REPO} to run."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Nooki code at the pinned SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.NOOKI_CODE_REPO }}
+          ref: ${{ steps.code.outputs.sha }}
+          path: nooki
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: nooki/package-lock.json
+
+      - name: Install the job dependencies (no install scripts)
+        working-directory: nooki
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Send due alerts and commit
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOOKI_APP_URL: https://nooki-home.github.io/Nooki/
+          NOOKI_CODE_SHA: ${{ steps.code.outputs.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node --experimental-strip-types --no-warnings nooki/jobs/alerts.ts --data .
