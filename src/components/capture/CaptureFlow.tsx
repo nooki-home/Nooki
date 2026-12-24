@@ -1,5 +1,6 @@
 "use client";
 
+import { receiptHref } from "@/lib/view/routes";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Camera, FileText, ImageUp, PenLine, CheckCircle2, AlertTriangle, Copy, Loader2 } from "lucide-react";
@@ -151,7 +152,7 @@ function Result({ flow, onReset }: { flow: Extract<Flow, { step: "done" }>; onRe
                   ))}
                 </ul>
               )}
-              <Link href={`/capture/review/${r.id}`} className={clsx("mt-3 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-[0.9375rem] font-medium text-accent-contrast hover:bg-[var(--chart-peri-2)]")}>
+              <Link href={receiptHref(r.id)} className={clsx("mt-3 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-[0.9375rem] font-medium text-accent-contrast hover:bg-[var(--chart-peri-2)]")}>
                 Review this receipt
               </Link>
             </>
@@ -162,10 +163,10 @@ function Result({ flow, onReset }: { flow: Extract<Flow, { step: "done" }>; onRe
               <p className="mt-1 text-[0.9375rem] text-muted">{meta}</p>
               {r.duplicateOfId && (
                 <p className="mt-1 text-[0.9375rem] text-muted">
-                  Same file as <Link href={`/capture/review/${r.duplicateOfId}`} className={clsx("hit-24", linkCls)}>{r.duplicateOfLabel ?? "the existing receipt"}</Link>.
+                  Same file as <Link href={receiptHref(r.duplicateOfId)} className={clsx("hit-24", linkCls)}>{r.duplicateOfLabel ?? "the existing receipt"}</Link>.
                 </p>
               )}
-              <Link href={`/capture/review/${r.id}`} className={clsx("mt-3 inline-block py-0.5", linkCls)}>See the set-aside copy</Link>
+              <Link href={receiptHref(r.id)} className={clsx("mt-3 inline-block py-0.5", linkCls)}>See the set-aside copy</Link>
             </>
           )}
           <button type="button" onClick={onReset} className="mt-3 block min-h-11 text-[0.9375rem] font-medium text-accent-text underline underline-offset-[0.2em]">

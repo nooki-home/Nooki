@@ -1,5 +1,6 @@
 "use client";
 
+import { productHref } from "@/lib/view/routes";
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
@@ -59,9 +60,11 @@ export function ShoppingList() {
               : fair && cmp.cheapestCommon
                 ? { n: formatSGD(cmp.cheapestCommon.commonTotal), label: `at ${cmp.cheapestCommon.retailerName}, for the ${cmp.commonCount} items every store lists`, hot: false }
                 : { n: "–", label: "not enough shelf prices to compare", hot: false },
-            cmp.cheapestComplete
-              ? { n: formatSGD(cmp.storeSaving), label: "potential saving vs dearest store", hot: cmp.storeSaving > 0 }
-              : { n: formatSGD(cmp.commonSaving), label: "potential saving vs dearest store, same items", hot: cmp.commonSaving > 0 },
+            open.length === 0
+              ? { n: "–", label: "add items to compare stores", hot: false }
+              : cmp.cheapestComplete
+                ? { n: formatSGD(cmp.storeSaving), label: "potential saving vs dearest store", hot: cmp.storeSaving > 0 }
+                : { n: formatSGD(cmp.commonSaving), label: "potential saving vs dearest store, same items", hot: cmp.commonSaving > 0 },
           ].map((s) => (
             <div key={s.label} className="px-3 py-3 sm:px-5 sm:py-4">
               <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.length > 6 ? "text-[1.75rem] sm:text-[2.25rem]" : "text-[2.75rem]", s.hot ? "text-accent-text" : "text-text")}>{s.n}</dd>
@@ -151,7 +154,7 @@ export function ShoppingList() {
                     </button>
                     <div className="min-w-0 flex-1 py-1">
                       {i.productId ? (
-                        <Link href={`/groceries/${i.productId}`} className="hit-24-block text-[1rem] font-semibold leading-snug hover:underline">
+                        <Link href={productHref(i.productId)} className="hit-24-block text-[1rem] font-semibold leading-snug hover:underline">
                           {itemTitle(i, ds)}
                         </Link>
                       ) : (

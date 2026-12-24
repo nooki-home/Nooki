@@ -1,9 +1,11 @@
 "use client";
 
+import { applianceHref, assetHref, productHref, receiptHref } from "@/lib/view/routes";
 import Link from "next/link";
 import { ChevronRight, Receipt, Wrench, ShieldCheck, Refrigerator } from "lucide-react";
 import clsx from "clsx";
 import { useDataset } from "@/components/data/StoreProvider";
+import { SampleNote } from "@/components/data/SampleControls";
 import { monthName } from "@/core/dates";
 import { formatRelative, formatSGD } from "@/lib/format";
 import { SPEND_GROUPS } from "@/lib/insights";
@@ -12,7 +14,7 @@ import { homeModel, MAX_CHEAPER } from "@/lib/view/home";
 import { productName, retailerName } from "@/lib/view/names";
 import { shelfTagFor } from "@/lib/view/shelfTag";
 import { ShelfTag } from "@/components/tag/ShelfTag";
-import { Panel, Section } from "@/components/layout/Screen";
+import { EmptyNote, Panel, ScreenHeader, Section } from "@/components/layout/Screen";
 import { Verdict } from "@/components/tag/Verdict";
 import { BasketCompare, SpendByMonth } from "@/components/charts/Charts";
 import { PriceHistoryPicker } from "@/components/charts/PriceHistoryPicker";
@@ -20,6 +22,26 @@ import { PriceHistoryPicker } from "@/components/charts/PriceHistoryPicker";
 const CONFIDENCE: Record<string, string> = { high: "regular buy", medium: "fairly regular", low: "rough guess" };
 
 export function HomeScreen() {
+  const ds = useDataset();
+  const empty = !ds.receipts.length && !ds.purchases.length && !ds.products.length && !ds.appliances.length && !ds.assets.length;
+  if (empty) {
+    return (
+      <>
+        <ScreenHeader title="Today" subline="Nothing to act on yet." />
+        <Panel flush className="max-w-xl">
+          <EmptyNote
+            title="Nothing here yet"
+            body="Your receipts, prices and appliances will show here once you add them. To look around first, switch on Try sample data."
+            action={{ href: "/capture", label: "Add a receipt" }}
+          />
+        </Panel>
+      </>
+    );
+  }
+  return <Today />;
+}
+
+function Today() {
   const ds = useDataset();
   const m = homeModel(ds);
   const { cheaper, running, review, spend, basket, applianceFacts, applianceRec, topAppliance } = m;
@@ -34,7 +56,7 @@ export function HomeScreen() {
           <div>
             <h1 className="text-[2.75rem] leading-[0.98] md:text-[3.5rem]">Today</h1>
             <p className="mt-2 text-[1rem] text-muted">{weekday}</p>
-            <p className="mt-1 text-[0.8125rem] text-muted">Prototype with sample prices and receipts.</p>
+            <SampleNote />
           </div>
           <nav aria-label="Today at a glance" className="sheet mt-5 grid grid-cols-3 divide-x divide-hairline lg:mt-0 lg:grid-cols-4">
             {[
@@ -69,9 +91,10 @@ export function HomeScreen() {
 
         <Section id="cheaper" className="lg:order-1" title="Cheaper than you usually pay" action={{ href: "/groceries", label: "All products" }}>
           <div className="sheet divide-y divide-hairline">
+            {cheaper.length === 0 && <EmptyNote title="No good prices right now" body="Prices below what you usually pay show here." />}
             {cheaper.map(({ r }) => {
               const tag = shelfTagFor(ds, r.productId, r);
-              return tag ? <ShelfTag key={r.id} href={`/groceries/${r.productId}`} {...tag} /> : null;
+              return tag ? <ShelfTag key={r.id} href={productHref(r.productId)} {...tag} /> : null;
             })}
           </div>
           <p className="mt-2.5 text-[0.875rem] text-muted">
@@ -83,11 +106,14 @@ export function HomeScreen() {
         <Section id="running-out" className="lg:order-3" title="Running out" action={{ href: "/shop", label: "Shopping list" }}>
           <Panel flush>
             <ul className="divide-y divide-hairline">
+              {running.length === 0 && (
+                <li><EmptyNote title="Nothing running out" body="Nooki estimates this from repeat purchases." /></li>
+              )}
               {running.map((e) => {
                 const d = daysFrom(ds.today, e.nextDueOn!);
                 return (
                   <li key={e.productId}>
-                    <Link href={`/groceries/${e.productId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+                    <Link href={productHref(e.productId)} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
                       <span className="min-w-0 flex-1">
                         <span className="block text-[1rem] font-semibold leading-snug">{productName(ds, e.productId)}</span>
                         <span className="block text-[0.875rem] text-muted">
@@ -108,9 +134,12 @@ export function HomeScreen() {
         <Section id="receipts" className="lg:order-5" title="Receipts to check" action={{ href: "/capture", label: "All receipts" }}>
           <Panel flush>
             <ul className="divide-y divide-hairline">
+              {!review.needsReview.length && !review.processing.length && !review.duplicates.length && (
+                <li><EmptyNote title="Nothing to check" body="Receipts that need a look show here." /></li>
+              )}
               {review.needsReview.map(({ receipt, issues }) => (
                 <li key={receipt.id}>
-                  <Link href={`/capture/review/${receipt.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+                  <Link href={receiptHref(receipt.id)} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
                     <Receipt className="size-5 shrink-0 text-muted" aria-hidden strokeWidth={1.75} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[1rem] font-semibold">{retailerName(ds, receipt.retailerId)}</span>
@@ -151,8 +180,14 @@ export function HomeScreen() {
                 {formatSGD(basket.dearest.total - basket.cheapest.total)} less than {basket.dearest.retailer}.
               </p>
             )}
-            <BasketCompare data={basket.rows} />
-            <p className="mt-2 text-[0.8125rem] text-muted">Shelf prices from each store’s website, oldest seen {basket.age}.</p>
+            {basket.rows.length ? (
+              <>
+                <BasketCompare data={basket.rows} />
+                <p className="mt-2 text-[0.8125rem] text-muted">Shelf prices from each store’s website, oldest seen {basket.age}.</p>
+              </>
+            ) : (
+              <p className="text-[0.9375rem] text-muted">Not enough shelf prices yet to compare stores.</p>
+            )}
           </Panel>
         </Section>
 
@@ -207,7 +242,7 @@ export function HomeScreen() {
             <ul className="divide-y divide-hairline">
               {topAppliance && applianceRec && (
                 <li>
-                  <Link href={`/appliances/${topAppliance.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+                  <Link href={applianceHref(topAppliance.id)} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
                     <Refrigerator className="size-5 shrink-0 text-muted" aria-hidden strokeWidth={1.75} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[1rem] font-semibold leading-snug">
@@ -232,11 +267,14 @@ export function HomeScreen() {
                   </Link>
                 </li>
               )}
+              {!(topAppliance && applianceRec) && !m.assetEvents.length && (
+                <li><EmptyNote title="Nothing coming up" body="Appliances you watch, warranties and upkeep show here." /></li>
+              )}
               {m.assetEvents.map((e) => {
                 const Icon = e.kind === "warranty_expiry" ? ShieldCheck : Wrench;
                 return (
                   <li key={`${e.assetId}-${e.dueOn}`}>
-                    <Link href={`/appliances/assets/${e.assetId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+                    <Link href={assetHref(e.assetId)} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
                       <Icon className="size-5 shrink-0 text-muted" aria-hidden strokeWidth={1.75} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[1rem] font-semibold leading-snug">{e.title}</span>

@@ -1,5 +1,6 @@
 "use client";
 
+import { applianceHref, assetHref } from "@/lib/view/routes";
 import Link from "next/link";
 import { ChevronRight, ShieldCheck, Wrench } from "lucide-react";
 import { useDataset } from "@/components/data/StoreProvider";
@@ -13,6 +14,21 @@ import { Verdict } from "@/components/tag/Verdict";
 import { QuoteForm } from "@/components/appliances/QuoteForm";
 
 export function AppliancesScreen() {
+  const ds = useDataset();
+  if (!ds.appliances.length && !ds.assets.length && !ds.shortlists.length) {
+    return (
+      <>
+        <ScreenHeader title="Appliances" subline="Fridges, washers and air-conditioners you are weighing, and what you already own." />
+        <Panel flush className="max-w-xl">
+          <EmptyNote title="No appliances yet" body="Models you are weighing and appliances you own will show here." />
+        </Panel>
+      </>
+    );
+  }
+  return <Appliances />;
+}
+
+function Appliances() {
   const ds = useDataset();
   const open = ds.shortlists.filter((s) => s.status === "open");
   const watchedIds = [...new Set(ds.applianceListings.map((l) => l.observation.productId))];
@@ -65,7 +81,7 @@ export function AppliancesScreen() {
                     const rec = recommendAppliance(a.id, ds, ds.now, s.urgency);
                     return (
                       <li key={it.productId}>
-                        <Link href={`/appliances/${a.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+                        <Link href={applianceHref(a.id)} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
                           <span className="min-w-0 flex-1">
                             <span className="block text-[1rem] font-semibold leading-snug">{applianceTitle(a)}</span>
                             <span className="block text-[0.875rem] text-muted">
@@ -90,13 +106,14 @@ export function AppliancesScreen() {
       <Section id="watched" title="Prices watched" action={{ href: "/appliances/compare", label: "Compare shortlist" }}>
         <Panel flush>
           <ul className="divide-y divide-hairline">
+            {watchedIds.length === 0 && <li><EmptyNote title="No prices watched" body="Store prices for models you follow show here." /></li>}
             {watchedIds.map((id) => {
               const a = applianceById(ds, id);
               const o = bestOnlineOffer(ds, id);
               if (!a) return null;
               return (
                 <li key={id}>
-                  <Link href={`/appliances/${id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+                  <Link href={applianceHref(id)} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
                     <span className="min-w-0 flex-1">
                       <span className="block text-[1rem] font-semibold leading-snug">{applianceTitle(a)}</span>
                       <span className="block text-[0.875rem] text-muted">{a.modelNumber}</span>
@@ -128,7 +145,7 @@ export function AppliancesScreen() {
                 const Icon = e.kind === "warranty_expiry" ? ShieldCheck : Wrench;
                 return (
                   <li key={`${e.assetId}-${e.dueOn}-${e.title}`}>
-                    <Link href={`/appliances/assets/${e.assetId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+                    <Link href={assetHref(e.assetId)} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
                       <Icon className="size-5 shrink-0 text-muted" aria-hidden strokeWidth={1.75} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[1rem] font-semibold leading-snug">{e.title}</span>
@@ -144,12 +161,14 @@ export function AppliancesScreen() {
         </Panel>
       </Section>
 
-      <Section id="quote" className="lg:col-span-2" title="Log an in-store quote">
-        <QuoteForm
-          retailers={applianceRetailers(ds).map((r) => ({ id: r.id, label: r.name }))}
-          appliances={ds.appliances.map((a) => ({ id: a.id, label: `${applianceTitle(a)}, ${a.modelNumber}` }))}
-        />
-      </Section>
+      {ds.appliances.length > 0 && (
+        <Section id="quote" className="lg:col-span-2" title="Log an in-store quote">
+          <QuoteForm
+            retailers={applianceRetailers(ds).map((r) => ({ id: r.id, label: r.name }))}
+            appliances={ds.appliances.map((a) => ({ id: a.id, label: `${applianceTitle(a)}, ${a.modelNumber}` }))}
+          />
+        </Section>
+      )}
     </ScreenGrid>
   );
 }

@@ -4,7 +4,7 @@ import { useDataset } from "@/components/data/StoreProvider";
 import { recommendAppliance } from "@/core/buyNow/buyNow";
 import type { ApplianceBuyNowFacts } from "@/core/domain/types";
 import { annualEnergyCost, applianceById, applianceTitle, bestAnyOffer, ENERGY_WORDS } from "@/lib/appliances";
-import { ScreenHeader } from "@/components/layout/Screen";
+import { EmptyNote, Panel, ScreenHeader } from "@/components/layout/Screen";
 import { CompareView, type CompareList } from "@/components/appliances/CompareView";
 
 export function CompareScreen() {
@@ -46,7 +46,13 @@ export function CompareScreen() {
   return (
     <>
       <ScreenHeader title="Compare" subline="Side by side, from your shortlist." />
-      <CompareView lists={lists} />
+      {lists.length === 0 ? (
+        <Panel flush className="max-w-xl">
+          <EmptyNote title="Nothing to compare" body="Models on an open shortlist appear side by side here." action={{ href: "/appliances", label: "Browse appliances" }} />
+        </Panel>
+      ) : (
+        <CompareView lists={lists} />
+      )}
     </>
   );
 }

@@ -1,14 +1,16 @@
 "use client";
 
-import { useDataset } from "@/components/data/StoreProvider";
+import { useAppData, useDataset } from "@/components/data/StoreProvider";
 import { formatDate } from "@/lib/format";
 import { alertRows, joinedText, pendingInvites, storeRows, telegramStatus } from "@/lib/settings";
-import { ScreenGrid, ScreenHeader, Panel, Section } from "@/components/layout/Screen";
+import { EmptyNote, ScreenGrid, ScreenHeader, Panel, Section } from "@/components/layout/Screen";
 import { InvitePanel } from "@/components/settings/InvitePanel";
 import { AlertSwitches } from "@/components/settings/AlertSwitches";
 
 export function HouseholdScreen() {
   const ds = useDataset();
+  // Inviting is still a simulation, so it is offered with sample data only.
+  const demo = useAppData().mode === "sample";
   const telegram = telegramStatus(ds);
   const channel = telegram.channel;
   const alerts = alertRows(ds);
@@ -35,7 +37,8 @@ export function HouseholdScreen() {
               </li>
             ))}
           </ul>
-          <InvitePanel initialPending={pending.map((i) => i.email.toLowerCase())} takenEmails={takenEmails} />
+          {ds.members.length === 0 && <EmptyNote title="No members yet" body="Everyone who shares this data will be listed here." />}
+          {demo && <InvitePanel initialPending={pending.map((i) => i.email.toLowerCase())} takenEmails={takenEmails} />}
         </Panel>
       </Section>
 
@@ -88,7 +91,7 @@ export function HouseholdScreen() {
             {channel ? `Sent to ${channel.displayName}.` : "Connect Telegram to receive alerts."}
           </p>
           <div className="border-t border-hairline">
-            <AlertSwitches rows={alerts} />
+            {alerts.length === 0 ? <EmptyNote title="No alert settings yet" body="Alert choices appear once your data repo has them." /> : <AlertSwitches rows={alerts} />}
           </div>
           {quiet && (
             <p className="border-t border-hairline px-4 py-3 text-[0.875rem] text-muted">
@@ -101,6 +104,7 @@ export function HouseholdScreen() {
       <Section id="stores" title="Stores Nooki checks">
         <Panel flush>
           <ul className="divide-y divide-hairline">
+            {stores.length === 0 && <li><EmptyNote title="No stores set up yet" body="Store checks are set in your data repo." /></li>}
             {stores.map((s) => (
               <li key={s.id} className="px-4 py-3">
                 <div className="flex items-baseline justify-between gap-3">
@@ -128,7 +132,8 @@ export function HouseholdScreen() {
       <Section id="data" title="Your data" className="lg:col-span-2">
         <Panel>
           <p className="text-[1rem] text-text">
-            Receipts and prices stay in your household. This prototype uses sample data, not your real receipts or prices.
+            Receipts and prices stay in your household.{" "}
+            {demo ? "You are looking at sample data, not your real receipts or prices." : "Until a data repo is connected, anything saved stays on this device."}
           </p>
         </Panel>
       </Section>
