@@ -5,11 +5,11 @@ import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { Check, Minus, Plus, Undo2, X } from "lucide-react";
-import { useDataset } from "@/components/data/StoreProvider";
+import { useAppData, useDataset } from "@/components/data/StoreProvider";
+import { useWrite, type Store } from "@/components/groceries/useWrite";
 import { formatRelative, formatSGD } from "@/lib/format";
+import { mergeProduct, newShoppingItem, storedList, suggestionsFor, withQuantity, withStatus } from "@/lib/view/shoppingList";
 import {
-  addFreeText,
-  addProduct,
   compareList,
   itemTitle,
   packLabel,
@@ -25,7 +25,13 @@ const btn =
 
 export function ShoppingList() {
   const ds = useDataset();
-  const [list, setList] = useState<ListItem[]>(() => suggestedItems(ds));
+  const { mode } = useAppData();
+  const { run, error, note, disabled } = useWrite();
+  const stored = useMemo(() => storedList(ds), [ds]);
+  // Sample data has no saved list, so it shows the running-low items as a read-only example.
+  const preview = mode === "sample" && stored.length === 0;
+  const list = useMemo(() => (preview ? suggestedItems(ds) : stored), [preview, ds, stored]);
+  const suggestions = preview ? [] : suggestionsFor(ds);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const inputId = useId();
@@ -37,9 +43,21 @@ export function ShoppingList() {
   const name = (id: string) => itemTitle({ productId: id } as ListItem, ds);
   const storeName = (id: string) => ds.retailers.find((r) => r.id === id)?.name ?? id;
 
-  const update = (id: string, fn: (i: ListItem) => ListItem | null) =>
-    setList((l) => l.flatMap((i) => (i.id === id ? (fn(i) ? [fn(i)!] : []) : [i])));
   const announce = (t: string) => setNotice(t);
+  const write = async (fn: (s: Store) => Promise<void>, done: string) => {
+    if (await run(fn)) announce(done);
+  };
+  const saved = (id: string) => ds.shoppingItems?.find((i) => i.id === id);
+  const tick = (id: string, status: "open" | "bought", done: string) =>
+    write(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", withStatus(item, status, Date.now())); }, done);
+  const setQuantity = (id: string, quantity: number) =>
+    write(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", withQuantity(item, quantity)); }, "Quantity changed.");
+  const remove = (id: string, title: string) => write((s) => s.remove("shopping.item", id), `${title} removed.`);
+  const addProduct = (productId: string, source: "manual" | "replenishment", title: string) =>
+    write((s) => {
+      const now = Date.now();
+      return s.put("shopping.item", mergeProduct(ds, productId, now) ?? newShoppingItem({ productId }, source, now));
+    }, `Added ${title}.`);
 
   const fair = !cmp.cheapestComplete && cmp.commonCount > 0;
   const chartRows = (cmp.cheapestComplete ? cmp.stores.filter((s) => s.complete) : fair ? cmp.stores : []).map((s) => ({
@@ -62,12 +80,14 @@ export function ShoppingList() {
                 : { n: "–", label: "not enough shelf prices to compare", hot: false },
             open.length === 0
               ? { n: "–", label: "add items to compare stores", hot: false }
+              : !cmp.cheapestComplete && !fair
+                ? { n: "–", label: "no saving to show yet", hot: false }
               : cmp.cheapestComplete
                 ? { n: formatSGD(cmp.storeSaving), label: "potential saving vs dearest store", hot: cmp.storeSaving > 0 }
                 : { n: formatSGD(cmp.commonSaving), label: "potential saving vs dearest store, same items", hot: cmp.commonSaving > 0 },
           ].map((s) => (
             <div key={s.label} className="px-3 py-3 sm:px-5 sm:py-4">
-              <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.length > 6 ? "text-[1.75rem] sm:text-[2.25rem]" : "text-[2.75rem]", s.hot ? "text-accent-text" : "text-text")}>{s.n}</dd>
+              <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.length > 5 ? "text-[1.75rem] sm:text-[2.25rem]" : "text-[2.75rem]", s.hot ? "text-accent-text" : "text-text")}>{s.n}</dd>
               <dt className="mt-2 text-[0.875rem] font-medium leading-tight text-muted">{s.label}</dt>
             </div>
           ))}
@@ -81,9 +101,9 @@ export function ShoppingList() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!query.trim()) return;
-                  setList((l) => addFreeText(l, query));
-                  announce(`Added "${query.trim()}" as written.`);
+                  const text = query.trim().slice(0, 200);
+                  if (!text) return;
+                  void write((s) => s.put("shopping.item", newShoppingItem({ freeText: text }, "manual", Date.now())), `Added "${text}" as written.`);
                   setQuery("");
                 }}
               >
@@ -97,11 +117,12 @@ export function ShoppingList() {
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search products, or type anything"
                     autoComplete="off"
+                    disabled={disabled}
                     className="min-h-11 min-w-0 flex-1 rounded-control border border-hairline bg-surface px-3 text-[1rem] text-text placeholder:text-muted"
                   />
                   <button
                     type="submit"
-                    disabled={!query.trim()}
+                    disabled={disabled || !query.trim()}
                     className="min-h-11 shrink-0 rounded-control bg-accent px-4 text-[0.9375rem] font-medium text-accent-contrast hover:bg-[var(--chart-peri-2)] disabled:opacity-40"
                   >
                     Add as written
@@ -114,9 +135,9 @@ export function ShoppingList() {
                     <li key={r.productId}>
                       <button
                         type="button"
+                        disabled={disabled}
                         onClick={() => {
-                          setList((l) => addProduct(l, r.productId));
-                          announce(`Added ${r.title}.`);
+                          void addProduct(r.productId, "manual", r.title);
                           setQuery("");
                         }}
                         className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2"
@@ -129,13 +150,14 @@ export function ShoppingList() {
                   ))}
                 </ul>
               )}
-              <p role="status" aria-live="polite" className="mt-2 min-h-5 text-[0.8125rem] text-muted">{notice}</p>
+              <p role="status" aria-live="polite" className="mt-2 min-h-5 text-[0.8125rem] text-muted">{note || notice}</p>
+              {error && <p role="alert" className="text-[0.875rem] font-semibold">{error}</p>}
             </div>
 
             {open.length === 0 ? (
               <EmptyNote
                 title="Your list is empty"
-                body={bought.length ? "Everything is ticked off. Nice." : "Nothing is running low right now. Search above to add something."}
+                body={bought.length ? "Everything is ticked off. Nice." : suggestions.length ? "Add what is running low below, or search above." : "Nothing is running low right now. Search above to add something."}
               />
             ) : (
               <ul className="divide-y divide-hairline">
@@ -144,10 +166,8 @@ export function ShoppingList() {
                     <button
                       type="button"
                       aria-label={`Mark ${itemTitle(i, ds)} as bought`}
-                      onClick={() => {
-                        update(i.id, (x) => ({ ...x, checked: true }));
-                        announce(`${itemTitle(i, ds)} marked as bought.`);
-                      }}
+                      disabled={disabled}
+                      onClick={() => tick(i.id, "bought", `${itemTitle(i, ds)} marked as bought.`)}
                       className={clsx(btn, "mt-0.5")}
                     >
                       <Check className="size-5 text-muted" aria-hidden />
@@ -166,20 +186,18 @@ export function ShoppingList() {
                       {i.reason && <span className="mt-0.5 block text-[0.875rem] text-muted">{i.reason}</span>}
                     </div>
                     <div className="flex shrink-0 items-center">
-                      <button type="button" aria-label={`Fewer ${itemTitle(i, ds)}`} disabled={i.quantity <= 1} onClick={() => update(i.id, (x) => ({ ...x, quantity: x.quantity - 1 }))} className={btn}>
+                      <button type="button" aria-label={`Fewer ${itemTitle(i, ds)}`} disabled={disabled || i.quantity <= 1} onClick={() => setQuantity(i.id, i.quantity - 1)} className={btn}>
                         <Minus className="size-4" aria-hidden />
                       </button>
                       <span className="font-num w-7 text-center text-[1rem]" aria-label={`Quantity ${i.quantity}`}>{i.quantity}</span>
-                      <button type="button" aria-label={`More ${itemTitle(i, ds)}`} onClick={() => update(i.id, (x) => ({ ...x, quantity: x.quantity + 1 }))} className={btn}>
+                      <button type="button" aria-label={`More ${itemTitle(i, ds)}`} disabled={disabled} onClick={() => setQuantity(i.id, i.quantity + 1)} className={btn}>
                         <Plus className="size-4" aria-hidden />
                       </button>
                       <button
                         type="button"
                         aria-label={`Remove ${itemTitle(i, ds)} from the list`}
-                        onClick={() => {
-                          update(i.id, () => null);
-                          announce(`${itemTitle(i, ds)} removed.`);
-                        }}
+                        disabled={disabled}
+                        onClick={() => remove(i.id, itemTitle(i, ds))}
                         className={clsx(btn, "ml-1 border-transparent")}
                       >
                         <X className="size-5 text-muted" aria-hidden />
@@ -197,9 +215,30 @@ export function ShoppingList() {
                   {bought.map((i) => (
                     <li key={i.id} className="flex items-center gap-3 px-4 py-2">
                       <span className="min-w-0 flex-1 text-[0.9375rem] text-muted line-through">{itemTitle(i, ds)}</span>
-                      <button type="button" aria-label={`Put ${itemTitle(i, ds)} back on the list`} onClick={() => update(i.id, (x) => ({ ...x, checked: false }))} className={btn}>
+                      <button type="button" aria-label={`Put ${itemTitle(i, ds)} back on the list`} disabled={disabled} onClick={() => tick(i.id, "open", `${itemTitle(i, ds)} put back on the list.`)} className={btn}>
                         <Undo2 className="size-4" aria-hidden />
                       </button>
+                      <button type="button" aria-label={`Remove ${itemTitle(i, ds)} from the list`} disabled={disabled} onClick={() => remove(i.id, itemTitle(i, ds))} className={clsx(btn, "border-transparent")}>
+                        <X className="size-5 text-muted" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {suggestions.length > 0 && (
+              <div className="border-t border-hairline">
+                <p className="px-4 pt-3 text-[0.875rem] font-medium text-muted">Running low ({suggestions.length})</p>
+                <ul className="divide-y divide-hairline">
+                  {suggestions.map((i) => (
+                    <li key={i.id} className="flex items-center gap-3 px-4 py-2">
+                      <button type="button" aria-label={`Add ${itemTitle(i, ds)} to the list`} disabled={disabled} onClick={() => addProduct(i.productId!, "replenishment", itemTitle(i, ds))} className={btn}>
+                        <Plus className="size-4" aria-hidden />
+                      </button>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[0.9375rem] font-medium">{itemTitle(i, ds)}</span>
+                        <span className="block text-[0.875rem] text-muted">{i.reason}</span>
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -212,6 +251,10 @@ export function ShoppingList() {
           {cmp.comparableCount === 0 ? (
             <Panel flush>
               <EmptyNote title="Nothing to compare yet" body="Add products from the catalogue and Nooki will price the list at each store." />
+            </Panel>
+          ) : cmp.stores.length === 0 ? (
+            <Panel flush>
+              <EmptyNote title="No store prices yet" body="Save a store link on a product and star it; prices appear after the nightly check." />
             </Panel>
           ) : (
             <Panel>
@@ -298,7 +341,7 @@ export function ShoppingList() {
                 </p>
               )}
               <p className="mt-2 text-[0.8125rem] text-muted">
-                Shelf prices from store websites after current offers{oldest ? `, oldest seen ${formatRelative(oldest, ds.now)}` : ""}. Not what you paid.
+                Shelf prices from store websites or entered by you, after current offers{oldest ? `, oldest seen ${formatRelative(oldest, ds.now)}` : ""}. Not what you paid.
                 {cmp.freeTextCount > 0 && ` ${cmp.freeTextCount} free-text ${cmp.freeTextCount === 1 ? "item is" : "items are"} not priced.`}
               </p>
             </Panel>

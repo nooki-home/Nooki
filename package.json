@@ -10,6 +10,7 @@
     "test": "node --test --experimental-strip-types --no-warnings \"src/**/*.test.ts\" \"jobs/**/*.test.ts\" \"scripts/**/*.test.mjs\""
   },
   "dependencies": {
+    "@zxing/library": "0.23.0",
     "clsx": "2.1.1",
     "lucide-react": "1.74.0",
     "next": "16.4.6",

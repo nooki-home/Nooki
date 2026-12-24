@@ -1,5 +1,6 @@
 // One definition of how products, stores and categories are named on screen.
 import type { Dataset } from "../../core/domain/dataset.ts";
+import { GROCERY_CATEGORIES } from "./groceryCategories.ts";
 
 export const productTitle = (p: { brand?: string; name: string }): string => [p.brand, p.name].filter(Boolean).join(" ");
 
@@ -10,5 +11,5 @@ export function productName(ds: Dataset, id: string): string {
 }
 
 export const retailerName = (ds: Dataset, id?: string): string => ds.retailers.find((r) => r.id === id)?.name ?? "Unknown store";
-export const categoryName = (ds: Dataset, id: string): string => ds.categories.find((c) => c.id === id)?.name ?? "Other";
+export const categoryName = (ds: Dataset, id: string): string => (ds.categories.find((c) => c.id === id) ?? GROCERY_CATEGORIES.find((c) => c.id === id))?.name ?? "Other";
 export const packLabel = (ds: Dataset, id: string): string => ds.products.find((p) => p.id === id)?.packSize.label ?? "";

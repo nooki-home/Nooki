@@ -17,6 +17,10 @@ import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/component
 import { ShelfTag } from "@/components/tag/ShelfTag";
 import { Verdict } from "@/components/tag/Verdict";
 import { PriceWatch } from "@/components/charts/Charts";
+import { ManualPrices } from "@/components/groceries/ManualPrices";
+import { ProductForm } from "@/components/groceries/ProductForm";
+import { StarButton } from "@/components/groceries/StarButton";
+import { StoreLinks } from "@/components/groceries/StoreLinks";
 
 const CONFIDENCE_WORDS = { high: "High confidence", medium: "Medium confidence", low: "Low confidence", none: "No confidence" } as const;
 const REPL_CONF = { high: "a regular buy", medium: "fairly regular", low: "a rough guess", none: "not enough to say" } as const;
@@ -62,9 +66,12 @@ export function ProductScreen({ productId }: { productId: string }) {
   return (
     <div>
       <ScreenHeader title={title} subline={`${p.packSize.label}, ${categoryName(ds, p.categoryId)}`}>
-        <Link href="/groceries" className="inline-flex min-h-11 items-center gap-2 text-[0.9375rem] font-medium underline decoration-accent decoration-2 underline-offset-[0.2em]">
-          <ArrowLeft className="size-4" aria-hidden /> All products
-        </Link>
+        <div className="flex items-center justify-between gap-3">
+          <Link href="/groceries" className="inline-flex min-h-11 items-center gap-2 text-[0.9375rem] font-medium underline decoration-accent decoration-2 underline-offset-[0.2em]">
+            <ArrowLeft className="size-4" aria-hidden /> All products
+          </Link>
+          <StarButton productId={productId} name={title} />
+        </div>
       </ScreenHeader>
 
       <ScreenGrid>
@@ -76,7 +83,7 @@ export function ProductScreen({ productId }: { productId: string }) {
           ) : (
             <Panel>
               <p className="text-[1rem] font-semibold">No shelf price tracked</p>
-              <p className="mt-1 text-[0.9375rem] text-muted">Nooki does not check store websites for this product, so there is no current offer to show.</p>
+              <p className="mt-1 text-[0.9375rem] text-muted">There is no recent price for this product. Save a store link below, or enter a price you saw.</p>
             </Panel>
           )}
         </Section>
@@ -111,7 +118,7 @@ export function ProductScreen({ productId }: { productId: string }) {
               {f.marketPercentile !== undefined && (<><dt className="text-muted">Cheaper than this share of shelf days</dt><dd className="font-num text-right">{Math.round((1 - f.marketPercentile) * 100)}%</dd></>)}
               <dt className="text-muted">Purchases / days of shelf prices</dt><dd className="font-num text-right">{f.nPaid} / {f.nMarketDays}</dd>
             </dl>
-            <p className="mt-3 text-[0.8125rem] text-muted">Shelf prices are market prices from store websites; paid prices come from your approved receipts. A saving is potential until you buy it.</p>
+            <p className="mt-3 text-[0.8125rem] text-muted">Shelf prices are market prices from store websites or entered by you; paid prices come from your approved receipts. A saving is potential until you buy it.</p>
           </Panel>
         </Section>
 
@@ -147,6 +154,25 @@ export function ProductScreen({ productId }: { productId: string }) {
           </Panel>
         </Section>
 
+        <Section title="Store pages" className="lg:order-5">
+          <StoreLinks key={productId} productId={productId} />
+        </Section>
+
+        <Section title="Prices you entered" className="lg:order-5">
+          <ManualPrices key={productId} productId={productId} />
+        </Section>
+
+        <Section title="Product details" className="lg:order-5">
+          <Panel>
+            <details>
+              <summary className="min-h-11 cursor-pointer py-2.5 text-[1rem] font-medium">Edit name, brand, pack size or category</summary>
+              <div className="mt-3">
+                <ProductForm key={productId} existing={p} submitLabel="Save changes" />
+              </div>
+            </details>
+          </Panel>
+        </Section>
+
         <Section title="Barcodes and how we know" className="lg:order-5">
           <Panel>
             <p className="text-[1rem]">
@@ -165,7 +191,7 @@ export function ProductScreen({ productId }: { productId: string }) {
                 ))}
               </ul>
             ) : (
-              <p className="mt-3 text-[0.9375rem] text-muted">No barcode: this is sold loose or by weight, so receipts identify it.</p>
+              <p className="mt-3 text-[0.9375rem] text-muted">{p.isVariableWeight ? "No barcode: this is sold loose or by weight, so receipts identify it." : "No barcode saved for this product."}</p>
             )}
           </Panel>
         </Section>

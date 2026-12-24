@@ -8,6 +8,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ScanBarcode, Search } from "lucide-rea
 import { formatDate, formatSGD } from "@/lib/format";
 import type { DashData, DashRow, RowLine } from "@/lib/groceries";
 import { compareAvgPaid } from "@/lib/view/sort";
+import { StarButton } from "./StarButton";
 
 type SortKey = "purchases" | "last" | "avg" | "change" | "name";
 type Range = "3m" | "6m" | "all";
@@ -185,8 +186,8 @@ export function ProductDashboard({ data }: { data: DashData }) {
           {/* phone and tablet: rows */}
           <ul className="sheet mt-4 divide-y divide-hairline lg:hidden">
             {items.map((c) => (
-              <li key={c.row.id}>
-                <Link href={productHref(c.row.id)} className="block px-4 py-3.5 hover:bg-surface-2">
+              <li key={c.row.id} className="flex items-start">
+                <Link href={productHref(c.row.id)} className="block min-w-0 flex-1 py-3.5 pl-4 pr-1 hover:bg-surface-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-[1.0625rem] font-semibold leading-snug">{c.row.name}</p>
@@ -208,6 +209,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
                     {c.change !== undefined && <> Latest vs first: <span className="font-num">{pct(c.change)}</span>.</>}
                   </p>
                 </Link>
+                <StarButton productId={c.row.id} name={c.row.name} className="mr-1 mt-2" />
               </li>
             ))}
           </ul>
@@ -243,6 +245,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
                 {items.map((c) => (
                   <tr key={c.row.id} className="hover:bg-surface-2">
                     <td className="px-3 py-3 align-top">
+                      <StarButton productId={c.row.id} name={c.row.name} className="float-left -mt-2.5 mr-1" />
                       <Link href={productHref(c.row.id)} className="hit-24 font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
                         {c.row.name}
                       </Link>
