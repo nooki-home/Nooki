@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures/test.ts";
 
 const OUT = path.join(__dirname, "../../out");
 
-/** The three copies of Next's built-in not-found page (see the fixme test below). */
+/** The three copies of the not-found page (tested separately below). */
 const NOT_FOUND = ["404.html", "404/", "_not-found/"];
 
 /** Every exported page, as the route it is served at. */
@@ -27,10 +27,9 @@ test("every route loads with the CSP meta present", async ({ page }) => {
   }
 });
 
-// APP BUG: there is no src/app/not-found.tsx, so Next's built-in page is used. It creates an inline <style>
-// in the browser that the CSP's style-src refuses (securitypolicyviolation style-src-elem, and a console
-// error), so the not-found page also loses its styling. Remove fixme once the app has its own not-found page.
-test.fixme("the not-found page loads without a CSP violation", async ({ page }) => {
+// Was an app bug: Next's built-in not-found page injected an inline <style> the CSP refuses. Fixed by
+// src/app/not-found.tsx.
+test("the not-found page loads without a CSP violation", async ({ page }) => {
   for (const route of NOT_FOUND) {
     await page.goto(`./${route}`);
     await expect(page.locator('head > meta[http-equiv="Content-Security-Policy"]'), route).toHaveCount(1);

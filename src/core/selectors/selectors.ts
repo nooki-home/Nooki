@@ -87,9 +87,13 @@ export function paidLines(ds: Dataset, productId?: Id, includeEquivalent = false
 function baseUnitOf(ds: Dataset, productId: Id): BaseUnit {
   return productById(ds, productId)?.packSize.baseUnit ?? 'unit';
 }
-const pointOf = (pl: PaidLine): PricePoint => ({
+/** A paid line's unit price; derived from what was paid when the purchase has none (free items, or a pack
+ *  size that could not be read when the purchase was built: the field is optional in the schema). */
+const unitOf = (pl: PaidLine, baseUnit: BaseUnit): UnitPrice =>
+  pl.line.unitPrice ?? makeUnitPrice(pl.netCents / 100 / pl.line.baseQuantity!, baseUnit);
+const pointOf = (pl: PaidLine, baseUnit: BaseUnit): PricePoint => ({
   kind: 'paid',
-  unitPrice: pl.line.unitPrice!,
+  unitPrice: unitOf(pl, baseUnit),
   retailerId: pl.purchase.retailerId,
   at: pl.purchase.purchasedAt,
   purchaseLineId: pl.line.id,
@@ -108,7 +112,7 @@ export function productStats(productId: Id, ds: Dataset): ProductPurchaseSummary
   const product = productById(ds, productId);
   if (!lines.length || !product) return undefined;
   const bu = baseUnitOf(ds, productId);
-  const byPrice = [...lines].sort((a, b) => a.line.unitPrice!.perBaseUnit - b.line.unitPrice!.perBaseUnit || b.purchase.purchasedAt.localeCompare(a.purchase.purchasedAt));
+  const byPrice = [...lines].sort((a, b) => unitOf(a, bu).perBaseUnit - unitOf(b, bu).perBaseUnit || b.purchase.purchasedAt.localeCompare(a.purchase.purchasedAt));
   const last = lines[lines.length - 1];
   return {
     productId,
@@ -121,9 +125,9 @@ export function productStats(productId: Id, ds: Dataset): ProductPurchaseSummary
     totalBaseQuantity: Math.round(lines.reduce((s, l) => s + l.line.baseQuantity!, 0) * 1000) / 1000,
     totalSpent: fromCents(lines.reduce((s, l) => s + l.netCents, 0)),
     lastPurchasedAt: last.purchase.purchasedAt,
-    lowestPaid: pointOf(byPrice[0]),
+    lowestPaid: pointOf(byPrice[0], bu),
     averagePaidUnitPrice: weightedUnit(lines, bu),
-    highestPaid: pointOf(byPrice[byPrice.length - 1]),
+    highestPaid: pointOf(byPrice[byPrice.length - 1], bu),
     priceTrend: trendOf(lines, bu),
   };
 }
@@ -399,7 +403,7 @@ export interface PriceHistory {
 export function priceHistory(productId: Id, ds: Dataset): PriceHistory {
   return {
     productId,
-    paid: paidLines(ds, productId).map(pointOf),
+    paid: paidLines(ds, productId).map((l) => pointOf(l, baseUnitOf(ds, productId))),
     market: validMarketObservations(ds, productId).map((o) => ({ kind: 'market' as const, unitPrice: o.unitPrice, retailerId: o.retailerId, at: o.observedAt, priceObservationId: o.id })),
   };
 }
