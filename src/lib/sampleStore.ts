@@ -4,7 +4,10 @@
 import type { Dataset } from "../core/domain/dataset.ts";
 import type { NookiStore, OpenedStore } from "../storage/store.ts";
 
-export type { NookiStore, SyncStatus, SyncNotice, SyncErrorCode } from "../storage/store.ts";
+import { settingsFiles, type SettingsFiles } from "./view/settingsFiles.ts";
+
+export type { NookiStore, SyncStatus, SyncNotice, SyncErrorCode, ConflictCopy, HealthIssue, SetupResult } from "../storage/store.ts";
+export type { SettingsFiles } from "./view/settingsFiles.ts";
 
 export type AppStore = OpenedStore<Dataset>;
 
@@ -20,8 +23,20 @@ async function withoutJit(): Promise<void> {
 async function loader() {
   await withoutJit();
   const [{ loadDataset }, { canonicalJson }] = await Promise.all([import("../core/load.ts"), import("../core/canonical.ts")]);
-  return (records: readonly { path: string; value: unknown }[], nowMs: number): Dataset =>
-    loadDataset(new Map(records.map((r) => [r.path, canonicalJson(r.value)])), { nowMs }).dataset;
+  return (records: readonly { path: string; value: unknown }[], nowMs: number): Dataset => {
+    const ds = loadDataset(new Map(records.map((r) => [r.path, canonicalJson(r.value)])), { nowMs }).dataset;
+    filesByDataset.set(ds, settingsFiles(records));
+    return ds;
+  };
+}
+
+/** Settings, run and job-state files as stored, for the Dataset they were loaded with (the Dataset keeps only
+ *  part of them: Settings rewrites whole files and shows every job and store outcome). */
+const filesByDataset = new WeakMap<Dataset, SettingsFiles>();
+
+/** The stored settings files behind a Dataset from the store; undefined for the sample dataset. */
+export function settingsFilesOf(ds: Dataset): SettingsFiles | undefined {
+  return filesByDataset.get(ds);
 }
 
 /** The real store: IndexedDB `nooki-v1`, syncing with the data repo once one is connected. */

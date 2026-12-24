@@ -1,7 +1,7 @@
-import { HouseholdScreen } from "@/features/settings/HouseholdScreen";
+import { SettingsScreen } from "@/features/settings/SettingsScreen";
 
-export const metadata = { title: "Household" };
+export const metadata = { title: "Settings" };
 
-export default function HouseholdPage() {
-  return <HouseholdScreen />;
+export default function SettingsPage() {
+  return <SettingsScreen />;
 }
