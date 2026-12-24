@@ -15,7 +15,7 @@ import { canWrite } from "../src/core/paths.ts";
 import { parseRecordFile } from "../src/core/schema/index.ts";
 import { DataRepo } from "./lib/dataRepo.ts";
 import { readCheckout } from "./lib/receiptJobs.ts";
-import { OWNED_PREFIXES, runApply, type ApplyRepo } from "./receipt-apply.ts";
+import { OWNED_PREFIXES, RETRYABLE_READ_ERRORS, runApply, type ApplyRepo } from "./receipt-apply.ts";
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "tests", "fixtures", "receipts");
 const NOW = Date.parse("2026-12-21T19:00:00+08:00");
@@ -338,4 +338,59 @@ test("the cap applies to the apply job too (--max)", async () => {
   const r = await runApply({ root: ws.root, outDir: ws.outDir, repo: d.repo, now: () => NOW, codeSha: SHA, max: 2 });
   assert.deepEqual(r.outcomes.map((o) => o.receiptId), [RC.E, RC.A]);
   assert.equal(r.ignored, 4);
+});
+
+test("read job not successful (NOOKI_READER_RESULT): receipts without an answer fail as reader_<result>; answered ones are applied", async () => {
+  for (const [result, reason] of [["failure", "reader_failure"], ["cancelled", "reader_cancelled"], ["bogus", "reader_failure"], ["success", "no_output"]] as const) {
+    const ws = workspace();
+    setOut(ws.outDir, [{ receiptId: RC.A }, { receiptId: RC.B }], { [RC.A]: answerA() });
+    const d = diskRepo(ws.root);
+    const r = await runApply({ root: ws.root, outDir: ws.outDir, repo: d.repo, now: () => NOW, codeSha: SHA, readerResult: result });
+    assert.deepEqual(r.outcomes.map((o) => [o.receiptId, o.runStatus, o.decision, o.error ?? null]), [
+      [RC.A, "succeeded", "auto_approved", null],
+      [RC.B, "failed", "failed", reason],
+    ], result);
+    assert.ok(RETRYABLE_READ_ERRORS.has(reason), `${reason} is retryable`);
+    const b = readJson(path.join(ws.root, ext(RC.B))).data;
+    assert.deepEqual([b.run.status, b.run.error, b.extracted, b.purchaseId], ["failed", reason, undefined, undefined]);
+    assert.equal(d.commits.length, 1);
+  }
+});
+
+test("CLI as the workflow runs it: positional checkout, codeSha from NOOKI_CODE_SHA (never GITHUB_SHA), NOOKI_READER_RESULT honoured", async () => {
+  const { root } = workspace();
+  const g = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const bare = path.join(path.dirname(root), "origin.git");
+  execFileSync("git", ["init", "--bare", "-q", "-b", "main", bare]);
+  g("init", "-q", "-b", "main");
+  g("config", "user.email", "t@example.com");
+  g("config", "user.name", "t");
+  g("remote", "add", "origin", bare);
+  g("add", ".");
+  g("commit", "-q", "-m", "fixture");
+  g("push", "-q", "origin", "main");
+
+  const jobs = path.dirname(fileURLToPath(import.meta.url));
+  const node = (script: string, env: Record<string, string>) =>
+    execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", path.join(jobs, script), "."], {
+      cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env },
+    });
+  // prepare writes ./out/plan.json in the checkout (out/ is never committed or read as data).
+  node("receipt-prepare.ts", {});
+  assert.ok(existsSync(path.join(root, "out", "plan.json")));
+  // The Claude step answered only A; the read job then failed.
+  cpSync(path.join(FIX, "out", `${RC.A}.json`), path.join(root, "out", `${RC.A}.json`));
+  const CODE = "a".repeat(40);
+  const out = JSON.parse(node("receipt-apply.ts", { NOOKI_CODE_SHA: CODE, GITHUB_SHA: "b".repeat(40), NOOKI_READER_RESULT: "failure" }).trim());
+  assert.equal(out.committed, true);
+  const byId = Object.fromEntries(out.receipts.map((x: { receiptId: string; decision: string; error?: string }) => [x.receiptId, [x.decision, x.error ?? null]]));
+  assert.deepEqual(byId[RC.A], ["auto_approved", null]);
+  for (const rc of [RC.B, RC.C, RC.D, RC.E, RC.H]) assert.deepEqual(byId[rc], ["failed", "reader_failure"], rc);
+
+  const runFile = readJson(path.join(root, out.run));
+  assert.equal(runFile.data.codeSha, CODE);
+  assert.equal(runFile.data.status, "partial");
+  const committed = g("show", "--name-only", "--pretty=format:", "HEAD").trim().split("\n");
+  assert.ok(committed.every((f) => /^(receipts|purchases|audit|runs)\//.test(f)), committed.join(","));
+  assert.equal(g("status", "--porcelain", "--", "receipts", "purchases", "audit", "runs").trim(), "");
 });

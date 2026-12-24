@@ -1,6 +1,7 @@
 {
   "version": 1,
   "createdAt": "2026-12-21T19:00:00+08:00",
+  "model": "opus",
   "receipts": [
     {
       "receiptId": "rc_01ma90000000000000000000e5",

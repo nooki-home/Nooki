@@ -207,7 +207,7 @@
     },
     "run": {
       "id": "ex_01mac447w0z7dznxhbqazqjzhp",
-      "model": "sonnet",
+      "model": "opus",
       "promptVersion": "r1",
       "provider": "claude-code-action",
       "receiptId": "rc_01mab5000000000000000000h8",

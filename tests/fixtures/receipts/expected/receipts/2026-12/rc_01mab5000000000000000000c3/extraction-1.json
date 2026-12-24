@@ -20,7 +20,7 @@
     "run": {
       "error": "schema_invalid: totals.total invalid_union; $ unrecognized_keys",
       "id": "ex_01mac447w00rgn4yw0azxr5k54",
-      "model": "sonnet",
+      "model": "opus",
       "promptVersion": "r1",
       "provider": "claude-code-action",
       "receiptId": "rc_01mab5000000000000000000c3",

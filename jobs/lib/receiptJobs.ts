@@ -181,8 +181,35 @@ export interface PlanEntry {
 export interface Plan {
   version: typeof PLAN_VERSION;
   createdAt: string;
+  /** The one model the read job runs for the whole plan (`runModel`); the workflow reads `.model`. */
+  model: ReceiptModel;
   receipts: PlanEntry[];
   deferred: number;
+}
+
+/**
+ * The read job runs one model for all receipts of a run: opus when any selected receipt asks for it (a retry
+ * with `model: opus`), otherwise the settings model.
+ */
+export function runModel(selected: readonly PendingReceipt[], settingsModel: ReceiptModel): ReceiptModel {
+  return selected.some((p) => p.model === "opus") ? "opus" : settingsModel;
+}
+
+/**
+ * Repo path of the checkout from the command line: `--data <dir>`, else the first positional argument
+ * (the workflow runs `node jobs/receipt-*.ts .`), else NOOKI_DATA_DIR.
+ */
+export function dataDirArg(args: readonly string[], env: Readonly<Record<string, string | undefined>>): string | undefined {
+  const i = args.indexOf("--data");
+  if (i >= 0) return args[i + 1];
+  for (let k = 0; k < args.length; k++) {
+    if (args[k].startsWith("--")) {
+      k++; // skip the flag's value
+      continue;
+    }
+    return args[k];
+  }
+  return env.NOOKI_DATA_DIR;
 }
 
 export const outputName = (receiptId: string) => `${receiptId}.json`;

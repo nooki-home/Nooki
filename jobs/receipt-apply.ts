@@ -12,10 +12,15 @@
 // (`run.error: too_large`). Idempotent: an existing `extraction-<n>.json` is never overwritten (the receipt is
 // not pending any more), and ids are deterministic for a given run clock.
 //
-// Usage: node --experimental-strip-types jobs/receipt-apply.ts --data <nooki-data checkout> [--out <dir>] [--max <n>]
+// Usage: node --experimental-strip-types jobs/receipt-apply.ts [--data] <nooki-data checkout> [--out <dir>] [--max <n>]
 //   --out  folder with plan.json and the Claude step's <receiptId>.json / <receiptId>.error.json (default "out")
 //   --max  override the per-run cap from settings/jobs.json
-// Env: GITHUB_SHA (code commit recorded in the run file). Prints one JSON line with the outcome per receipt.
+// Env: NOOKI_CODE_SHA  the pinned Nooki code commit, recorded as the run's codeSha (GITHUB_SHA in nooki-data is the
+//                      data commit, so it is never used);
+//      NOOKI_READER_RESULT  the read job's result (success / failure / cancelled / skipped). When it is not
+//                      success, a planned receipt with no answer file is a failed read with reason
+//                      `reader_<result>`; with success it is `no_output`. Both are retryable (RETRYABLE_READ_ERRORS).
+// Prints one JSON line with the outcome per receipt.
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -34,7 +39,8 @@ import {
 import { checkPlainJson, extractedReceiptV1, fitsRecordCap, MAX, parseRecordFile, validateRecord } from "../src/core/schema/index.ts";
 import { DataRepo } from "./lib/dataRepo.ts";
 import {
-  PLAN_FILE, deterministicId, errorName, outputName, readCheckout, selectPending, type PendingReceipt,
+  PLAN_FILE, dataDirArg, deterministicId, errorName, jobSettings, outputName, readCheckout, runModel, selectPending,
+  type PendingReceipt, type ReceiptModel,
 } from "./lib/receiptJobs.ts";
 
 export const WRITER = "action:receipt-reader";
@@ -47,6 +53,12 @@ export const SCHEMA_VERSION = "1";
 export const MAX_OUTPUT_BYTES = 1024 * 1024;
 const NO_SHA = "0".repeat(40);
 const REASON_RE = /^[a-z][a-z0-9_]{0,39}$/;
+const READER_RESULTS = new Set(["success", "failure", "cancelled", "skipped"]);
+
+/** `run.error` codes of a failed read that the daily sweep may retry (architecture §4 step 10). */
+export const RETRYABLE_READ_ERRORS: ReadonlySet<string> = new Set([
+  "no_output", "reader_failure", "reader_cancelled", "reader_skipped", "step_failed", "usage_limit", "timeout",
+]);
 
 /** The part of DataRepo this job uses. */
 export interface ApplyRepo {
@@ -62,8 +74,11 @@ export interface ApplyOptions {
   repo: ApplyRepo;
   /** Clock (epoch ms). Read once at the start (nowMs for D15) and once at the end (run finishedAt). */
   now?: () => number;
+  /** Commit of the Nooki code that ran (NOOKI_CODE_SHA); anything that is not a commit sha is recorded as zeros. */
   codeSha?: string;
   max?: number;
+  /** The read job's result (NOOKI_READER_RESULT); default "success". */
+  readerResult?: string;
 }
 
 export interface ReceiptOutcome {
@@ -108,7 +123,7 @@ async function readSmall(file: string, max: number): Promise<string | "missing" 
 const clip = (s: string, n = MAX.text) => (s.length <= n ? s : s.slice(0, n - 1) + "…");
 
 /** Read and validate the Claude step's answer for one receipt. Never throws on bad content. */
-export async function readModelAnswer(outDir: string, receiptId: Id): Promise<ModelAnswer> {
+export async function readModelAnswer(outDir: string, receiptId: Id, readerResult = "success"): Promise<ModelAnswer> {
   // The workflow writes <rc>.error.json when the step itself failed (usage limit, auth, timeout).
   const err = await readSmall(path.join(outDir, errorName(receiptId)), 64 * 1024);
   if (err !== "missing") {
@@ -124,7 +139,11 @@ export async function readModelAnswer(outDir: string, receiptId: Id): Promise<Mo
   }
 
   const text = await readSmall(path.join(outDir, outputName(receiptId)), MAX_OUTPUT_BYTES);
-  if (text === "missing") return { ok: false, status: "failed", error: "no_output" };
+  if (text === "missing") {
+    // No answer: the read step did not get to this receipt. A failed read, retryable.
+    if (readerResult === "success") return { ok: false, status: "failed", error: "no_output" };
+    return { ok: false, status: "failed", error: `reader_${READER_RESULTS.has(readerResult) ? readerResult : "failure"}` };
+  }
   if (text === "too_big") return { ok: false, status: "schema_invalid", error: "schema_invalid: output over 1 MB" };
   let value: unknown;
   try {
@@ -144,7 +163,7 @@ export async function readModelAnswer(outDir: string, receiptId: Id): Promise<Mo
 }
 
 /** Plan entries as (receiptId, n) pairs; anything malformed is dropped. */
-export async function readPlanKeys(outDir: string): Promise<{ keys: Array<{ receiptId: string; n: number }>; malformed: number }> {
+export async function readPlanKeys(outDir: string): Promise<{ keys: Array<{ receiptId: string; n: number }>; malformed: number; model?: ReceiptModel }> {
   const text = await readSmall(path.join(outDir, PLAN_FILE), MAX_OUTPUT_BYTES);
   if (text === "missing" || text === "too_big") return { keys: [], malformed: 0 };
   let v: unknown;
@@ -155,6 +174,8 @@ export async function readPlanKeys(outDir: string): Promise<{ keys: Array<{ rece
   }
   const list = (v as { receipts?: unknown })?.receipts;
   if (!Array.isArray(list)) return { keys: [], malformed: 1 };
+  const m = (v as { model?: unknown }).model;
+  const model = m === "sonnet" || m === "opus" ? m : undefined;
   const keys: Array<{ receiptId: string; n: number }> = [];
   let malformed = 0;
   for (const e of list.slice(0, 1000)) {
@@ -163,7 +184,7 @@ export async function readPlanKeys(outDir: string): Promise<{ keys: Array<{ rece
     if (typeof id === "string" && typeof n === "number" && Number.isInteger(n)) keys.push({ receiptId: id, n });
     else malformed++;
   }
-  return { keys, malformed };
+  return { keys, malformed, model };
 }
 
 // ───────────────────────── context from the checkout ─────────────────────────
@@ -259,6 +280,9 @@ export async function runApply(opts: ApplyOptions): Promise<ApplyResult> {
   if (work.length === 0) return { startedAt, outcomes: [], ignored, committed: false };
 
   const { match, packs, others } = buildContext(files, startMs);
+  // The model the read job ran for every receipt of this run (plan `.model`, as prepare wrote it; only a model alias).
+  const model = plan.model ?? runModel(work, jobSettings(files).receiptModel);
+  const readerResult = opts.readerResult ?? "success";
   const outcomes: ReceiptOutcome[] = [];
 
   for (const p of work) {
@@ -271,7 +295,7 @@ export async function runApply(opts: ApplyOptions): Promise<ApplyResult> {
     const key = `${WRITER}|${p.receiptId}|${p.n}`;
     const runId = deterministicId("ex", startMs, `${key}|extraction`);
     const baseRun: ExtractionRun = {
-      id: runId, receiptId: p.receiptId, provider: PROVIDER, model: p.model,
+      id: runId, receiptId: p.receiptId, provider: PROVIDER, model,
       promptVersion: PROMPT_VERSION, schemaVersion: SCHEMA_VERSION, status: "succeeded", startedAt,
     };
     const otherList = [...others.values()];
@@ -281,7 +305,7 @@ export async function runApply(opts: ApplyOptions): Promise<ApplyResult> {
     };
     const failedRead = (status: "failed" | "schema_invalid", error: string) => propose({ ...baseRun, status, error: clip(error) }, undefined);
 
-    const answer = await readModelAnswer(opts.outDir, p.receiptId);
+    const answer = await readModelAnswer(opts.outDir, p.receiptId, readerResult);
     let data = answer.ok ? propose(baseRun, answer.extracted) : failedRead(answer.status, answer.error);
 
     let purchase: Record<string, unknown> | undefined;
@@ -409,7 +433,7 @@ function arg(args: string[], name: string): string | undefined {
 }
 
 async function main(args: string[]): Promise<number> {
-  const data = arg(args, "--data") ?? process.env.NOOKI_DATA_DIR;
+  const data = dataDirArg(args, process.env);
   if (!data) {
     console.error("--data <nooki-data checkout> is required");
     return 2;
@@ -422,7 +446,8 @@ async function main(args: string[]): Promise<number> {
   }
   const root = path.resolve(data);
   const repo = new DataRepo({ root, ownedPrefixes: OWNED_PREFIXES });
-  const r = await runApply({ root, outDir: path.resolve(arg(args, "--out") ?? "out"), repo, codeSha: process.env.GITHUB_SHA, max });
+  const r = await runApply({ root, outDir: path.resolve(arg(args, "--out") ?? "out"), repo, codeSha: process.env.NOOKI_CODE_SHA, max,
+    readerResult: process.env.NOOKI_READER_RESULT });
   console.log(JSON.stringify({
     committed: r.committed, ignored: r.ignored, run: r.runPath,
     receipts: r.outcomes.map((o) => ({ receiptId: o.receiptId, n: o.n, decision: o.decision, runStatus: o.runStatus, error: o.error })),

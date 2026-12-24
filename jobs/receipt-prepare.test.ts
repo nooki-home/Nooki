@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalJson } from "../src/core/canonical.ts";
 import { monthKeyFromId } from "../src/core/ids.ts";
-import { deterministicId, readCheckout, selectPending } from "./lib/receiptJobs.ts";
+import { dataDirArg, deterministicId, readCheckout, selectPending } from "./lib/receiptJobs.ts";
 import { buildPlan, runPrepare } from "./receipt-prepare.ts";
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "tests", "fixtures", "receipts");
@@ -87,4 +87,30 @@ test("deterministicId: same key and clock → same id; the id's month is the run
   assert.notEqual(a, deterministicId("pu", NOW, "k2"));
   assert.match(a, /^pu_[0-7][0-9a-hjkmnp-tv-z]{25}$/);
   assert.equal(monthKeyFromId(a), "2026-12");
+});
+
+test("plan shape matches receipt-reader.yml: top-level model, and the staged strings are exactly the page paths", async () => {
+  const { root, outDir } = repoCopy();
+  const { plan } = await runPrepare({ root, outDir, now: () => NOW });
+  assert.equal(plan.model, "opus", "a retry asking for opus runs the whole batch on opus");
+  // The stage step: every string in plan.json matching the contract's inbox page pattern is copied for the reader.
+  const re = /^inbox\/[0-9]{4}-[0-9]{2}\/rc_[0-7][0-9a-hjkmnp-tv-z]{25}\/(p[1-3]\.jpg|receipt\.pdf)$/;
+  const strings: string[] = [];
+  const walk = (v: unknown) => {
+    if (typeof v === "string") strings.push(v);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(JSON.parse(readFileSync(path.join(outDir, "plan.json"), "utf8")));
+  assert.deepEqual([...new Set(strings.filter((s) => re.test(s)))].sort(), plan.receipts.flatMap((p) => p.pages).sort());
+
+  const files = await readCheckout(root);
+  files.delete(`inbox/2026-12/${E}/retry-2.json`);
+  assert.equal(buildPlan(files, NOW).plan.model, "sonnet");
+});
+
+test("dataDirArg: --data, else the first positional argument, else NOOKI_DATA_DIR", () => {
+  assert.equal(dataDirArg(["--data", "x"], {}), "x");
+  assert.equal(dataDirArg(["."], {}), ".");
+  assert.equal(dataDirArg(["--max", "3", "repo"], {}), "repo");
+  assert.equal(dataDirArg(["--out", "o"], { NOOKI_DATA_DIR: "env" }), "env");
 });

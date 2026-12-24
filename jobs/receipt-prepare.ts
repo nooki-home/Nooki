@@ -5,8 +5,12 @@
 // A receipt is pending when its capture has pages and its latest request (capture = run 1, `retry-<n>.json` =
 // run n) has no `extraction-<n>.json` yet; at most `settings/jobs.json.maxReceiptsPerRun` per run (default 5),
 // oldest receipt first. Each entry names the page paths to read and the one file the Claude step may write.
+// Shape (read by data-repo/.github/workflows/receipt-reader.yml and prompts/receipt-r1.md):
+//   { version: 1, createdAt, model: "sonnet"|"opus", deferred,
+//     receipts: [{ receiptId, n, model, pages: ["inbox/YYYY-MM/<rc>/p1.jpg", …], output: "out/<rc>.json" }] }
+// The workflow stages every string in the file that matches the inbox page pattern and runs `.model` for all.
 //
-// Usage: node --experimental-strip-types jobs/receipt-prepare.ts --data <nooki-data checkout> [--out <dir>] [--max <n>]
+// Usage: node --experimental-strip-types jobs/receipt-prepare.ts [--data] <nooki-data checkout> [--out <dir>] [--max <n>]
 //   --out  folder for plan.json (default "out", relative to the current directory)
 //   --max  override the per-run cap from settings/jobs.json
 // Prints one JSON line: { planned, deferred, invalidCaptures, plan }.
@@ -14,7 +18,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { toSgtIso } from "../src/core/dates.ts";
-import { PLAN_FILE, PLAN_VERSION, outputName, readCheckout, selectPending, type Plan } from "./lib/receiptJobs.ts";
+import { PLAN_FILE, PLAN_VERSION, dataDirArg, jobSettings, outputName, readCheckout, runModel, selectPending, type Plan } from "./lib/receiptJobs.ts";
 
 export interface PrepareOptions {
   /** nooki-data checkout. */
@@ -38,6 +42,7 @@ export function buildPlan(files: ReadonlyMap<string, string>, nowMs: number, max
     plan: {
       version: PLAN_VERSION,
       createdAt: toSgtIso(nowMs),
+      model: runModel(sel.selected, jobSettings(files).receiptModel),
       receipts: sel.selected.map((p) => ({
         receiptId: p.receiptId,
         n: p.n,
@@ -66,7 +71,7 @@ function arg(args: string[], name: string): string | undefined {
 }
 
 async function main(args: string[]): Promise<number> {
-  const data = arg(args, "--data") ?? process.env.NOOKI_DATA_DIR;
+  const data = dataDirArg(args, process.env);
   if (!data) {
     console.error("--data <nooki-data checkout> is required");
     return 2;
