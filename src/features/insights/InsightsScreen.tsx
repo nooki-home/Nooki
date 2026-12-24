@@ -3,7 +3,11 @@
 import { productHref, receiptHref } from "@/lib/view/routes";
 import Link from "next/link";
 import clsx from "clsx";
-import { useDataset } from "@/components/data/StoreProvider";
+import { useState } from "react";
+import { useAppData, useDataset } from "@/components/data/StoreProvider";
+import { toSgtIso } from "@/core/dates";
+import type { RecordData } from "@/core/schema/index";
+import { kindLabel, safeLink, withReadAt } from "./alerts";
 import { monthlySpendByCategory, potentialVsRealisedSavings, reviewQueue, risingPrices, spendByRetailer } from "@/core/selectors/selectors";
 import { monthName } from "@/core/dates";
 import type { Dataset } from "@/core/domain/dataset";
@@ -98,6 +102,22 @@ export function InsightsScreen() {
 
 function Insights() {
   const ds = useDataset();
+  const { mode, store } = useAppData();
+  const [readError, setReadError] = useState<string>();
+  const markRead = async (ids: string[]) => {
+    if (!store) return;
+    setReadError(undefined);
+    try {
+      const readAt = toSgtIso(Date.now());
+      for (const id of ids) {
+        const n = store.dataset().notifications.find((x) => x.id === id);
+        if (n && !n.readAt) await store.put("notification", { id, data: withReadAt(n, readAt) as RecordData<"notification"> });
+      }
+    } catch (e) {
+      setReadError(`Could not save: ${e instanceof Error ? e.message : "unknown error"}`);
+    }
+  };
+  const hasSpend = ds.purchases.length > 0;
   const months = monthlySpendByCategory(ds);
   const spendRows = months.map((m) => {
     const row: Record<string, number | string> = { month: monthName(m.month, true) + (m.partial ? "*" : "") };
@@ -126,11 +146,11 @@ function Insights() {
         id: n.id,
         title: n.title,
         body: n.body,
-        kind: KIND_LABEL[n.eventType],
+        kind: kindLabel(KIND_LABEL, n.eventType),
         channel: d ? "Telegram" : "In-app",
         delivery: d && d.status !== "sent" ? (d.status === "failed" ? "not delivered" : d.status) : undefined,
         when: `${formatDate(n.createdAt)}, ${timeOf(n.createdAt)}`,
-        href: n.deepLink ? appRoute(n.deepLink) : undefined,
+        href: safeLink(n.deepLink ? appRoute(n.deepLink) : undefined),
         unread: !n.readAt,
       };
     });
@@ -155,6 +175,11 @@ function Insights() {
       </ScreenHeader>
 
       <Section className="mt-9" title="Spending by month">
+        {!hasSpend ? (
+          <Panel flush>
+            <EmptyNote title="No spending yet" body="Spending comes from checked receipts." action={{ href: "/capture", label: "Add a receipt" }} />
+          </Panel>
+        ) : (
         <SpendPanel
           rows={spendRows}
           series={SPEND_GROUPS}
@@ -166,9 +191,15 @@ function Insights() {
             </>
           }
         />
+        )}
       </Section>
 
       <Section title="Spending by store">
+        {stores.length === 0 ? (
+          <Panel flush>
+            <EmptyNote title="No stores yet" body="Each store you have a checked receipt from shows here." />
+          </Panel>
+        ) : (
         <Panel>
           <ul className="space-y-3">
             {stores.map((s, i) => (
@@ -191,6 +222,7 @@ function Insights() {
           </ul>
           <p className="mt-3 text-[0.8125rem] text-muted">All checked receipts to date, plus appliance purchases.</p>
         </Panel>
+        )}
       </Section>
 
       <Section id="savings" className="lg:col-span-2" title="Savings">
@@ -248,7 +280,7 @@ function Insights() {
 
       <Section id="alerts" className="lg:col-span-2" title="Alerts">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-start lg:gap-10">
-          <AlertsInbox items={alerts} />
+          <AlertsInbox items={alerts} onRead={(ids) => void markRead(ids)} readOnly={mode === "sample" || !store} error={readError} />
           <Panel>
             <h3 className="text-[1.25rem]">Telegram</h3>
             {channel ? (
@@ -265,11 +297,11 @@ function Insights() {
             <h3 className="mt-4 text-[1rem]">You are told about</h3>
             <ul className="mt-1 space-y-1.5 text-[0.9375rem]">
               {prefs.map((p) => (
-                <li key={p.eventType}>{thresholdWords(p)}</li>
+                <li key={p.eventType}>{thresholdWords(p) ?? kindLabel(KIND_LABEL, p.eventType)}</li>
               ))}
             </ul>
             {off.length > 0 && (
-              <p className="mt-3 text-[0.8125rem] text-muted">Switched off: {off.map((p) => KIND_LABEL[p.eventType].toLowerCase()).join(", ")}.</p>
+              <p className="mt-3 text-[0.8125rem] text-muted">Switched off: {off.map((p) => kindLabel(KIND_LABEL, p.eventType).toLowerCase()).join(", ")}.</p>
             )}
             {prefs[0] && <p className="mt-2 text-[0.8125rem] text-muted">{quietWords(prefs[0])}</p>}
             <Link href="/settings" className="mt-3 inline-flex min-h-11 items-center text-[0.9375rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em]">

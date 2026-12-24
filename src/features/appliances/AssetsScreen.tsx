@@ -9,6 +9,7 @@ import { assetName, nextReminder, warrantyState } from "@/lib/appliances";
 import { dueWords } from "@/lib/view/dates";
 import { retailerName } from "@/lib/view/names";
 import { EmptyNote, ScreenHeader } from "@/components/layout/Screen";
+import { AssetForm } from "./AssetForm";
 
 export function AssetsScreen() {
   const ds = useDataset();
@@ -20,7 +21,7 @@ export function AssetsScreen() {
       </ScreenHeader>
       <div className="sheet">
         {assets.length === 0 ? (
-          <EmptyNote title="Nothing registered yet" body="Mark an appliance as bought and it appears here." action={{ href: "/appliances", label: "Browse appliances" }} />
+          <EmptyNote title="Nothing registered yet" body="Add an appliance you own below, or mark a model as bought." />
         ) : (
           <ul className="divide-y divide-hairline">
             {assets.map((a) => {
@@ -49,6 +50,8 @@ export function AssetsScreen() {
         )}
       </div>
       <p className="mt-2.5 text-[0.8125rem] text-muted">Warranty dates come from the records you entered.</p>
+      <h2 className="mb-3 mt-9 text-[1.5rem] leading-tight">Add an asset</h2>
+      <div className="max-w-2xl"><AssetForm /></div>
     </>
   );
 }

@@ -20,12 +20,11 @@ export type AlertItem = {
 
 const PAGE = 6;
 
-/** Alerts inbox, newest first, with an all/unread filter and local read state. */
-export function AlertsInbox({ items }: { items: AlertItem[] }) {
+/** Alerts inbox, newest first, with an all/unread filter. Read state lives in the records; `onRead` saves it. */
+export function AlertsInbox({ items, onRead, readOnly, error }: { items: AlertItem[]; onRead: (ids: string[]) => void; readOnly: boolean; error?: string }) {
   const [filter, setFilter] = useState<"all" | "unread">("all");
-  const [read, setRead] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(PAGE);
-  const isUnread = (a: AlertItem) => a.unread && !read.has(a.id);
+  const isUnread = (a: AlertItem) => a.unread;
   const unreadCount = items.filter(isUnread).length;
   const list = items.filter((a) => filter === "all" || isUnread(a));
   const visible = list.slice(0, limit);
@@ -51,13 +50,15 @@ export function AlertsInbox({ items }: { items: AlertItem[] }) {
         </div>
         <button
           type="button"
-          disabled={unreadCount === 0}
-          onClick={() => setRead(new Set(items.map((a) => a.id)))}
+          disabled={readOnly || unreadCount === 0}
+          onClick={() => onRead(items.filter(isUnread).map((a) => a.id))}
           className="min-h-11 px-2 text-[0.9375rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] disabled:text-muted disabled:no-underline"
         >
           Mark all as read
         </button>
       </div>
+      {readOnly && <p className="px-4 pt-2 text-[0.8125rem] text-muted">Sample data is read-only.</p>}
+      {error && <p role="alert" className="px-4 pt-2 text-[0.9375rem] font-medium text-text">{error}</p>}
       <p className="sr-only" role="status">
         {unreadCount} unread
       </p>
@@ -95,9 +96,10 @@ export function AlertsInbox({ items }: { items: AlertItem[] }) {
                   {u && (
                     <button
                       type="button"
-                      onClick={() => setRead((s) => new Set(s).add(a.id))}
+                      disabled={readOnly}
+                      onClick={() => onRead([a.id])}
                       aria-label={`Mark "${a.title}" as read`}
-                      className="min-h-11 px-1 text-[0.8125rem] font-medium text-text underline underline-offset-2"
+                      className="min-h-11 px-1 text-[0.8125rem] font-medium text-text underline underline-offset-2 disabled:text-muted disabled:no-underline"
                     >
                       Mark read
                     </button>

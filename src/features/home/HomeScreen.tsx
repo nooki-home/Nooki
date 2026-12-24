@@ -213,6 +213,10 @@ function Today() {
 
         <Section id="spending" className="lg:order-7 lg:col-span-2" title="Spending" action={{ href: "/insights", label: "Insights" }}>
           <Panel>
+            {ds.purchases.length === 0 ? (
+              <p className="text-[0.9375rem] text-muted">Nothing spent yet. Spending comes from checked receipts.</p>
+            ) : (
+              <>
             <p className="mb-3 text-[1rem]">
               <span className="font-num text-text">{formatSGD(spend.spend)}</span> on groceries so far this month
               {last && (
@@ -234,6 +238,8 @@ function Today() {
                 </span>
               ))}
             </p>
+              </>
+            )}
           </Panel>
         </Section>
 
