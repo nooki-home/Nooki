@@ -1,0 +1,222 @@
+{
+  "_kind": "receipt.extraction",
+  "_v": 1,
+  "data": {
+    "decision": "duplicate",
+    "extracted": {
+      "adjustments": [],
+      "documentQuality": {
+        "isReceipt": true,
+        "legible": true,
+        "notes": null,
+        "truncated": false
+      },
+      "lines": [],
+      "retailer": {
+        "branch": "Junction 8",
+        "confidence": 0.99,
+        "name": "NTUC FAIRPRICE CO-OPERATIVE LTD",
+        "uen": null
+      },
+      "tenders": [
+        {
+          "amount": 10.65,
+          "method": "visa"
+        }
+      ],
+      "totals": {
+        "confidence": 0.99,
+        "gstAmount": 0.88,
+        "gstMode": "inclusive",
+        "gstRate": 0.09,
+        "subtotal": 10.65,
+        "total": 10.65
+      },
+      "transaction": {
+        "confidence": 0.99,
+        "date": "2026-12-20",
+        "receiptNumber": "FP 0012345",
+        "time": "18:42"
+      }
+    },
+    "extractedLines": [
+      {
+        "amount": 7.9,
+        "barcode": "09556001012340",
+        "confidence": {
+          "amount": 0.99,
+          "description": 0.99,
+          "quantity": 0.99,
+          "unitPrice": 0.99
+        },
+        "description": "Meiji Fresh Milk 2L",
+        "discounts": [
+          {
+            "amount": 0.5,
+            "label": "Promo"
+          }
+        ],
+        "extractionRunId": "ex_01mac447w0z7dznxhbqazqjzhp",
+        "id": "ex_01mac447w0z7dznxhbqazqjzhp.l1",
+        "isNonProduct": false,
+        "lineNo": 1,
+        "quantity": 2,
+        "quantityUnit": "each",
+        "rawText": "MEIJI FRESH MILK 2L",
+        "receiptId": "rc_01mab5000000000000000000h8",
+        "unitPrice": 3.95
+      },
+      {
+        "amount": 3.2,
+        "confidence": {
+          "amount": 0.99,
+          "description": 0.99,
+          "quantity": 0.99,
+          "unitPrice": 0.99
+        },
+        "description": "Pasar Fresh Eggs 10s",
+        "discounts": [],
+        "extractionRunId": "ex_01mac447w0z7dznxhbqazqjzhp",
+        "id": "ex_01mac447w0z7dznxhbqazqjzhp.l2",
+        "isNonProduct": false,
+        "lineNo": 2,
+        "quantity": 1,
+        "quantityUnit": "each",
+        "rawText": "PASAR FRESH EGGS 10S",
+        "receiptId": "rc_01mab5000000000000000000h8",
+        "unitPrice": 3.2
+      },
+      {
+        "amount": 0.05,
+        "confidence": {
+          "amount": 0.99,
+          "description": 0.99,
+          "quantity": 0.99,
+          "unitPrice": 0.99
+        },
+        "description": "Carrier bag charge",
+        "discounts": [],
+        "extractionRunId": "ex_01mac447w0z7dznxhbqazqjzhp",
+        "id": "ex_01mac447w0z7dznxhbqazqjzhp.l3",
+        "isNonProduct": true,
+        "lineNo": 3,
+        "quantity": 1,
+        "quantityUnit": "each",
+        "rawText": "CARRIER BAG CHARGE",
+        "receiptId": "rc_01mab5000000000000000000h8",
+        "unitPrice": 0.05
+      }
+    ],
+    "proposed": {
+      "adjustments": [],
+      "approvalChecks": [
+        {
+          "detail": "Computed S$10.65 vs printed S$10.65 (diff S$0.00)",
+          "passed": true,
+          "rule": "R1_total_reconciles"
+        },
+        {
+          "passed": true,
+          "rule": "R2_retailer_and_date"
+        },
+        {
+          "detail": "Possible duplicate of rc_01mab5000000000000000000a1 (same_file)",
+          "passed": false,
+          "rule": "R3_not_duplicate"
+        },
+        {
+          "passed": true,
+          "rule": "R4_all_lines_matched"
+        }
+      ],
+      "duplicateOfReceiptId": "rc_01mab5000000000000000000a1",
+      "gstAmount": 0.88,
+      "gstMode": "inclusive",
+      "printedTotal": 10.65,
+      "purchasedAt": "2026-12-20T18:42:00+08:00",
+      "receiptNumber": "FP 0012345",
+      "reconciliation": {
+        "adjustmentsTotal": 0,
+        "computedTotal": 10.65,
+        "difference": 0,
+        "gstAdded": 0,
+        "gstPlausible": true,
+        "linesTotal": 10.65,
+        "printedTotal": 10.65,
+        "withinTolerance": true
+      },
+      "retailerId": "fairprice",
+      "reviewLines": [
+        {
+          "description": "Meiji Fresh Milk 2L",
+          "extractedLineId": "ex_01mac447w0z7dznxhbqazqjzhp.l1",
+          "id": "rc_01mab5000000000000000000h8.l1",
+          "identification": {
+            "confidence": 1,
+            "matchType": "exact",
+            "source": "barcode_cache"
+          },
+          "kind": "product",
+          "lineDiscount": 0.5,
+          "lineNo": 1,
+          "lineTotal": 7.4,
+          "productId": "pr_01m9a000000000000000000mk1",
+          "quantity": 2,
+          "quantityUnit": "each",
+          "receiptId": "rc_01mab5000000000000000000h8",
+          "suggestions": [],
+          "unitPrice": 3.95
+        },
+        {
+          "description": "Pasar Fresh Eggs 10s",
+          "extractedLineId": "ex_01mac447w0z7dznxhbqazqjzhp.l2",
+          "id": "rc_01mab5000000000000000000h8.l2",
+          "identification": {
+            "confidence": 1,
+            "matchType": "exact",
+            "source": "receipt_alias"
+          },
+          "kind": "product",
+          "lineDiscount": 0,
+          "lineNo": 2,
+          "lineTotal": 3.2,
+          "productId": "pr_01m9a000000000000000000eg2",
+          "quantity": 1,
+          "quantityUnit": "each",
+          "receiptId": "rc_01mab5000000000000000000h8",
+          "suggestions": [],
+          "unitPrice": 3.2
+        },
+        {
+          "description": "Carrier bag charge",
+          "extractedLineId": "ex_01mac447w0z7dznxhbqazqjzhp.l3",
+          "id": "rc_01mab5000000000000000000h8.l3",
+          "kind": "fee",
+          "lineDiscount": 0,
+          "lineNo": 3,
+          "lineTotal": 0.05,
+          "quantity": 1,
+          "quantityUnit": "each",
+          "receiptId": "rc_01mab5000000000000000000h8",
+          "suggestions": [],
+          "unitPrice": 0.05
+        }
+      ],
+      "roundingAdjustment": 0,
+      "storeLabel": "Junction 8"
+    },
+    "run": {
+      "id": "ex_01mac447w0z7dznxhbqazqjzhp",
+      "model": "opus",
+      "promptVersion": "r1",
+      "provider": "claude-code-action",
+      "receiptId": "rc_01mab5000000000000000000h8",
+      "schemaVersion": "1",
+      "startedAt": "2026-12-21T19:00:00+08:00",
+      "status": "succeeded"
+    }
+  },
+  "id": "ex_01mac447w0z7dznxhbqazqjzhp",
+  "updatedAt": 1797850800000,
+  "updatedBy": "action:receipt-reader"
+}

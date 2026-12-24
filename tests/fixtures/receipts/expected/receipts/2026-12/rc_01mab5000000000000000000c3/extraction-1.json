@@ -1,0 +1,35 @@
+{
+  "_kind": "receipt.extraction",
+  "_v": 1,
+  "data": {
+    "decision": "failed",
+    "extractedLines": [],
+    "proposed": {
+      "adjustments": [],
+      "approvalChecks": [],
+      "reconciliation": {
+        "adjustmentsTotal": 0,
+        "computedTotal": 0,
+        "gstAdded": 0,
+        "linesTotal": 0,
+        "withinTolerance": false
+      },
+      "reviewLines": [],
+      "roundingAdjustment": 0
+    },
+    "run": {
+      "error": "schema_invalid: totals.total invalid_union; $ unrecognized_keys",
+      "id": "ex_01mac447w00rgn4yw0azxr5k54",
+      "model": "opus",
+      "promptVersion": "r1",
+      "provider": "claude-code-action",
+      "receiptId": "rc_01mab5000000000000000000c3",
+      "schemaVersion": "1",
+      "startedAt": "2026-12-21T19:00:00+08:00",
+      "status": "schema_invalid"
+    }
+  },
+  "id": "ex_01mac447w00rgn4yw0azxr5k54",
+  "updatedAt": 1797850800000,
+  "updatedBy": "action:receipt-reader"
+}

@@ -1,0 +1,13 @@
+{
+  "_kind": "receipt.capture",
+  "_v": 1,
+  "data": {
+    "captureChannel": "manual_entry",
+    "capturedAt": "2026-12-01T10:00:00+08:00",
+    "pages": [],
+    "receiptId": "rc_01mab5000000000000000000f6"
+  },
+  "id": "rc_01mab5000000000000000000f6",
+  "updatedAt": 1764554400000,
+  "updatedBy": "dev_3fa9c2d1"
+}

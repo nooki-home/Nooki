@@ -1,0 +1,26 @@
+{
+  "_kind": "product",
+  "_v": 1,
+  "data": {
+    "barcodes": [],
+    "categoryId": "eggs",
+    "createdAt": "2026-12-01T10:00:00+08:00",
+    "domain": "grocery",
+    "id": "pr_01m9a000000000000000000eg2",
+    "identConfidence": 1,
+    "identSource": "manual",
+    "isVariableWeight": false,
+    "name": "Pasar Fresh Eggs",
+    "packSize": {
+      "baseQuantity": 10,
+      "baseUnit": "unit",
+      "label": "10 eggs",
+      "packCount": 1,
+      "packQuantity": 10,
+      "packUnit": "unit"
+    }
+  },
+  "id": "pr_01m9a000000000000000000eg2",
+  "updatedAt": 1764554400000,
+  "updatedBy": "dev_3fa9c2d1"
+}

@@ -1,0 +1,26 @@
+{
+  "_kind": "product",
+  "_v": 1,
+  "data": {
+    "barcodes": [],
+    "categoryId": "rice",
+    "createdAt": "2026-12-01T10:00:00+08:00",
+    "domain": "grocery",
+    "id": "pr_01m9a000000000000000000rc3",
+    "identConfidence": 1,
+    "identSource": "manual",
+    "isVariableWeight": false,
+    "name": "SS Jasmine Rice",
+    "packSize": {
+      "baseQuantity": 5000,
+      "baseUnit": "g",
+      "label": "5 kg",
+      "packCount": 1,
+      "packQuantity": 5,
+      "packUnit": "kg"
+    }
+  },
+  "id": "pr_01m9a000000000000000000rc3",
+  "updatedAt": 1764554400000,
+  "updatedBy": "dev_3fa9c2d1"
+}

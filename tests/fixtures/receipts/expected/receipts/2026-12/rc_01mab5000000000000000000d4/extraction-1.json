@@ -1,0 +1,139 @@
+{
+  "_kind": "receipt.extraction",
+  "_v": 1,
+  "data": {
+    "decision": "needs_review",
+    "extracted": {
+      "adjustments": [],
+      "documentQuality": {
+        "isReceipt": true,
+        "legible": true,
+        "notes": null,
+        "truncated": false
+      },
+      "lines": [],
+      "retailer": {
+        "branch": null,
+        "confidence": 1,
+        "name": "SHENG SIONG SUPERMARKET PTE LTD",
+        "uen": null
+      },
+      "tenders": [
+        {
+          "amount": 10.92,
+          "method": "nets"
+        }
+      ],
+      "totals": {
+        "confidence": 1,
+        "gstAmount": 0.92,
+        "gstMode": "exclusive",
+        "gstRate": 0.09,
+        "subtotal": 10,
+        "total": 10.92
+      },
+      "transaction": {
+        "confidence": 1,
+        "date": "2026-12-19",
+        "receiptNumber": "SS-778001",
+        "time": "09:15"
+      }
+    },
+    "extractedLines": [
+      {
+        "amount": 10,
+        "confidence": {
+          "amount": 0.99,
+          "description": 0.99,
+          "quantity": 0.99,
+          "unitPrice": 0.99
+        },
+        "description": "SS Jasmine Rice 5kg",
+        "discounts": [],
+        "extractionRunId": "ex_01mac447w01zf3z38j2ss01a01",
+        "id": "ex_01mac447w01zf3z38j2ss01a01.l1",
+        "isNonProduct": false,
+        "lineNo": 1,
+        "quantity": 1,
+        "quantityUnit": "each",
+        "rawText": "SS JASMINE RICE 5KG",
+        "receiptId": "rc_01mab5000000000000000000d4",
+        "unitPrice": 10
+      }
+    ],
+    "proposed": {
+      "adjustments": [],
+      "approvalChecks": [
+        {
+          "detail": "Cannot reconcile: GST S$0.92 is not 9% of the taxable S$10.00 (expected S$0.90 ± S$0.01)",
+          "passed": false,
+          "rule": "R1_total_reconciles"
+        },
+        {
+          "passed": true,
+          "rule": "R2_retailer_and_date"
+        },
+        {
+          "passed": true,
+          "rule": "R3_not_duplicate"
+        },
+        {
+          "passed": true,
+          "rule": "R4_all_lines_matched"
+        }
+      ],
+      "gstAmount": 0.92,
+      "gstMode": "exclusive",
+      "printedTotal": 10.92,
+      "purchasedAt": "2026-12-19T09:15:00+08:00",
+      "receiptNumber": "SS-778001",
+      "reconciliation": {
+        "adjustmentsTotal": 0,
+        "computedTotal": 10.92,
+        "difference": 0,
+        "gstAdded": 0.92,
+        "gstPlausible": false,
+        "linesTotal": 10,
+        "printedTotal": 10.92,
+        "withinTolerance": false
+      },
+      "retailerId": "sheng-siong",
+      "reviewLines": [
+        {
+          "description": "SS Jasmine Rice 5kg",
+          "extractedLineId": "ex_01mac447w01zf3z38j2ss01a01.l1",
+          "id": "rc_01mab5000000000000000000d4.l1",
+          "identification": {
+            "confidence": 1,
+            "matchType": "exact",
+            "source": "receipt_alias"
+          },
+          "kind": "product",
+          "lineDiscount": 0,
+          "lineNo": 1,
+          "lineTotal": 10,
+          "productId": "pr_01m9a000000000000000000rc3",
+          "quantity": 1,
+          "quantityUnit": "each",
+          "receiptId": "rc_01mab5000000000000000000d4",
+          "suggestions": [],
+          "unitPrice": 10
+        }
+      ],
+      "roundingAdjustment": 0
+    },
+    "run": {
+      "id": "ex_01mac447w01zf3z38j2ss01a01",
+      "model": "opus",
+      "promptVersion": "r1",
+      "provider": "claude-code-action",
+      "receiptId": "rc_01mab5000000000000000000d4",
+      "schemaVersion": "1",
+      "startedAt": "2026-12-21T19:00:00+08:00",
+      "status": "succeeded"
+    }
+  },
+  "id": "ex_01mac447w01zf3z38j2ss01a01",
+  "updatedAt": 1797850800000,
+  "updatedBy": "action:receipt-reader"
+}

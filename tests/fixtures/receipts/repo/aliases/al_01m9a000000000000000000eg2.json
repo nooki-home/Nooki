@@ -1,0 +1,17 @@
+{
+  "_kind": "alias",
+  "_v": 1,
+  "data": {
+    "confidence": 1,
+    "householdId": "hh_me",
+    "id": "al_01m9a000000000000000000eg2",
+    "matchType": "exact",
+    "normalisedText": "pasar fresh eggs 10s",
+    "productId": "pr_01m9a000000000000000000eg2",
+    "retailerId": "fairprice",
+    "source": "receipt_alias"
+  },
+  "id": "al_01m9a000000000000000000eg2",
+  "updatedAt": 1764554400000,
+  "updatedBy": "dev_3fa9c2d1"
+}

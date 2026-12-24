@@ -1,0 +1,13 @@
+{
+  "_kind": "receipt.retry",
+  "_v": 1,
+  "data": {
+    "model": "opus",
+    "n": 2,
+    "reason": "blurry",
+    "receiptId": "rc_01ma90000000000000000000e5"
+  },
+  "id": "rc_01ma90000000000000000000e5",
+  "updatedAt": 1764554400000,
+  "updatedBy": "dev_3fa9c2d1"
+}

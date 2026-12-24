@@ -1,0 +1,55 @@
+{
+  "adjustments": [],
+  "tenders": [
+    {
+      "method": "nets",
+      "amount": 10.92
+    }
+  ],
+  "documentQuality": {
+    "isReceipt": true,
+    "legible": true,
+    "truncated": false,
+    "notes": null
+  },
+  "retailer": {
+    "name": "SHENG SIONG SUPERMARKET PTE LTD",
+    "branch": null,
+    "uen": null,
+    "confidence": 1
+  },
+  "transaction": {
+    "date": "2026-12-19",
+    "time": "09:15",
+    "receiptNumber": "SS-778001",
+    "confidence": 1
+  },
+  "lines": [
+    {
+      "rawText": "SS JASMINE RICE 5KG",
+      "barcode": null,
+      "quantity": 1,
+      "quantityUnit": "each",
+      "unitPrice": 10,
+      "discounts": [],
+      "isNonProduct": false,
+      "confidence": {
+        "description": 0.99,
+        "quantity": 0.99,
+        "unitPrice": 0.99,
+        "amount": 0.99
+      },
+      "lineNo": 1,
+      "description": "SS Jasmine Rice 5kg",
+      "amount": 10
+    }
+  ],
+  "totals": {
+    "subtotal": 10,
+    "gstMode": "exclusive",
+    "gstAmount": 0.92,
+    "gstRate": 0.09,
+    "total": 10.92,
+    "confidence": 1
+  }
+}

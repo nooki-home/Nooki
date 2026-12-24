@@ -1,0 +1,97 @@
+{
+  "adjustments": [],
+  "tenders": [
+    {
+      "method": "visa",
+      "amount": 10.65
+    }
+  ],
+  "documentQuality": {
+    "isReceipt": true,
+    "legible": true,
+    "truncated": false,
+    "notes": null
+  },
+  "retailer": {
+    "name": "NTUC FAIRPRICE CO-OPERATIVE LTD",
+    "branch": "Junction 8",
+    "uen": null,
+    "confidence": 0.99
+  },
+  "transaction": {
+    "date": "2026-12-20",
+    "time": "18:42",
+    "receiptNumber": "FP 0012345",
+    "confidence": 0.99
+  },
+  "lines": [
+    {
+      "rawText": "MEIJI FRESH MILK 2L",
+      "barcode": "09556001012340",
+      "quantity": 2,
+      "quantityUnit": "each",
+      "unitPrice": 3.95,
+      "discounts": [
+        {
+          "label": "Promo",
+          "amount": 0.5
+        }
+      ],
+      "isNonProduct": false,
+      "confidence": {
+        "description": 0.99,
+        "quantity": 0.99,
+        "unitPrice": 0.99,
+        "amount": 0.99
+      },
+      "lineNo": 1,
+      "description": "Meiji Fresh Milk 2L",
+      "amount": 7.9
+    },
+    {
+      "rawText": "PASAR FRESH EGGS 10S",
+      "barcode": null,
+      "quantity": 1,
+      "quantityUnit": "each",
+      "unitPrice": 3.2,
+      "discounts": [],
+      "isNonProduct": false,
+      "confidence": {
+        "description": 0.99,
+        "quantity": 0.99,
+        "unitPrice": 0.99,
+        "amount": 0.99
+      },
+      "lineNo": 2,
+      "description": "Pasar Fresh Eggs 10s",
+      "amount": 3.2
+    },
+    {
+      "rawText": "CARRIER BAG CHARGE",
+      "barcode": null,
+      "quantity": 1,
+      "quantityUnit": "each",
+      "unitPrice": 0.05,
+      "discounts": [],
+      "isNonProduct": true,
+      "confidence": {
+        "description": 0.99,
+        "quantity": 0.99,
+        "unitPrice": 0.99,
+        "amount": 0.99
+      },
+      "lineNo": 3,
+      "description": "Carrier bag charge",
+      "amount": 0.05
+    }
+  ],
+  "totals": {
+    "subtotal": 10.65,
+    "gstMode": "inclusive",
+    "gstAmount": 0.88,
+    "gstRate": 0.09,
+    "total": "10.65",
+    "confidence": 0.99
+  },
+  "approve": true
+}
