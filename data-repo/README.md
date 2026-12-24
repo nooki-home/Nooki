@@ -18,7 +18,8 @@ This folder (`data-repo/` in the Nooki repo) is the template that gets installed
 ## Workflows
 
 Every job: refuses to run unless this repository is private; checks out the Nooki code at the SHA in
-`.github/nooki-code.txt` into `./nooki`; Node 22; `npm ci --ignore-scripts`; least `permissions` per job;
+`.github/nooki-code.txt` into `./nooki` and refuses to run it unless that commit is on the Nooki `main` branch
+(a device key can edit `nooki-code.txt`, and GitHub serves fork and pull-request commits by SHA); Node 22; `npm ci --ignore-scripts`; least `permissions` per job;
 one concurrency group per workflow (runs queue, never cancel each other); all actions pinned by commit SHA;
 a timeout on every job. Commits are made by `github-actions[bot]` with `GITHUB_TOKEN`, which does not trigger
 other workflows, so results never loop.
@@ -40,8 +41,9 @@ System in the app shows the minutes used.
 1. Create the private repository `nooki-data` in your own account (private is required; every job refuses
    to run otherwise, and so does the app).
 2. Copy this folder's contents into it (keep `.github/`) and push to `main`.
-3. Put the Nooki release commit in `.github/nooki-code.txt`: the full 40-character SHA of a commit on
-   `nooki-home/Nooki` whose CI passed. Bump it yourself on each release; the jobs run exactly that code.
+3. Put the Nooki release commit in `.github/nooki-code.txt`: the full 40-character SHA of a commit on the
+   `main` branch of `nooki-home/Nooki` whose CI passed (the jobs refuse any other commit). Protect `main` in
+   that repo (no force pushes, no deletion) so a release commit cannot be replaced. Bump it yourself on each release; the jobs run exactly that code.
 4. Settings › Secrets and variables › Actions › New repository secret:
    - `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` on your computer (Claude Pro or Max) and paste the
      token. It lasts about a year; the app shows reader failures with reason `auth` when it expires.

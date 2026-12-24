@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DataRepo } from "./dataRepo.ts";
@@ -90,4 +90,18 @@ test("a failing pull aborts with the git error (no force)", async () => {
   g(a, "remote", "add", "nowhere", "/nonexistent/repo.git");
   await r.write("runs/1.json", {});
   await assert.rejects(r.commitAndPush("x"), /git pull failed/);
+});
+
+test("refuses to write through a symbolic link committed into the data repo (X-01)", async () => {
+  const { a } = setup();
+  const outside = mkdtempSync(path.join(tmpdir(), "dataRepo-outside-"));
+  mkdirSync(path.join(a, "runs"));
+  symlinkSync(outside, path.join(a, "runs", "2026-12"));
+  symlinkSync(path.join(outside, "x.json"), path.join(a, "state.json"));
+  const r = mk(a, ["runs/", "state.json"]);
+  await assert.rejects(r.write("runs/2026-12/rn_1.json", { a: 1 }), /symbolic link: runs\/2026-12/);
+  await assert.rejects(r.write("state.json", { a: 1 }), /symbolic link: state\.json/);
+  assert.equal(existsSync(path.join(outside, "rn_1.json")), false);
+  assert.equal(existsSync(path.join(outside, "x.json")), false);
+  await r.write("runs/2026-11/rn_2.json", { a: 2 }); // ordinary folders still work
 });

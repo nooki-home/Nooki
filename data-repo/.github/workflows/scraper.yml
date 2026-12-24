@@ -26,6 +26,7 @@ concurrency:
 
 env:
   NOOKI_CODE_REPO: nooki-home/Nooki
+  NOOKI_CODE_BRANCH: main
 
 defaults:
   run:
@@ -73,6 +74,19 @@ jobs:
           ref: ${{ steps.code.outputs.sha }}
           path: nooki
           persist-credentials: false
+          fetch-depth: 0
+
+      # Only a commit on the Nooki main branch may run here (X-01): .github/nooki-code.txt can be changed by
+      # any device key (Contents: write), and GitHub serves commits of forks and unmerged pull requests by SHA
+      # from the Nooki repository itself. Runs before any Nooki code is installed or run.
+      - name: Refuse a pinned SHA that is not on the Nooki main branch
+        env:
+          NOOKI_CODE_SHA: ${{ steps.code.outputs.sha }}
+        run: |
+          if ! git -C nooki merge-base --is-ancestor "$NOOKI_CODE_SHA" "refs/remotes/origin/${NOOKI_CODE_BRANCH}"; then
+            echo "::error::.github/nooki-code.txt names $NOOKI_CODE_SHA, which is not on ${NOOKI_CODE_REPO} ${NOOKI_CODE_BRANCH}. Refusing to run."
+            exit 1
+          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -131,6 +145,19 @@ jobs:
           ref: ${{ steps.code.outputs.sha }}
           path: nooki
           persist-credentials: false
+          fetch-depth: 0
+
+      # Only a commit on the Nooki main branch may run here (X-01): .github/nooki-code.txt can be changed by
+      # any device key (Contents: write), and GitHub serves commits of forks and unmerged pull requests by SHA
+      # from the Nooki repository itself. Runs before any Nooki code is installed or run.
+      - name: Refuse a pinned SHA that is not on the Nooki main branch
+        env:
+          NOOKI_CODE_SHA: ${{ steps.code.outputs.sha }}
+        run: |
+          if ! git -C nooki merge-base --is-ancestor "$NOOKI_CODE_SHA" "refs/remotes/origin/${NOOKI_CODE_BRANCH}"; then
+            echo "::error::.github/nooki-code.txt names $NOOKI_CODE_SHA, which is not on ${NOOKI_CODE_REPO} ${NOOKI_CODE_BRANCH}. Refusing to run."
+            exit 1
+          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

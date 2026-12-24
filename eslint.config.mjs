@@ -183,10 +183,31 @@ const boundaries = [
   },
 ];
 
+// Architecture S1: React escaping only. No raw HTML sinks and no string-to-code anywhere in the app or the jobs.
+const HTML_SINK = "Raw HTML sinks are banned (architecture S1): render text through React.";
+const security = {
+  files: ["src/**/*.{ts,tsx}", "jobs/**/*.ts"],
+  // Tests feed hostile strings on purpose (javascript: URLs) and run the shipped inline script text.
+  ignores: ["**/*.test.ts", "**/testing/**"],
+  rules: {
+    "react/no-danger": "error",
+    "no-eval": "error",
+    "no-implied-eval": "error",
+    "no-new-func": "error",
+    "no-script-url": "error",
+    "no-restricted-properties": ["error",
+      ...["innerHTML", "outerHTML"].map((property) => ({ property, message: HTML_SINK })),
+      ...["insertAdjacentHTML", "createContextualFragment"].map((property) => ({ property, message: HTML_SINK })),
+      ...["write", "writeln"].map((property) => ({ object: "document", property, message: HTML_SINK })),
+    ],
+  },
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   ...boundaries,
+  security,
   // Override default ignores of eslint-config-next.
   globalIgnores([
     ".claude/**",

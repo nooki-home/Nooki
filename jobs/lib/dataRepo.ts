@@ -2,7 +2,7 @@
 // Read/write records as canonical JSON, guard writes to the paths a job owns (data-contract C4),
 // list a folder, and commit + push with rebase-and-retry. Never force-pushes.
 import { execFile } from "node:child_process";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { canonicalJson } from "../../src/core/canonical.ts";
 
@@ -101,9 +101,29 @@ export class DataRepo {
     return JSON.parse(text) as T;
   }
 
-  /** Write a record as canonical JSON. Throws if the path is not owned. */
+  /**
+   * Refuse a path with a symbolic link anywhere along it (X-01). Git stores links, and anyone with a Contents key
+   * can commit one (e.g. `runs` -> `../.git`), so writing through it would leave the checkout.
+   */
+  private async assertNoLink(n: string): Promise<void> {
+    let rel = "";
+    for (const part of n.split("/")) {
+      rel = rel ? `${rel}/${part}` : part;
+      let st;
+      try {
+        st = await lstat(this.abs(rel));
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return; // the rest is created below
+        throw e;
+      }
+      if (st.isSymbolicLink()) throw new Error(`refusing to write through a symbolic link: ${rel}`);
+    }
+  }
+
+  /** Write a record as canonical JSON. Throws if the path is not owned or runs through a symbolic link. */
   async write(rel: string, value: unknown): Promise<void> {
     const n = this.assertOwned(rel);
+    await this.assertNoLink(n);
     const text = canonicalJson(value);
     const file = this.abs(n);
     await mkdir(path.dirname(file), { recursive: true });
