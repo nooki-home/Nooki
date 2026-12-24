@@ -1,12 +1,12 @@
 /**
- * Sunday-evening digest (D28; Q2: workflow-failure line lives here only). Plain text, short, pure.
+ * Weekly digest, Sunday evening unless the settings say otherwise (D28; Q2: workflow-failure line lives here only). Plain text, short, pure.
  * Dedupe id: digest:<isoWeek>.
  */
 import { addDays, dayOfWeek, daysBetween } from '../dates.ts';
 import type { Dataset } from '../domain/dataset.ts';
 import type { IsoDate } from '../domain/types.ts';
 import { productById, replenishmentEstimates, reviewQueue, upcomingAssetEvents } from '../selectors/selectors.ts';
-import { findPriceDrops, sgtDateOfIso, type Alert, type SentIds } from './rules.ts';
+import { alertParams, findPriceDrops, sgtDateOfIso, type Alert, type SentIds } from './rules.ts';
 import { formatCents, numberToCents } from '../money.ts';
 
 export interface WorkflowRunStatus {
@@ -88,9 +88,9 @@ export function buildWeeklyDigest(ds: Dataset, today: IsoDate, opts: DigestOptio
   return lines.join('\n');
 }
 
-/** The digest as an alert: only on Sunday, once per ISO week; null otherwise or when already sent. */
+/** The digest as an alert: only on the digest day (default Sunday), once per ISO week; null otherwise or when already sent. */
 export function dueDigest(ds: Dataset, today: IsoDate, sentIds: SentIds = [], opts: DigestOptions = {}): Alert | null {
-  if (dayOfWeek(today) !== 0) return null;
+  if (dayOfWeek(today) !== alertParams(ds).digestDow) return null;
   const id = `digest:${isoWeek(today)}`;
   for (const s of sentIds) if (s === id) return null;
   return { id, kind: 'digest', text: buildWeeklyDigest(ds, today, opts) };

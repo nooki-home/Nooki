@@ -41,5 +41,16 @@ test("a request that hangs is aborted at the timeout", async () => {
   const hang: TelegramFetch = (_url, init) => new Promise((_res, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
   const r = await sendMessage(hang, config, "x", 10);
   clearTimeout(keepAlive);
-  assert.deepEqual(r, { ok: false, error: "Telegram request timed out" });
+  assert.deepEqual(r, { ok: false, maybeSent: true, error: "Telegram request timed out" });
+});
+
+test("only a lost answer is maybe sent, not a refusal or a connection error", async () => {
+  const maybe = async (f: TelegramFetch) => {
+    const r = await sendMessage(f, config, "x");
+    return !r.ok && r.maybeSent === true;
+  };
+  assert.equal(await maybe(reply(200, "")), true);
+  assert.equal(await maybe(reply(200, { ok: false })), false);
+  assert.equal(await maybe(reply(502, "<html>")), false);
+  assert.equal(await maybe(async () => { throw new TypeError("ECONNREFUSED"); }), false);
 });

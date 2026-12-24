@@ -33,15 +33,21 @@ const household = z.strictObject({
   createdAt: isoDateTime,
 });
 
+/** Running out looks ahead a few days at most; a longer lead would alert for most of a buying cycle. */
+const RUNNING_OUT_MAX_LEAD_DAYS = 14;
+
 const alertRule = z.strictObject({
   eventType: notificationEventType,
   enabled: z.boolean(),
   params: z.strictObject({
-    dropPct: percent.optional(),
+    dropPct: z.number().min(1).max(90).optional(),
     leadDays: z.number().int().min(0).max(365).optional(),
     digestDow: z.number().int().min(0).max(6).optional(),
     digestHour: z.number().int().min(0).max(23).optional(),
   }),
+}).refine((r) => r.eventType !== "running_out" || (r.params.leadDays ?? 0) <= RUNNING_OUT_MAX_LEAD_DAYS, {
+  message: `running_out leadDays must be at most ${RUNNING_OUT_MAX_LEAD_DAYS}`,
+  path: ["params", "leadDays"],
 });
 
 const scraperStoreConfig = z.strictObject({

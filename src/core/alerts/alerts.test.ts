@@ -322,3 +322,16 @@ Next 30 days:
 8 store checks: 1 partial, 7 succeeded
 Problem: scrape workflow failed twice in a row.
 https://example.github.io/Nooki/`;
+
+describe('alert settings params', () => {
+  const prefs = (params: Dataset['notificationPreferences'][number]['params']): Dataset['notificationPreferences'] => [
+    { householdId: 'h', eventType: 'price_drop', channelId: 'c', enabled: true, params, quietStart: '22:00', quietEnd: '08:00' },
+  ];
+
+  test("dropPct is the default for a star with none; the star's own value wins", () => {
+    const at = (perUnit: number, own: number) => dropIds({ ...dropDs(perUnit, TODAY, {}, own), notificationPreferences: prefs({ dropPct: 25 }) }).length;
+    assert.equal(at(0.008, 0), 0); // 20% off, the setting asks for 25%
+    assert.equal(at(0.0075, 0), 1);
+    assert.equal(at(0.008, 10), 1);
+  });
+});

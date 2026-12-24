@@ -904,6 +904,7 @@ export type NotificationEventType =
   | 'warranty_expiry'
   | 'maintenance_due'
   | 'weekly_digest'
+  | 'running_out'
   | 'receipt_processed'
   | 'receipt_needs_review'
   | 'scraper_alert';

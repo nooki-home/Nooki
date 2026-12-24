@@ -9,6 +9,7 @@
  *                deepens) alerts once. When the price goes back above it, the sale is over; a later drop is a
  *                new sale with a new id.
  *   running out  due:<product>:<lastPurchasedOn>
+ *                Window: leadDays (settings, default 2) before the estimated date to 3 days after (D35).
  *                Keyed on the last purchase (SGT date), which does not move from day to day the way the
  *                estimated due date can, so the same "running out" episode never alerts twice.
  *   warranty     warranty:<asset>:<endsOn>
@@ -16,7 +17,7 @@
  */
 import { addDays, daysBetween, parseIsoTimestamp, sgtDate } from '../dates.ts';
 import type { Dataset } from '../domain/dataset.ts';
-import type { Id, IsoDate, PriceObservation, TrackedProduct } from '../domain/types.ts';
+import type { Id, IsoDate, NotificationEventType, PriceObservation, TrackedProduct } from '../domain/types.ts';
 import { formatCents, numberToCents } from '../money.ts';
 import { median, paidLines, productById, replenishmentEstimates } from '../selectors/selectors.ts';
 
@@ -31,7 +32,11 @@ export interface Alert {
 }
 
 export const ALERT_CONFIG = {
-  /** Default price-drop threshold when a starred product has none (D13/D28). */
+  /*
+   * defaultDropPct, runningOutDays, warrantyDays, digestDow and digestHour are defaults only: the owner's alert
+   * settings replace them (alertParams below).
+   */
+  /** Default price-drop threshold when neither the star nor the settings give one (D13/D28). */
   defaultDropPct: 10,
   /** Running out: nextDueOn <= today + this many days. */
   runningOutDays: 2,
@@ -52,7 +57,24 @@ export const ALERT_CONFIG = {
   quietEndMin: 8 * 60,
   /** At most this many messages per run; the rest fold into one summary. */
   maxPerRun: 10,
+  /** Weekly digest: Sunday (0) from 18:00 SGT. */
+  digestDow: 0,
+  digestHour: 18,
 } as const;
+
+/** The owner's alert settings with the defaults filled in. A switched-off rule keeps its params. */
+export function alertParams(ds: Dataset) {
+  const of = (type: NotificationEventType) => ds.notificationPreferences.find((p) => p.eventType === type)?.params ?? {};
+  return {
+    dropPct: of('price_drop').dropPct ?? ALERT_CONFIG.defaultDropPct,
+    runningOutLeadDays: of('running_out').leadDays ?? ALERT_CONFIG.runningOutDays,
+    warrantyLeadDays: of('warranty_expiry').leadDays ?? ALERT_CONFIG.warrantyDays,
+    /** Only for a reminder with no lead of its own (leadDays 0). */
+    maintenanceLeadDays: of('maintenance_due').leadDays ?? 0,
+    digestDow: of('weekly_digest').digestDow ?? ALERT_CONFIG.digestDow,
+    digestHour: of('weekly_digest').digestHour ?? ALERT_CONFIG.digestHour,
+  };
+}
 
 export type SentIds = Iterable<string>;
 
@@ -163,7 +185,8 @@ export function findPriceDrops(ds: Dataset, today: IsoDate, lookbackDays: number
       const prev = best.get(o.retailerId);
       if (!prev || instant(o) > instant(prev)) best.set(o.retailerId, o);
     }
-    const pct = t.alertDropPct > 0 ? t.alertDropPct : ALERT_CONFIG.defaultDropPct;
+    // The star's own threshold wins; 0 means it has none.
+    const pct = t.alertDropPct > 0 ? t.alertDropPct : alertParams(ds).dropPct;
     for (const o of best.values()) {
       const usual = usualUnitPrice(ds, t, today, o.id);
       if (!usual || !isDropAtLeast(o.unitPrice.perBaseUnit, usual.perBaseUnit, pct)) continue;
@@ -198,7 +221,7 @@ function priceDropAlerts(ds: Dataset, today: IsoDate): Alert[] {
 }
 
 function runningOutAlerts(ds: Dataset, today: IsoDate): Alert[] {
-  const limit = addDays(today, ALERT_CONFIG.runningOutDays);
+  const limit = addDays(today, alertParams(ds).runningOutLeadDays);
   const floor = addDays(today, -ALERT_CONFIG.runningOutGraceDays);
   const out: Alert[] = [];
   for (const e of replenishmentEstimates(ds, today)) {
@@ -216,10 +239,11 @@ function assetName(a: Dataset['assets'][number]): string {
 
 function warrantyAlerts(ds: Dataset, today: IsoDate): Alert[] {
   const out: Alert[] = [];
+  const lead = alertParams(ds).warrantyLeadDays;
   for (const a of ds.assets) {
     if (a.status !== 'active') continue;
     for (const w of a.warranties) {
-      if (addDays(w.endsOn, -ALERT_CONFIG.warrantyDays) > today || today >= w.endsOn) continue;
+      if (addDays(w.endsOn, -lead) > today || today >= w.endsOn) continue;
       const left = daysBetween(today, w.endsOn);
       out.push({ id: `warranty:${a.id}:${w.endsOn}`, kind: 'warranty', text: `Warranty ending: ${assetName(a)} (${w.provider}) ends in ${left} ${left === 1 ? 'day' : 'days'}, on ${w.endsOn}.` });
     }
@@ -234,10 +258,12 @@ function completedForDue(r: { dueOn: IsoDate; leadDays: number; lastCompletedOn?
 
 function maintenanceAlerts(ds: Dataset, today: IsoDate): Alert[] {
   const out: Alert[] = [];
+  const fallbackLead = alertParams(ds).maintenanceLeadDays;
   for (const a of ds.assets) {
     if (a.status !== 'active') continue;
     for (const r of a.reminders) {
-      if (!r.active || addDays(r.dueOn, -r.leadDays) > today || completedForDue(r)) continue;
+      const leadDays = r.leadDays > 0 ? r.leadDays : fallbackLead;
+      if (!r.active || addDays(r.dueOn, -leadDays) > today || completedForDue({ ...r, leadDays })) continue;
       // Warranty-expiry reminders are covered by the warranty rule when a matching warranty exists.
       if (r.kind === 'warranty_expiry' && a.warranties.some((w) => w.endsOn === r.dueOn)) continue;
       const days = daysBetween(today, r.dueOn);

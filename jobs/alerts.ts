@@ -3,13 +3,14 @@
 // Env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (never logged, never written), NOOKI_APP_URL (optional link).
 //
 // What to send is decided by the pure rules in src/core/alerts. This file applies the owner's switches and quiet
-// hours, sends, and records what went out. Only alerts Telegram accepted are marked sent, so anything held or
-// failed is computed again by the next run.
+// hours, sends, and records what went out. Alerts Telegram accepted are marked sent; so is a message whose
+// answer never arrived ("maybe sent": better to miss one than to send it twice). Anything held or failed is
+// computed again by the next run.
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { batchAlerts, dueAlerts, dueDigest, isQuietHours, ALERT_CONFIG } from "../src/core/alerts/index.ts";
+import { alertParams, batchAlerts, dueAlerts, dueDigest, isQuietHours, ALERT_CONFIG } from "../src/core/alerts/index.ts";
 import type { Alert, AlertKind } from "../src/core/alerts/index.ts";
 import { addDays, dayOfWeek, parseIsoTimestamp, sgtDate, sgtMonthKey, toSgtIso } from "../src/core/dates.ts";
 import type { Dataset } from "../src/core/domain/dataset.ts";
@@ -23,17 +24,16 @@ import { redact, sendMessage } from "./lib/telegram.ts";
 import type { SendResult, TelegramConfig, TelegramFetch } from "./lib/telegram.ts";
 
 export const OWNED_PREFIXES = ["notifications/", "state/alerts.json", "runs/"] as const;
-/** The digest goes out from this time on Sunday (the cron runs at 18:43), so the morning run leaves it alone. */
-export const DIGEST_FROM_MIN = 18 * 60;
 export const SENT_KEY_DAYS = 120;
 export const MAX_SENT_KEYS = 5000;
 /** A longer retry_after is not waited for: the run stops and the next one tries again. */
 export const MAX_RETRY_AFTER_SEC = 60;
 const DAY_MS = 86_400_000;
 
-/** No NotificationEventType exists for "running out": it has no switch of its own and no inbox record. */
-const EVENT_TYPE: Partial<Record<AlertKind, NotificationEventType>> = {
+/** Each kind's switch in settings, and the type of its inbox record. A kind with no rule in settings is on. */
+const EVENT_TYPE: Record<AlertKind, NotificationEventType> = {
   price_drop: "price_drop",
+  running_out: "running_out",
   warranty: "warranty_expiry",
   maintenance: "maintenance_due",
   digest: "weekly_digest",
@@ -104,27 +104,28 @@ async function readRecords(root: string): Promise<Map<string, string>> {
 
 const minutesOf = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
+type AlertSettings = { quietStart: string; quietEnd: string };
+
 /** The owner's quiet window from settings when there is one, else the D28 default. */
-function isQuiet(ds: Dataset, minutesSgt: number): boolean {
-  const pref = ds.notificationPreferences[0];
-  if (!pref) return isQuietHours(minutesSgt);
-  const start = minutesOf(pref.quietStart);
-  const end = minutesOf(pref.quietEnd);
+function isQuiet(settings: AlertSettings | undefined, minutesSgt: number): boolean {
+  if (!settings) return isQuietHours(minutesSgt);
+  const start = minutesOf(settings.quietStart);
+  const end = minutesOf(settings.quietEnd);
   return start <= end ? minutesSgt >= start && minutesSgt < end : minutesSgt >= start || minutesSgt < end;
 }
 
 function switchedOn(ds: Dataset, kind: AlertKind): boolean {
-  const type = EVENT_TYPE[kind];
-  return type === undefined || ds.notificationPreferences.find((p) => p.eventType === type)?.enabled !== false;
+  return ds.notificationPreferences.find((p) => p.eventType === EVENT_TYPE[kind])?.enabled !== false;
 }
 
 /** The digest first (so batching never folds it), then the daily alerts. */
 function pending(ds: Dataset, today: string, minutesSgt: number, sent: ReadonlySet<string>, appUrl: string | undefined): Alert[] {
   const opts = appUrl ? { appUrl } : {};
+  const { digestDow, digestHour } = alertParams(ds);
   let digest: Alert | null = null;
-  if (dayOfWeek(today) === 0 && minutesSgt >= DIGEST_FROM_MIN) digest = dueDigest(ds, today, sent, opts);
-  // A Sunday digest that was held or failed goes out on Monday.
-  else if (dayOfWeek(today) === 1) digest = dueDigest(ds, addDays(today, -1), sent, opts);
+  if (dayOfWeek(today) === digestDow && minutesSgt >= digestHour * 60) digest = dueDigest(ds, today, sent, opts);
+  // The day after: a digest that was held or failed, or whose hour no run reached, goes out then.
+  else if (dayOfWeek(today) === (digestDow + 1) % 7) digest = dueDigest(ds, addDays(today, -1), sent, opts);
   return [...(digest ? [digest] : []), ...dueAlerts(ds, today, sent)].filter((a) => switchedOn(ds, a.kind));
 }
 
@@ -145,11 +146,11 @@ interface State {
   updatedAt: number;
 }
 
-/** True when settings/alerts.json is a live record (not absent, not a tombstone). */
-async function hasSettings(repo: DataRepo): Promise<boolean> {
+/** settings/alerts.json when it is a live record (not absent, not a tombstone). */
+async function readSettings(repo: DataRepo): Promise<AlertSettings | undefined> {
   const raw = await repo.read("settings/alerts.json");
   const v = raw === undefined ? undefined : validateRecord("settings.alerts", raw);
-  return v?.success === true && "data" in v.data;
+  return v?.success === true && "data" in v.data ? (v.data.data as AlertSettings) : undefined;
 }
 
 /** Undefined when the file exists but cannot be trusted: without it we could send things twice. */
@@ -228,8 +229,9 @@ export async function runAlerts(opts: AlertsOptions): Promise<AlertsReport> {
   if (!state) return fail("state/alerts.json cannot be read; nothing sent");
 
   const ds = loaded.dataset;
+  const settings = await readSettings(repo);
   // A channel exists whenever settings or notifications do; only the settings file can turn it off.
-  if (ds.notificationChannels.some((c) => !c.enabled) && (await hasSettings(repo))) return finish({ result: "switched_off" });
+  if (settings && ds.notificationChannels.some((c) => !c.enabled)) return finish({ result: "switched_off" });
 
   const today = sgtDate(startMs);
   const clock = toSgtIso(startMs).slice(11, 16);
@@ -242,7 +244,7 @@ export async function runAlerts(opts: AlertsOptions): Promise<AlertsReport> {
   const appUrl = env.NOOKI_APP_URL?.trim() || undefined;
   const alerts = pending(ds, today, minutes, sent, appUrl);
   if (alerts.length === 0) return finish({});
-  if (isQuiet(ds, minutes)) return finish({ result: "held_quiet_hours" }, { held: alerts.length });
+  if (isQuiet(settings, minutes)) return finish({ result: "held_quiet_hours" }, { held: alerts.length });
 
   const max = ALERT_CONFIG.maxPerRun;
   const { send, overflowText, overflowIds } = alerts.length > max ? batchAlerts(alerts, max - 1) : batchAlerts(alerts, max);
@@ -252,66 +254,87 @@ export async function runAlerts(opts: AlertsOptions): Promise<AlertsReport> {
 
   let retried = false;
   let failures = 0;
+  let maybeSent = 0;
   let digestSent: string | undefined;
-  for (const [i, m] of messages.entries()) {
-    let r: SendResult = await sendMessage(deps.fetch, config, m.text);
-    if (!r.ok && r.status === 429 && !retried && (r.retryAfterSec ?? 1) <= MAX_RETRY_AFTER_SEC) {
-      retried = true;
-      await deps.sleep((r.retryAfterSec ?? 1) * 1000);
-      r = await sendMessage(deps.fetch, config, m.text);
-    }
-    if (!r.ok) {
-      failures++;
-      report.error = r.error;
-      // Rate limit, or a bad token / chat: the rest would fail the same way.
-      if (r.status === 429 || r.status === 401 || r.status === 403 || r.status === 404) break;
-      continue;
-    }
-    report.messages++;
-    const nowMs = deps.now();
-    const at = toSgtIso(nowMs);
-    const folded = i >= send.length;
-    for (const a of m.covers) {
-      report.alerts++;
-      state.sentKeys[a.id] = at;
-      if (a.kind === "digest") digestSent = a.id.slice("digest:".length);
-      const eventType = EVENT_TYPE[a.kind];
-      if (!eventType) continue;
-      const id = notificationId(a.id);
-      const file = {
-        _kind: "notification", _v: 1, id, updatedAt: nowMs, updatedBy: "action:alerts",
-        data: {
-          id, householdId: HOUSEHOLD_ID, eventType, dedupeKey: a.id, title: TITLE[a.kind], body: a.text.slice(0, 4000),
-          ...subjectOf(ds, a), createdAt: at,
-          delivery: { channel: "telegram", status: folded ? "suppressed" : "sent", attempts: 1, ...(!folded && { sentAt: at }) },
-        },
-      };
-      // An odd record must not lose the sent keys: the key alone still prevents a repeat.
-      if (validateRecord("notification", file).success) {
-        await repo.write(buildPath("notification", { id, month: sgtMonthKey(nowMs) }), file);
-      }
-    }
-  }
-
-  if (report.alerts > 0) {
+  // Written after every message, so a later failure in this run cannot lose what already went out.
+  const writeState = async (): Promise<boolean> => {
     const nowMs = deps.now();
     const lastDigestWeek = digestSent ?? state.lastDigestWeek;
     const file = {
       _kind: "state.alerts", _v: 1, id: "alerts", updatedAt: Math.max(nowMs, state.updatedAt + 1), updatedBy: "action:alerts",
       data: { sentKeys: pruneKeys(state.sentKeys, nowMs), ...(lastDigestWeek !== undefined && { lastDigestWeek }) },
     };
-    if (!validateRecord("state.alerts", file).success) return fail("state/alerts.json would be invalid; not written");
+    if (!validateRecord("state.alerts", file).success) return false;
     await repo.write("state/alerts.json", file);
+    return true;
+  };
+  for (const [i, m] of messages.entries()) {
+    if (maybeSent > 0) break;
+    let r: SendResult = await sendMessage(deps.fetch, config, m.text);
+    if (!r.ok && r.status === 429 && !retried && (r.retryAfterSec ?? 1) <= MAX_RETRY_AFTER_SEC) {
+      retried = true;
+      await deps.sleep((r.retryAfterSec ?? 1) * 1000);
+      r = await sendMessage(deps.fetch, config, m.text);
+    }
+    const unsure = !r.ok && r.maybeSent === true;
+    if (!r.ok) {
+      report.error = r.error;
+      if (!unsure) {
+        failures++;
+        // Rate limit, or a bad token / chat: the rest would fail the same way.
+        if (r.status === 429 || r.status === 401 || r.status === 403 || r.status === 404) break;
+        continue;
+      }
+      maybeSent++;
+      console.warn(`alerts: ${r.error}; marked as sent and not retried: ${m.covers.map((a) => a.id).join(", ")}`);
+    } else report.messages++;
+    const nowMs = deps.now();
+    const at = toSgtIso(nowMs);
+    const folded = i >= send.length;
+    for (const a of m.covers) {
+      if (!unsure) report.alerts++;
+      state.sentKeys[a.id] = at;
+      if (a.kind === "digest") digestSent = a.id.slice("digest:".length);
+    }
+    if (!(await writeState())) return fail("state/alerts.json would be invalid; not written");
+    for (const a of m.covers) {
+      const eventType = EVENT_TYPE[a.kind];
+      const id = notificationId(a.id);
+      const file = {
+        _kind: "notification", _v: 1, id, updatedAt: nowMs, updatedBy: "action:alerts",
+        data: {
+          id, householdId: HOUSEHOLD_ID, eventType, dedupeKey: a.id, title: TITLE[a.kind], body: a.text.slice(0, 4000),
+          ...subjectOf(ds, a), createdAt: at,
+          delivery: {
+            channel: "telegram", status: folded ? "suppressed" : "sent", attempts: 1, ...(!folded && { sentAt: at }),
+            ...(unsure && { lastError: "No answer from Telegram; it may or may not have arrived." }),
+          },
+        },
+      };
+      // An odd record is skipped: the sent key alone still prevents a repeat.
+      if (validateRecord("notification", file).success) {
+        await repo.write(buildPath("notification", { id, month: sgtMonthKey(nowMs) }), file);
+      }
+    }
   }
 
-  if (failures > 0) return finish({ result: "send_failed", status: report.messages > 0 ? "partial" : "failed" });
-  return finish({ result: "sent" });
+  // A timeout ends the run: if Telegram is unreachable, only that one message is given up.
+  const extra = maybeSent > 0 ? { maybeSent } : undefined;
+  if (failures > 0) return finish({ result: "send_failed", status: report.messages > 0 ? "partial" : "failed" }, extra);
+  return finish({ result: "sent", ...(maybeSent > 0 && { status: "partial" as const }) }, extra);
 }
 
-/** The job: one run, then one commit of everything it wrote. */
+/** The job: one run, then one commit of everything it wrote, also when the run threw part way. */
 export async function runAndCommit(opts: AlertsOptions): Promise<AlertsReport> {
-  const report = await runAlerts(opts);
-  await opts.repo.commitAndPush(`alerts: ${sgtDate(opts.deps.now())}`);
+  const commit = () => opts.repo.commitAndPush(`alerts: ${sgtDate(opts.deps.now())}`);
+  let report: AlertsReport;
+  try {
+    report = await runAlerts(opts);
+  } catch (e) {
+    await commit().catch(() => undefined); // the sent keys must reach the repo; the first error is the one to report
+    throw e;
+  }
+  await commit();
   return report;
 }
 

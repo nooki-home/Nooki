@@ -268,16 +268,19 @@ Each store has its own switch in Settings (`settings/scrapers.json`); the scrape
 
 | Alert | Rule (pure, `src/core/alerts/rules.ts`) | Dedupe key |
 |---|---|---|
-| Price drop | Starred product, valid observation from the last night with unit price ≤ (1 − dropPct/100) × usual; usual = quantity-weighted avg paid over 365 d (≥ 2 purchases), else 90-day market median (≥ 14 days); default dropPct 10 | `drop:<product>:<store>:<saleStartCents>:<saleStartDate>` (one alert per sale; a new sale after the price recovers alerts again) |
-| Running out | Replenishment estimate with today in [nextDueOn − 2, nextDueOn + 3] (D35) and confidence ≠ none (wording: "usually bought every ~X days") | `due:<product>:<SGT date of last purchase>` (stable while the estimate moves) |
-| Warranty | `endsOn − 30 d ≤ today < endsOn` | `warranty:<id>:<endsOn>` |
-| Maintenance | `dueOn − leadDays ≤ today` and not completed for that due date | `reminder:<id>:<dueOn>` |
-| Weekly digest | Sunday evening: due soon, price drops this week, receipts needing review, warranties/maintenance next 30 d, store scrape outcomes | `digest:<isoWeek>` |
+| Price drop | Starred product, valid observation from the last night with unit price ≤ (1 − dropPct/100) × usual; usual = quantity-weighted avg paid over 365 d (≥ 2 purchases), else 90-day market median (≥ 14 days); dropPct: the star's own, else the settings value, else 10 | `drop:<product>:<store>:<saleStartCents>:<saleStartDate>` (one alert per sale; a new sale after the price recovers alerts again) |
+| Running out | Replenishment estimate with today in [nextDueOn − leadDays (default 2), nextDueOn + 3] (D35) and confidence ≠ none (wording: "usually bought every ~X days") | `due:<product>:<SGT date of last purchase>` (stable while the estimate moves) |
+| Warranty | `endsOn − leadDays (default 30) ≤ today < endsOn` | `warranty:<id>:<endsOn>` |
+| Maintenance | `dueOn − leadDays ≤ today` (the reminder's own, else the settings value) and not completed for that due date | `reminder:<id>:<dueOn>` |
+| Weekly digest | Sunday from 18:00 SGT unless the settings give another day or hour: due soon, price drops this week, receipts needing review, warranties/maintenance next 30 d, store scrape outcomes | `digest:<isoWeek>` |
 
-- Daily run 08:17 SGT sends price drops, running out, warranty and maintenance (after quiet hours 22:00-08:00, so nothing from the 01:13 scrape arrives at night). Digest Sundays ~19:00 SGT.
+- Daily run 08:17 SGT sends price drops, running out, warranty and maintenance (after quiet hours 22:00-08:00, so nothing from the 01:13 scrape arrives at night). Digest run Sundays 18:43 SGT. Param ranges, defaults and what the run times cannot honour: data-contract 4.1.
 - Messages are plain text (no `parse_mode`, so no HTML injection), built from code templates and computed numbers, with a link to the Pages URL. One message per alert, at most 10 per run (rest folded into one "and 4 more" message).
-- Writes `notifications/YYYY-MM/<deterministic id>.json` (skip if exists, so a re-run never double-sends) and `state/alerts.json`.
-- Telegram 429 → honour `retry_after` once, else mark `failed` and retry next run.
+- Each kind, running out included, has its own switch in `settings/alerts.json` (on unless switched off) and writes `notifications/YYYY-MM/<deterministic id>.json`. A key that already has a notification or is in `state/alerts.json` is never sent again.
+- The sent key is written to `state/alerts.json` straight after each message, before the commit; the job commits what it wrote even if the run fails part way.
+- **No answer within 20 s** (or a 200 whose body is lost) means Telegram may or may not have delivered it. The job treats it as sent, logs it, records `maybeSent` in the run (status `partial`) and ends the run; later messages go next run. Trade-off: that one message may be lost on Telegram (it is still in the app inbox), in exchange for not sending it twice. A connection error or an HTTP refusal is not marked and is retried.
+- A runner that dies, or a push that fails, after sending can still cause a repeat: the state lives in git and is only durable once pushed.
+- Telegram 429 → honour `retry_after` once, else stop and retry next run.
 
 ### 6.1 Barcode lookup (Action `barcode-lookup`)
 

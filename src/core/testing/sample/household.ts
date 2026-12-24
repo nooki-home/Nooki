@@ -77,6 +77,7 @@ const prefDefaults: Record<NotificationEventType, NotificationPreference['params
   warranty_expiry: { leadDays: 30 },
   maintenance_due: { leadDays: 14 },
   weekly_digest: { digestDow: 0, digestHour: 9 },
+  running_out: { leadDays: 2 },
   receipt_processed: {},
   receipt_needs_review: {},
   scraper_alert: {},

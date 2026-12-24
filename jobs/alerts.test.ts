@@ -5,8 +5,13 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { canonicalJson } from "../src/core/canonical.ts";
+import { addDays } from "../src/core/dates.ts";
+import { sgtDateOfIso } from "../src/core/alerts/index.ts";
 import { loadDataset } from "../src/core/load.ts";
 import { id, SAMPLES } from "../src/core/schema/fixtures.ts";
+import { replenishmentEstimates } from "../src/core/selectors/selectors.ts";
+import { dataset } from "../src/core/testing/sample/index.ts";
+import { sampleToRecords } from "../src/core/testing/toRecords.ts";
 import { notificationId, OWNED_PREFIXES, runAndCommit } from "./alerts.ts";
 import { DataRepo } from "./lib/dataRepo.ts";
 import type { TelegramFetch } from "./lib/telegram.ts";
@@ -27,7 +32,8 @@ function put(root: string, rel: string, value: unknown): void {
 const envelope = (kind: string, envId: string, data: unknown) => ({ _kind: kind, _v: 1, id: envId, updatedAt: 1766282520000, updatedBy: "dev_3fa9c2d1", data });
 
 /** A nooki-data checkout with `warranties` assets whose warranty ends on 10 Jan 2027. */
-function setup(warranties: number, settings?: { telegramEnabled?: boolean; off?: string[] }): string {
+interface Settings { telegramEnabled?: boolean; off?: string[]; quiet?: [string, string]; rules?: Array<[string, Record<string, number>]> }
+function setup(warranties: number, settings?: Settings, extra: Record<string, unknown> = {}): string {
   const base = mkdtempSync(path.join(tmpdir(), "alerts-"));
   const bare = path.join(base, "origin.git");
   const root = path.join(base, "data");
@@ -47,10 +53,14 @@ function setup(warranties: number, settings?: { telegramEnabled?: boolean; off?:
   }
   if (settings) {
     put(root, "settings/alerts.json", envelope("settings.alerts", "alerts", {
-      telegramEnabled: settings.telegramEnabled ?? true, quietStart: "22:00", quietEnd: "08:00",
-      rules: (settings.off ?? []).map((eventType) => ({ eventType, enabled: false, params: {} })),
+      telegramEnabled: settings.telegramEnabled ?? true, quietStart: settings.quiet?.[0] ?? "22:00", quietEnd: settings.quiet?.[1] ?? "08:00",
+      rules: [
+        ...(settings.off ?? []).map((eventType) => ({ eventType, enabled: false, params: {} })),
+        ...(settings.rules ?? []).map(([eventType, params]) => ({ eventType, enabled: true, params })),
+      ],
     }));
   }
+  for (const [rel, value] of Object.entries(extra)) put(root, rel, value);
   g(root, "add", "."); g(root, "commit", "-m", "init"); g(root, "push", "origin", "main");
   return root;
 }
@@ -218,4 +228,140 @@ test("an unreadable state file sends nothing", async () => {
   const f = fake();
   const r = await run(root, TUESDAY, f);
   assert.deepEqual([r.status, f.texts.length], ["failed", 0]);
+});
+
+/** The sample household's products and purchases only, so the one kind of alert due is "running out". */
+function groceries(): Record<string, unknown> {
+  return Object.fromEntries(
+    [...sampleToRecords(dataset).files]
+      .filter(([p]) => /^(products|purchases|receipts|inbox|extractions|reviews)\//.test(p) && p.endsWith(".json"))
+      .map(([p, text]) => [p, JSON.parse(text)]),
+  );
+}
+
+/** One product's estimated run-out date and the key its alert gets, from the records as the job loads them. */
+function runningOut(records: Record<string, unknown>) {
+  const files = new Map(Object.entries(records).map(([p, v]) => [p, canonicalJson(v)]));
+  files.set("nooki.json", canonicalJson({ format: "nooki-data", version: 1, createdAt: "2026-12-21T09:00:00+08:00", timezone: "Asia/Singapore" }));
+  const ds = loadDataset(files).dataset;
+  const e = replenishmentEstimates(ds, "2026-12-20").find((x) => x.nextDueOn !== undefined && x.confidence !== "none" && x.nextDueOn >= "2026-12-20")!;
+  return { productId: e.productId, dueOn: e.nextDueOn!, key: `due:${e.productId}:${sgtDateOfIso(e.lastPurchasedAt!)}` };
+}
+
+const morning = (date: string): number => at(`${date}T08:17`);
+const keys = (root: string): string[] => Object.keys(readJson(root, "state/alerts.json").data.sentKeys);
+
+test("running out: writes an inbox record under its dedupe key and does not repeat", async () => {
+  const records = groceries();
+  const due = runningOut(records);
+  const root = setup(0, undefined, records);
+  const f = fake();
+  await run(root, morning(due.dueOn), f);
+  assert.ok(keys(root).includes(due.key));
+  const found = under(root, "notifications/").map((p) => readJson(root, p).data).find((n) => n.dedupeKey === due.key);
+  assert.deepEqual([found.eventType, found.title, found.productId, found.id], ["running_out", "Running out", due.productId, notificationId(due.key)]);
+  const sentSoFar = f.texts.length;
+  await run(root, morning(due.dueOn) + 3_600_000, f);
+  assert.equal(f.texts.length, sentSoFar);
+});
+
+test("running out has its own switch", async () => {
+  const records = groceries();
+  const due = runningOut(records);
+  const root = setup(0, { off: ["running_out"] }, records);
+  const f = fake();
+  const r = await run(root, morning(due.dueOn), f);
+  assert.equal(r.status, "succeeded");
+  assert.ok(!f.texts.some((t) => t.startsWith("May be running out")));
+  assert.ok(!under(root, "notifications/").some((p) => readJson(root, p).data.eventType === "running_out"));
+});
+
+test("running out: leadDays sets how early, 2 by default", async () => {
+  const records = groceries();
+  const due = runningOut(records);
+  const day = morning(addDays(due.dueOn, -5));
+  const early = setup(0, { rules: [["running_out", { leadDays: 5 }]] }, records);
+  await run(early, day, fake());
+  assert.ok(keys(early).includes(due.key));
+  const root = setup(0, undefined, records);
+  await run(root, day, fake());
+  assert.ok(!under(root, "notifications/").some((p) => readJson(root, p).data.dedupeKey === due.key));
+});
+
+test("warranty and maintenance lead come from leadDays; a reminder's own lead wins", async () => {
+  // The warranties end on 10 Jan 2027, 19 days after TUESDAY.
+  const narrow = fake();
+  await run(setup(1, { rules: [["warranty_expiry", { leadDays: 18 }]] }), TUESDAY, narrow);
+  assert.equal(narrow.texts.length, 0);
+  const wide = fake();
+  await run(setup(1, { rules: [["warranty_expiry", { leadDays: 19 }]] }), TUESDAY, wide);
+  assert.equal(wide.texts.length, 1);
+
+  const assetId = id("as", 3000);
+  const data = (SAMPLES.asset.value as { data: Record<string, unknown> }).data;
+  const reminder = (n: number, leadDays: number) => ({ id: id("rm", n), householdId: "hh_me", assetId, kind: "maintenance", title: `Task ${n}`, dueOn: "2027-01-01", leadDays, active: true });
+  const asset = envelope("asset", assetId, { ...data, id: assetId, documents: [], warranties: [], serviceRecords: [], reminders: [reminder(1, 0), reminder(2, 3)] });
+  const f = fake();
+  await run(setup(0, { rules: [["maintenance_due", { leadDays: 10 }]] }, { [`assets/${assetId}.json`]: asset }), TUESDAY, f);
+  assert.equal(f.texts.length, 1);
+  assert.match(f.texts[0], /Task 1 /);
+});
+
+test("digest day and hour come from the settings", async () => {
+  // Wednesday 09:00: Wednesday's 08:17 run is too early, Thursday's sends it, dated Wednesday.
+  const root = setup(0, { rules: [["weekly_digest", { digestDow: 3, digestHour: 9 }]] });
+  const f = fake();
+  await run(root, at("2026-12-20T18:43"), f);
+  await run(root, at("2026-12-23T08:17"), f);
+  assert.equal(f.texts.length, 0);
+  await run(root, at("2026-12-24T08:17"), f);
+  assert.equal(f.texts.length, 1);
+  assert.match(f.texts[0], /\(to 2026-12-23\)/);
+
+  const late = setup(0, { rules: [["weekly_digest", { digestHour: 20 }]] });
+  const g2 = fake();
+  await run(late, at("2026-12-20T18:43"), g2);
+  assert.equal(g2.texts.length, 0);
+  await run(late, at("2026-12-21T08:17"), g2);
+  assert.equal(g2.texts.length, 1);
+});
+
+test("quiet hours apply from the settings file even when it has no rules", async () => {
+  const f = fake();
+  const r = await run(setup(1, { quiet: ["08:00", "09:00"] }), TUESDAY, f);
+  assert.deepEqual([r.result, f.texts.length], ["held_quiet_hours", 0]);
+});
+
+test("a timeout is maybe sent: marked, logged, not retried; the rest go next run", async () => {
+  const root = setup(2);
+  const f = fake();
+  const ok = f.fetch;
+  let calls = 0;
+  f.fetch = async (url, init) => {
+    if (calls++ === 0) throw new DOMException("timed out", "TimeoutError");
+    return ok(url, init);
+  };
+  const warn = console.warn;
+  const logged: string[] = [];
+  console.warn = (m: string) => { logged.push(m); };
+  try {
+    const r = await run(root, TUESDAY, f);
+    assert.deepEqual([r.status, r.messages, calls, keys(root).length], ["partial", 0, 1, 1]);
+  } finally {
+    console.warn = warn;
+  }
+  assert.match(logged.join(), /marked as sent.*warranty:/);
+  assert.equal(readJson(root, under(root, "runs/")[0]).data.summary.maybeSent, 1);
+  assert.equal(under(root, "notifications/").length, 1);
+  await run(root, TUESDAY + 3_600_000, f);
+  assert.deepEqual([f.texts.length, keys(root).length], [1, 2]);
+});
+
+test("a failure after sending still commits the sent id", async () => {
+  const root = setup(1);
+  writeFileSync(path.join(root, "notifications"), "in the way"); // the inbox record cannot be written
+  const f = fake();
+  await assert.rejects(run(root, TUESDAY, f));
+  assert.equal(f.texts.length, 1);
+  assert.match(g(root, "show", "origin/main:state/alerts.json"), /warranty:/);
 });

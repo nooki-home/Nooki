@@ -12,6 +12,7 @@ export const KIND_LABEL: Record<NotificationEventType, string> = {
   warranty_expiry: "Warranty",
   maintenance_due: "Maintenance",
   weekly_digest: "Weekly digest",
+  running_out: "Running out",
   receipt_processed: "Receipt read",
   receipt_needs_review: "Receipt to check",
   scraper_alert: "Price check problem",
@@ -33,6 +34,8 @@ export function thresholdWords(p: NotificationPreference): string {
       return `Maintenance due within ${leadDays} days`;
     case "weekly_digest":
       return `A weekly summary on ${DOW[digestDow ?? 0]} at ${hour12(digestHour ?? 9)}`;
+    case "running_out":
+      return `Items likely to run out within ${leadDays ?? 2} days`;
     case "receipt_processed":
       return "Each receipt once it has been read";
     case "receipt_needs_review":

@@ -21,8 +21,8 @@ export const identificationSource = z.enum([
 ]);
 export const captureChannel = z.enum(["app_camera", "app_upload_image", "app_upload_pdf", "manual_entry"]);
 export const notificationEventType = z.enum([
-  "price_drop", "warranty_expiry", "maintenance_due", "weekly_digest", "receipt_processed", "receipt_needs_review",
-  "scraper_alert",
+  "price_drop", "warranty_expiry", "maintenance_due", "weekly_digest", "running_out", "receipt_processed",
+  "receipt_needs_review", "scraper_alert",
 ]);
 export const deliveryStatus = z.enum(["pending", "sent", "failed", "suppressed"]);
 export const receiptAdjustmentKind = z.enum(["receipt_discount", "voucher_discount", "service_charge", "rounding"]);

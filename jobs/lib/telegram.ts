@@ -25,7 +25,8 @@ export interface TelegramConfig {
 
 export type SendResult =
   | { ok: true }
-  | { ok: false; status?: number; retryAfterSec?: number; error: string };
+  /** maybeSent: Telegram may have delivered it (no answer in time, or a 200 whose body was lost). */
+  | { ok: false; status?: number; retryAfterSec?: number; maybeSent?: true; error: string };
 
 /** Remove the token and chat id (and anything shaped like a bot token) from a message. */
 export function redact(message: string, secrets: ReadonlyArray<string | undefined> = []): string {
@@ -51,11 +52,13 @@ export async function sendMessage(
       signal: AbortSignal.timeout(timeoutMs),
     });
     status = res.status;
+    let unreadable = false;
     let body: { ok?: unknown; description?: unknown; parameters?: { retry_after?: unknown } } = {};
     try {
       body = (JSON.parse(await res.text()) as typeof body) ?? {};
     } catch {
-      // not JSON: the status alone decides
+      // not JSON, or cut off: the status alone decides
+      unreadable = true;
     }
     if (status === 200 && body.ok === true) return { ok: true };
     const retry = Number(body.parameters?.retry_after ?? res.headers?.get("retry-after") ?? NaN);
@@ -64,10 +67,17 @@ export async function sendMessage(
       ok: false,
       status,
       ...(Number.isFinite(retry) && retry >= 0 && { retryAfterSec: retry }),
+      ...(status === 200 && unreadable && { maybeSent: true as const }),
       error: redact(`Telegram HTTP ${status}${why}`, secrets),
     };
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-    return { ok: false, ...(status !== undefined && { status }), error: timedOut ? "Telegram request timed out" : "Telegram request failed (network error)" };
+    return {
+      ok: false,
+      ...(status !== undefined && { status }),
+      // The request may already have reached Telegram when the answer did not arrive in time.
+      ...(timedOut && { maybeSent: true as const }),
+      error: timedOut ? "Telegram request timed out" : "Telegram request failed (network error)",
+    };
   }
 }

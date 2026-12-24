@@ -322,3 +322,15 @@ test("a review header key set to null means cleared; other values are still vali
   rejects("receipt.review", withData("receipt.review", (d) => { d.header.printedTotal = "x"; }));
   rejects("receipt.review", withData("receipt.review", (d) => { d.header.unknownKey = null; }));
 });
+
+test("alert settings: running_out has a switch and params are range-checked", () => {
+  const file = (eventType: string, params: Record<string, number>) => withData("settings.alerts", (d) => { d.rules = [{ eventType, enabled: true, params }]; });
+  const ok = (eventType: string, params: Record<string, number>) => validateRecord("settings.alerts", file(eventType, params)).success;
+  assert.equal(ok("running_out", { leadDays: 14 }), true);
+  assert.equal(ok("running_out", { leadDays: 15 }), false);
+  assert.equal(ok("warranty_expiry", { leadDays: 30 }), true);
+  assert.equal(ok("price_drop", { dropPct: 90 }), true);
+  for (const dropPct of [0, 0.5, 91]) assert.equal(ok("price_drop", { dropPct }), false);
+  assert.equal(ok("weekly_digest", { digestDow: 7 }), false);
+  assert.equal(ok("weekly_digest", { digestHour: 24 }), false);
+});

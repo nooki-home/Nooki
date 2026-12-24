@@ -122,7 +122,7 @@ Types reference `src/domain/types.ts` (`D.` below). `Stored<T>` = `Envelope<kind
 type ProfileFile   = Stored<'settings.profile', D.Household>;              // membershipPrograms drive member-price rules
 type AlertsFile    = Stored<'settings.alerts', {
   telegramEnabled: boolean;           // chat id + token are Actions secrets, not here
-  quietStart: '22:00'; quietEnd: '08:00';
+  quietStart: string; quietEnd: string;   // 'HH:MM' SGT; defaults '22:00' and '08:00'
   rules: Array<{ eventType: D.NotificationEventType; enabled: boolean;
                  params: { dropPct?: number; leadDays?: number; digestDow?: number; digestHour?: number } }>;
 }>;
@@ -131,6 +131,19 @@ type ScrapersFile  = Stored<'settings.scrapers', { stores: Array<Pick<D.ScraperA
 type JobsFile      = Stored<'settings.jobs', { receiptModel: 'sonnet' | 'opus'; maxReceiptsPerRun: number }>;
 type MemberFile    = Stored<'member', D.Member>;                            // one file in v1
 ```
+Alert settings, as the alerts job applies them. A missing rule means the alert is **on** with the default params; `enabled: false` switches off both the Telegram message and the inbox record. A file that fails validation stops the run: nothing is sent.
+
+| `eventType` | Param (range, checked by the schema) | Default | Meaning |
+|---|---|---|---|
+| `price_drop` | `dropPct` (1 to 90) | 10 | Threshold for a star with no `alertDropPct` of its own (0). A star's own value wins. Also used by the digest. |
+| `running_out` | `leadDays` (whole, 0 to 14) | 2 | Alert from this many days before the estimated run-out date to 3 days after (D35). |
+| `warranty_expiry` | `leadDays` (whole, 0 to 365) | 30 | Alert from this many days before `endsOn`, up to the day before it. |
+| `maintenance_due` | `leadDays` (whole, 0 to 365) | none | Only for a reminder whose own `leadDays` is 0; otherwise the reminder's own value wins. |
+| `weekly_digest` | `digestDow` (0 = Sunday to 6), `digestHour` (0 to 23) | 0, 18 | Sent by the first run at or after that day and hour (SGT), or by a run on the following day. |
+
+- **Run times limit `digestHour` and `digestDow`.** The job only runs daily at 08:17 SGT and on Sunday at 18:43 SGT (`.github/workflows/alerts.yml`). A digest hour is honoured at the next run after it: Sunday 20:00 goes out Monday 08:17, Wednesday 09:00 goes out Thursday 08:17. Sending closer to another day or hour needs a change to the workflow schedule.
+- **Quiet hours** (`quietStart` up to but not including `quietEnd`, may cross midnight; equal values mean none) apply even when `rules` is empty. A window that covers 08:17 holds the daily alerts for as long as it is set, except what the Sunday 18:43 run picks up.
+
 Rule: the scraper refuses a store whose `enabled` is true but `termsReviewedAt` is empty (D11).
 
 Initial `settings/scrapers.json` (D34): `fairprice` enabled (terms approved), `redmart` enabled (terms approved; Lazada pages), `sheng-siong` enabled as a polite single-request adapter that records `blocked_by_site` when it gets a bot challenge, `cold-storage` and `giant` disabled (`termsNotes: "origin TLS certificate expired on 2026-12-20; retest"`). Each store has its own switch.
@@ -283,6 +296,9 @@ type LookupResult  = Stored<'lookup.result', { gtin14: string; status: 'found' |
 ```ts
 type NotificationFile = Stored<'notification', Omit<D.Notification, 'deliveries'> & {
   delivery: { channel: 'telegram'; status: D.DeliveryStatus; attempts: number; sentAt?: string; lastError?: string } }>;
+// One per alert, create-once. dedupeKey by eventType: price_drop `drop:<product>:<store>:<saleStartCents>:<saleStartDate>`,
+// running_out `due:<product>:<SGT date of last purchase>`, warranty_expiry `warranty:<asset>:<endsOn>`,
+// maintenance_due `reminder:<reminder>:<dueOn>`, weekly_digest `digest:<isoWeek>`. The id is derived from the key.
 type AlertsState  = Stored<'state.alerts', { sentKeys: Record<string, string>; lastDigestWeek?: string }>;  // keys older than 120 d dropped
 type ScraperState = Stored<'state.scrapers', { stores: Record<string, {
   lastOutcome: 'ok' | 'partial' | 'blocked_by_site' | 'rate_limited' | 'tls_error' | 'robots_disallowed' | 'off';
