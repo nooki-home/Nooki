@@ -1,5 +1,6 @@
 "use client";
 
+import { productHref } from "@/lib/view/routes";
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
@@ -151,7 +152,7 @@ export function ShoppingList() {
                     </button>
                     <div className="min-w-0 flex-1 py-1">
                       {i.productId ? (
-                        <Link href={`/groceries/${i.productId}`} className="hit-24-block text-[1rem] font-semibold leading-snug hover:underline">
+                        <Link href={productHref(i.productId)} className="hit-24-block text-[1rem] font-semibold leading-snug hover:underline">
                           {itemTitle(i, ds)}
                         </Link>
                       ) : (

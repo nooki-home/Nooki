@@ -113,6 +113,10 @@ const JS_URL_IN_JS_RE = /["'`]javascript:/i;
 // Each pattern matches one fixed string only (no wildcards): bundle text cannot widen what is skipped.
 // The React form message is spelled out in full; only the escaping of "you're" may vary with the minifier.
 const ALLOWED = [
+  // zod 4.6.7's probe for whether it may compile parsers (util.allowsEval), as minified. The app sets
+  // z.config({ jitless: true }) before any schema exists (src/lib/sampleStore.ts), so it never runs; the
+  // minifier cannot drop it. An empty string is compiled, nothing else, and the CSP would block it anyway.
+  /navigator\?\.userAgent\?\.includes\("Cloudflare"\)\)return!1;try\{return Function\(""\),!0\}catch\(/g,
   /Function\("return this"\)/g,
   /"javascript:throw new Error\('React has blocked a javascript: URL as a security precaution\.'\)"/g,
   /"javascript:throw new Error\('A React form was unexpectedly submitted\. If you called form\.submit\(\) manually, consider using form\.requestSubmit\(\) instead\. If you\\{1,2}'re trying to use event\.stopPropagation\(\) in a submit event handler, consider also calling event\.preventDefault\(\)\.'\)"/g,

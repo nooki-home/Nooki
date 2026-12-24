@@ -1,5 +1,6 @@
 "use client";
 
+import { productHref, receiptHref } from "@/lib/view/routes";
 import Link from "next/link";
 import clsx from "clsx";
 import { useDataset } from "@/components/data/StoreProvider";
@@ -37,7 +38,7 @@ function SavingsList({ ds, entries, kind }: { ds: Dataset; entries: SavingsEntry
         return (
           <li key={e.id} className="px-4 py-3">
             <div className="flex items-baseline justify-between gap-3">
-              <Link href={`/groceries/${e.productId}`} className="hit-24-block min-w-0 text-[1rem] font-semibold leading-snug hover:underline">
+              <Link href={productHref(e.productId)} className="hit-24-block min-w-0 text-[1rem] font-semibold leading-snug hover:underline">
                 {productName(ds, e.productId)}
               </Link>
               <span className="font-num shrink-0 text-[1rem] text-text">{formatSGD(e.amount)}</span>
@@ -51,7 +52,7 @@ function SavingsList({ ds, entries, kind }: { ds: Dataset; entries: SavingsEntry
                 evidence.p.receiptId ? (
                   <>
                     Receipt:{" "}
-                    <Link href={`/capture/review/${evidence.p.receiptId}`} className="hit-24 text-text underline underline-offset-2">
+                    <Link href={receiptHref(evidence.p.receiptId)} className="hit-24 text-text underline underline-offset-2">
                       {retailerName(ds, evidence.p.retailerId)}, {formatDate(evidence.p.purchasedAt)}
                     </Link>
                   </>
@@ -81,6 +82,21 @@ const Figure = ({ n, label, note, accent }: { n: string; label: string; note?: s
 );
 
 export function InsightsScreen() {
+  const ds = useDataset();
+  if (!ds.purchases.length && !ds.notifications.length) {
+    return (
+      <>
+        <ScreenHeader title="Insights" subline="Spending, savings and alerts." />
+        <Panel flush className="max-w-xl">
+          <EmptyNote title="Nothing to report yet" body="Spending and savings come from checked receipts. Alerts land here too." action={{ href: "/capture", label: "Add a receipt" }} />
+        </Panel>
+      </>
+    );
+  }
+  return <Insights />;
+}
+
+function Insights() {
   const ds = useDataset();
   const months = monthlySpendByCategory(ds);
   const spendRows = months.map((m) => {
@@ -209,7 +225,7 @@ export function InsightsScreen() {
             <ul className="divide-y divide-hairline">
               {rising.slice(0, 6).map((r) => (
                 <li key={r.productId}>
-                  <Link href={`/groceries/${r.productId}`} className="flex items-start gap-3 px-4 py-3 hover:bg-surface-2">
+                  <Link href={productHref(r.productId)} className="flex items-start gap-3 px-4 py-3 hover:bg-surface-2">
                     <span className="min-w-0 flex-1">
                       <span className="block text-[1rem] font-semibold leading-snug">{r.productName}</span>
                       <span className="block text-[0.875rem] text-muted">

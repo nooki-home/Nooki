@@ -1,5 +1,6 @@
 "use client";
 
+import { receiptHref } from "@/lib/view/routes";
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
@@ -44,7 +45,7 @@ export function RecentReceipts({ receipts }: { receipts: ReceiptSummary[] }) {
           return (
             <li key={r.id}>
               {linked ? (
-                <Link href={`/capture/review/${r.id}`} className={`${cls} hover:bg-surface-2`} aria-label={`${r.storeName}, ${STATUS_LABEL[r.status]}. Open review`}>
+                <Link href={receiptHref(r.id)} className={`${cls} hover:bg-surface-2`} aria-label={`${r.storeName}, ${STATUS_LABEL[r.status]}. Open review`}>
                   {body}
                 </Link>
               ) : (

@@ -51,7 +51,7 @@ export function ReceiptReviewScreen({ id }: { id: string }) {
         receipt={receipt}
         storeName={store}
         products={ds.products.map((p) => ({ id: p.id, label: [p.brand, p.name, p.variantLabel].filter(Boolean).join(" ") }))}
-        actor={actor.displayName}
+        actor={actor?.displayName ?? "Me"}
         original={dup ? { id: dup.id, label: `${dup.storeLabel ?? retailerName(dup.retailerId) ?? "receipt"}, ${dup.receiptNumber ?? dup.id}` } : undefined}
         history={history}
         now={ds.now}

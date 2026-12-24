@@ -1,5 +1,6 @@
 "use client";
 
+import { productHref } from "@/lib/view/routes";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Camera, CheckCircle2, Loader2, ScanBarcode, TriangleAlert } from "lucide-react";
@@ -203,7 +204,7 @@ export function BarcodeScanner({ sample, categories }: Props) {
               <dt className="text-muted">Identified by</dt><dd>{SOURCE_LABEL[state.res.source] ?? state.res.source}</dd>
               <dt className="text-muted">Confidence</dt><dd className="font-num">{Math.round(state.res.confidence * 100)}%</dd>
             </dl>
-            <Link href={`/groceries/${state.res.productId}`} className={clsx(primary, "mt-4 w-full sm:w-auto")}>See prices and should I buy</Link>
+            <Link href={productHref(state.res.productId)} className={clsx(primary, "mt-4 w-full sm:w-auto")}>See prices and should I buy</Link>
           </div>
         )}
         {state.kind === "result" && !state.res.found && (

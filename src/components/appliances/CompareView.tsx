@@ -1,5 +1,6 @@
 "use client";
 
+import { applianceHref } from "@/lib/view/routes";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { formatSGD } from "@/lib/format";
@@ -96,7 +97,7 @@ export function CompareView({ lists }: { lists: CompareList[] }) {
                   <th scope="col" className="sticky left-0 bg-[var(--color-paper-hi)] px-3 py-3 text-[0.875rem] font-medium text-muted">Model</th>
                   {items.map((i) => (
                     <th key={i.id} scope="col" className="px-3 py-3 align-bottom">
-                      <Link href={`/appliances/${i.id}`} className="hit-24 font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em]">{i.title}</Link>
+                      <Link href={applianceHref(i.id)} className="hit-24 font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em]">{i.title}</Link>
                       <span className="block text-[0.8125rem] font-normal text-muted">{i.model}</span>
                     </th>
                   ))}

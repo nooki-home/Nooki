@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Fragment, useEffect } from "react";
 import clsx from "clsx";
 import { Camera, Refrigerator, Settings } from "lucide-react";
+import { useAppData } from "@/components/data/StoreProvider";
+import { SyncStatusLine } from "./SyncStatusLine";
 import { isActive } from "./isActive";
 import { NAV_ITEMS, PHONE_TABS_LEFT, PHONE_TABS_RIGHT, type NavItem } from "./nav";
 
@@ -39,6 +42,12 @@ function Wordmark({ className }: { className?: string }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { ready, mode } = useAppData();
+
+  // Screens appear after the store opens, so a link to a section (/capture/#manual) scrolls once they do.
+  useEffect(() => {
+    if (ready && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [ready]);
 
   return (
     <div className="min-h-dvh md:pl-56">
@@ -78,6 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             Household
           </Link>
         </nav>
+        <SyncStatusLine className="mt-3 px-3" />
         <Link
           href="/capture"
           className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-control bg-accent px-3 text-[0.9375rem] font-medium text-accent-contrast transition-colors duration-[var(--dur-micro)] hover:bg-accent-2"
@@ -121,7 +131,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pb-36 pt-5 md:px-8 md:pb-12 md:pt-8">{children}</main>
+      {/* Phone: the sync line sits under the header and scrolls away with the page. */}
+      <SyncStatusLine className="border-b border-hairline bg-shelf px-4 md:hidden" />
+
+      <main className="mx-auto w-full max-w-6xl px-4 pb-36 pt-5 md:px-8 md:pb-12 md:pt-8">
+        {/* Keyed so switching sample data on or off starts every screen afresh. */}
+        {ready ? <Fragment key={mode === "sample" ? "sample" : "own"}>{children}</Fragment> : <p role="status" className="text-[0.9375rem] text-muted">Opening Nooki…</p>}
+      </main>
 
       {/* Phone: floating glass tab bar, Capture raised in the middle. */}
       <nav
