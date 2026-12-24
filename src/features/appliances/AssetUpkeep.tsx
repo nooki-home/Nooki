@@ -132,7 +132,7 @@ export function AssetUpkeep({ asset }: { asset: Asset }) {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[1rem] font-semibold">{r.title}</span>
                     <span className="block text-[0.875rem] text-muted">
-                      <span className={r.dueOn < today ? "font-semibold text-accent-text" : "text-text"}>{dueWords(r.dueOn, today)}</span>, {formatDate(r.dueOn)}
+                      <span className={r.dueOn < today ? "font-semibold text-warning" : "text-text"}>{dueWords(r.dueOn, today)}</span>, {formatDate(r.dueOn)}
                       {r.intervalMonths && <>, repeats every {r.intervalMonths} months</>}
                     </span>
                   </span>

@@ -4,6 +4,7 @@ import { runReceiptJob } from "./fixtures/receiptJob.ts";
 import { expect, test } from "./fixtures/test.ts";
 
 const PHOTO = path.join(__dirname, "../../public/icon-512.png");
+const OTHER_PHOTO = path.join(__dirname, "../../public/apple-touch-icon.png");
 const sure = { description: 0.99, quantity: 0.99, unitPrice: 0.99, amount: 0.99 };
 const line = (lineNo: number, description: string, amount: number, barcode: string | null) => ({
   lineNo, rawText: description.toUpperCase(), description, barcode, quantity: 1, quantityUnit: "each",
@@ -98,4 +99,40 @@ test("review opens only what needs a look, adds a new product in place, and tick
   await expect(page.getByText("On your FairPrice receipt")).toBeVisible();
   await page.getByRole("button", { name: "Put Meiji Fresh Milk back on the list" }).click();
   await expect(page.getByRole("button", { name: "Mark Meiji Fresh Milk as bought" })).toBeVisible();
+});
+
+test("review folds lines read clearly, and shows them all when nothing explains a wrong total", async ({ page, fake }) => {
+  const milk = product("Meiji Fresh Milk", "2 L", 2000, "ml", "09556001012340");
+  await seed(fake, milk.files);
+  await connect(page);
+  const capture = async (photo: string, total: number, receiptNumber: string, last: string | null) => {
+    await page.goto("capture/");
+    await page.getByLabel(/Choose photos/).setInputFiles(photo);
+    const before = paths(fake, /capture\.json$/).length;
+    await page.getByRole("button", { name: "Save receipt" }).click();
+    await expect.poll(() => paths(fake, /capture\.json$/).length).toBe(before + 1);
+    await runReceiptJob(fake, {
+      documentQuality: { isReceipt: true, legible: true, truncated: false, notes: null },
+      retailer: { name: "NTUC FAIRPRICE CO-OPERATIVE LTD", branch: "Junction 8", uen: null, confidence: 0.99 },
+      transaction: { date: today(), time: null, receiptNumber, confidence: 0.99 },
+      lines: [1, 2, 3, 4].map((n) => line(n, "Meiji Fresh Milk 2L", 5, "09556001012340")).concat(line(5, last ? "Meiji Fresh Milk 2L" : "MYSTERY", 5, last)),
+      adjustments: [],
+      tenders: [{ method: "visa", amount: total }],
+      totals: { subtotal: total, gstMode: "inclusive", gstAmount: null, gstRate: 0.09, total, confidence: 0.99 },
+    });
+    await page.getByRole("link", { name: "Check this receipt" }).click();
+    await expect(page.getByRole("heading", { name: "Check and correct" })).toBeVisible();
+  };
+
+  // One line matches no product; the other four are fine and fold.
+  await capture(PHOTO, 25, "FP 1", null);
+  await expect(page.getByRole("heading", { name: "1 thing to look at" })).toBeVisible();
+  await expect(page.locator("li[data-line]")).toHaveCount(1);
+  await page.getByRole("button", { name: /Show 4 lines read clearly/ }).click();
+  await expect(page.locator("li[data-line]")).toHaveCount(5);
+
+  // The total is wrong and no line is flagged: any line may be at fault.
+  await capture(OTHER_PHOTO, 27, "FP 2", "09556001012340");
+  await expect(page.getByText(/Lines add up to S\$25\.00, the receipt says S\$27\.00/)).toBeVisible();
+  await expect(page.locator("li[data-line]")).toHaveCount(5);
 });

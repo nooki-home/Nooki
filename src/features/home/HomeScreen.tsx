@@ -126,7 +126,7 @@ function Today() {
                           {e.confidence === "low" ? "Rough guess: " : "About "}{everyDays(e.medianIntervalDays ?? 0)}
                         </span>
                       </span>
-                      <span className={clsx("shrink-0 text-right text-[0.9375rem] font-semibold", d <= 0 ? "text-accent-text" : "text-text")}>
+                      <span className={clsx("shrink-0 text-right text-[0.9375rem] font-semibold", d < 0 ? "text-warning" : "text-text")}>
                         {dueWords(e.nextDueOn!, ds.today)}
                       </span>
                     </Link>

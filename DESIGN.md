@@ -36,7 +36,8 @@ Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`); never hard
 
 ## Colour use
 - Periwinkle fill (`bg-accent text-accent-contrast`): the one primary action per view, the capture button, the winning bar in a comparison.
-- Deep periwinkle text (`text-accent-text`): only short state labels ("Good time to buy", "−14% vs usual", "2 days overdue"). Everything else ink.
+- Deep periwinkle text (`text-accent-text`): only short state labels ("Good time to buy", "−14% vs usual"). Good news and plain state only. Everything else ink.
+- Amber text (`text-warning`): needs attention, never good news: "2 days overdue", "Price rising", "To check", "Hard to read". Red (`text-negative`) is for errors and sums that do not add up. The words always say it too.
 - Charts: one series argues in periwinkle; others are ink tints or lighter periwinkle; 1px solid gridlines; axes in S$; series named in words (legend or direct labels), never colour alone; tooltips show price and store.
 
 ## Controls

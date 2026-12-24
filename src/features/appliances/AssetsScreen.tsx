@@ -52,7 +52,7 @@ export function AssetsScreen() {
                         {a.purchasePrice === 0 && <>, price on another record</>}
                       </span>
                       <span className="mt-1 block text-[0.875rem]"><span className="font-semibold">{w.text}</span></span>
-                      <span className="block text-[0.875rem] text-muted">{r ? `${r.title}: ${dueWords(r.dueOn, ds.today).toLowerCase()} (${formatDate(r.dueOn)})` : "No reminder set"}</span>
+                      <span className={`block text-[0.875rem] ${r && r.dueOn < ds.today ? "font-semibold text-warning" : "text-muted"}`}>{r ? `${r.title}: ${dueWords(r.dueOn, ds.today).toLowerCase()} (${formatDate(r.dueOn)})` : "No reminder set"}</span>
                     </span>
                     <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
                   </Link>

@@ -8,7 +8,7 @@ import { CheckCircle2, XCircle, Info, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Fold, Panel } from "@/components/layout/Screen";
 import { formatSGD } from "@/lib/format";
-import { CHANNEL_LABEL, RULE_LABEL, STATUS_LABEL, STATUS_TONE, formatDateTime, isLowConfidence, plainDetail } from "@/lib/capture";
+import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, formatDateTime, isLowConfidence, plainDetail } from "@/lib/capture";
 import type { ApprovalCheck, Receipt, ReceiptAdjustment } from "@/core/domain/types";
 import { linkCls } from "./styles";
 
@@ -41,19 +41,8 @@ export function AsExtractedPanel({
         <span className="text-[0.875rem] text-muted">{CHANNEL_LABEL[receipt.captureChannel] ?? receipt.captureChannel}</span>
       </div>
       {photos}
-      {receipt.captureChannel === "manual_entry" ? (
+      {receipt.captureChannel === "manual_entry" && (
         <p className="mt-3 text-[0.9375rem] text-muted">Entered by hand: there is no photo and nothing was read by the receipt reader.</p>
-      ) : (
-        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.9375rem]">
-          <dt className="text-muted">Store</dt>
-          <dd className="font-medium text-text">{read?.retailer.name ?? receipt.retailerNameRaw ?? "Not read"}{read?.retailer.branch ? ` (${read.retailer.branch})` : ""}</dd>
-          <dt className="text-muted">Date</dt>
-          <dd className="font-medium text-text">{[read?.transaction.date, read?.transaction.time].filter(Boolean).join(" ") || "Not read"}</dd>
-          <dt className="text-muted">Receipt no.</dt>
-          <dd className="font-num font-medium text-text">{read?.transaction.receiptNumber ?? "Not read"}</dd>
-          <dt className="text-muted">Total</dt>
-          <dd className="font-num font-medium text-text">{read && read.totals.total !== null ? formatSGD(read.totals.total) : "Not read"}</dd>
-        </dl>
       )}
       {original && (
         <p className="mt-3 text-[0.9375rem] text-text">
@@ -63,7 +52,17 @@ export function AsExtractedPanel({
       {receipt.captureChannel !== "manual_entry" && (
         <>
           <div className="mt-4">
-          <Fold title={`Lines as printed (${printed.length})`} open={wide}>
+          <Fold title="Text on the receipt" open={wide}>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.9375rem]">
+          <dt className="text-muted">Store</dt>
+          <dd className="font-medium text-text">{read?.retailer.name ?? receipt.retailerNameRaw ?? "Not read"}{read?.retailer.branch ? ` (${read.retailer.branch})` : ""}</dd>
+          <dt className="text-muted">Date</dt>
+          <dd className="font-medium text-text">{[read?.transaction.date, read?.transaction.time].filter(Boolean).join(" ") || "Not read"}</dd>
+          <dt className="text-muted">Receipt no.</dt>
+          <dd className="font-num font-medium text-text">{read?.transaction.receiptNumber ?? "Not read"}</dd>
+          <dt className="text-muted">Total</dt>
+          <dd className="font-num font-medium text-text">{read && read.totals.total !== null ? formatSGD(read.totals.total) : "Not read"}</dd>
+        </dl>
           {printed.length === 0 ? (
             <p className="mt-2 text-[0.9375rem] text-muted">Nothing has been read from this receipt yet.</p>
           ) : (
@@ -95,24 +94,36 @@ export function AsExtractedPanel({
   );
 }
 
-/** R1-R4 with their numbers. */
+const PASSED_WORDS: Record<ApprovalCheck["rule"], string> = {
+  R1_total_reconciles: "total adds up",
+  R2_retailer_and_date: "store and date found",
+  R3_not_duplicate: "not a duplicate",
+  R4_all_lines_matched: "every line matched",
+};
+
+/** R1-R4: what needs a look in full, what passed in one line. */
 export function ChecksList({ checks, note, warnings }: { checks: ApprovalCheck[]; note?: string; warnings?: string[] }) {
+  const failed = checks.filter((c) => !c.passed);
+  const passed = checks.filter((c) => c.passed);
   return (
     <Panel>
-      <h3 className="text-[1.125rem]">Checks</h3>
-      <ul className="mt-2 divide-y divide-hairline" aria-label="Approval checks">
-        {checks.map((c) => (
-          <li key={c.rule} className="flex items-start gap-3 py-2.5" data-rule={c.rule} data-passed={c.passed}>
-            {c.passed ? <CheckCircle2 aria-hidden className="mt-0.5 size-5 shrink-0 text-positive" /> : <XCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-negative" />}
-            <div className="min-w-0">
-              <p className="text-[0.9375rem] font-medium text-text">
-                {RULE_LABEL[c.rule]}: <span className={c.passed ? "text-positive" : "text-negative"}>{c.passed ? "OK" : "Needs a look"}</span>
-              </p>
-              {c.detail && <p className="font-num break-words text-[0.8125rem] text-muted">{plainDetail(c.detail)}</p>}
-            </div>
-          </li>
-        ))}
-      </ul>
+      <h3 className="text-[1.125rem]">{failed.length === 0 ? "All checks passed" : failed.length === 1 ? "1 thing to look at" : `${failed.length} things to look at`}</h3>
+      {failed.length > 0 && (
+        <ul className="mt-2 divide-y divide-hairline" aria-label="Checks to look at">
+          {failed.map((c) => (
+            <li key={c.rule} className="flex items-start gap-3 py-2.5" data-rule={c.rule}>
+              <XCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-negative" />
+              <p className="min-w-0 break-words text-[0.9375rem] font-medium text-text">{c.detail ? plainDetail(c.detail) : `Not yet: ${PASSED_WORDS[c.rule]}`}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {passed.length > 0 && (
+        <p className="mt-2 flex items-start gap-3 text-[0.875rem] text-muted">
+          <CheckCircle2 aria-hidden className="size-5 shrink-0 text-positive" />
+          <span>Fine: {passed.map((c) => PASSED_WORDS[c.rule]).join(", ")}.</span>
+        </p>
+      )}
       {warnings && warnings.length > 0 && (
         <ul className="mt-2 space-y-1 border-t border-hairline pt-2 text-[0.8125rem] text-muted">
           {warnings.map((w) => (

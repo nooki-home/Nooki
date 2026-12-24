@@ -182,7 +182,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
                       bought
                     </p>
                   </div>
-                  {c.row.rising && <p className="mt-1 text-[0.875rem] font-semibold text-accent-text">Price rising, {pct(c.row.rising.pct)} lately</p>}
+                  {c.row.rising && <p className="mt-1 text-[0.875rem] font-semibold text-warning">Price rising, {pct(c.row.rising.pct)} lately</p>}
                   <p className="mt-1 text-[0.875rem] text-muted">
                     Usually <span className="font-num font-semibold text-text">{formatSGD(c.avg)}</span> per {c.row.basis}, last {shortDate(c.last, data.today)}
                   </p>
@@ -228,7 +228,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
                         {c.row.name}
                       </Link>
                       <span className="block text-[0.8125rem] text-muted">{c.row.pack}, per {c.row.basis}</span>
-                      {c.row.rising && <span className="block text-[0.8125rem] font-semibold text-accent-text">Price rising, {pct(c.row.rising.pct)} lately</span>}
+                      {c.row.rising && <span className="block text-[0.8125rem] font-semibold text-warning">Price rising, {pct(c.row.rising.pct)} lately</span>}
                     </td>
                     <td className="px-3 py-3 align-top text-muted">{c.row.category}</td>
                     <td className="font-num px-3 py-3 text-right align-top">{c.count}</td>

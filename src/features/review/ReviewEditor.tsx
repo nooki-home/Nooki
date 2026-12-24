@@ -82,6 +82,17 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
   const [openLines, setOpenLines] = useState<ReadonlySet<number>>(() => linesToCheck(base, draft, new Set(rec.lineFlags.map((f) => f.lineNo))));
   const [headerOpen, setHeaderOpen] = useState(() => failed.some((c) => c.rule === "R2_retailer_and_date"));
   const [totalsOpen, setTotalsOpen] = useState(() => failed.some((c) => c.rule === "R1_total_reconciles"));
+  const [moreHeader, setMoreHeader] = useState(false);
+  const [gstOpen, setGstOpen] = useState(false);
+  // Lines read clearly when the screen opened fold behind one button. With a wrong total and no line to blame,
+  // any of them may be the wrong one, so all stay in view.
+  const [settled] = useState<ReadonlySet<number>>(() => {
+    const isOff = failed.some((c) => c.rule === "R1_total_reconciles");
+    if (isOff && openLines.size === 0) return new Set();
+    const fine = draft.lines.filter((l) => !openLines.has(l.lineNo) && (l.kind !== "product" || l.productId));
+    return new Set(fine.length > 3 ? fine.map((l) => l.lineNo) : []);
+  });
+  const [showSettled, setShowSettled] = useState(false);
   const actor = ds.members.find((m) => m.status === "active" && isId(m.userId))?.userId;
   const problemFields = new Set(copy.problems.map((p) => p.field));
 
@@ -207,6 +218,13 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
   const lineWarnings = rec.lineFlags.map((f) => `Line ${draft.lines.findIndex((l) => l.lineNo === f.lineNo) + 1}: quantity × price is ${money(f.expected)}, the amount is ${money(f.actual)} before discount.`);
   if (rec.gstPlausible === false && draft.gstMode === "inclusive") lineWarnings.push("The GST amount is not about 9/109 of the total. GST-inclusive receipts are only warned about, not blocked.");
 
+  const isFolded = (l: LineDraft) =>
+    !showSettled && settled.has(l.lineNo) && !openLines.has(l.lineNo) && !copy.problems.some((p) => p.field.startsWith(`line${l.lineNo}.`));
+  const folded = draft.lines.filter(isFolded);
+  const foldedCents = folded.reduce((t, l) => { const c = parseMoneyText(l.total); return t + (typeof c === "number" ? c : 0); }, 0);
+  const showMoreHeader = moreHeader || problemFields.has("time");
+  const showGst = gstOpen || problemFields.has("gstAmount");
+
   const fieldProps = (field: string) => ({ "aria-invalid": problemFields.has(field) || undefined });
 
   return (
@@ -233,7 +251,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
               {ds.retailers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           </div>
-          <div>
+          <div hidden={!showMoreHeader}>
             <label htmlFor={`${uid}-branch`} className={labelCls}>Branch (optional)</label>
             <input id={`${uid}-branch`} value={draft.storeLabel} disabled={disabled} onChange={(e) => change((d) => ({ ...d, storeLabel: e.target.value }))} className={inputCls} />
           </div>
@@ -241,11 +259,12 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
             <label htmlFor={`${uid}-date`} className={labelCls}>Date</label>
             <input id={`${uid}-date`} type="date" value={draft.date} max={ds.today} disabled={disabled} {...fieldProps("date")} onChange={(e) => change((d) => ({ ...d, date: e.target.value }))} className={inputCls} />
           </div>
-          <div>
+          <div hidden={!showMoreHeader}>
             <label htmlFor={`${uid}-time`} className={labelCls}>Time (optional)</label>
             <input id={`${uid}-time`} type="time" value={draft.time} disabled={disabled} {...fieldProps("time")} onChange={(e) => change((d) => ({ ...d, time: e.target.value }))} className={inputCls} />
           </div>
-          <div className="sm:col-span-2">
+          {!showMoreHeader && <button type="button" onClick={() => setMoreHeader(true)} className={`${textBtn} justify-self-start text-left sm:col-span-2`}>Branch, time and receipt number</button>}
+          <div className="sm:col-span-2" hidden={!showMoreHeader}>
             <label htmlFor={`${uid}-no`} className={labelCls}>Receipt number (optional)</label>
             <input id={`${uid}-no`} value={draft.receiptNumber} disabled={disabled} onChange={(e) => change((d) => ({ ...d, receiptNumber: e.target.value }))} className={`${inputCls} font-num`} />
           </div>
@@ -267,6 +286,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
             const suggestions = (l.base?.suggestions ?? []).filter((x) => labelOf(x.productId)).slice(0, 3);
             const invalid = copy.problems.some((p) => p.field.startsWith(`line${l.lineNo}.`));
             const open = openLines.has(l.lineNo) || invalid;
+            if (isFolded(l)) return null;
             const amount = parseMoneyText(l.total);
             const results = searchFor === l.lineNo ? searchProducts(query, products) : [];
             return (
@@ -381,6 +401,12 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
             );
           })}
         </ul>
+        {folded.length > 0 && (
+          <button type="button" onClick={() => setShowSettled(true)} className="flex min-h-11 w-full items-center justify-between gap-3 border-t border-hairline py-2 text-left text-[0.9375rem] text-text hover:bg-surface-2">
+            <span className="flex items-center gap-2"><CheckCircle2 aria-hidden className="size-5 shrink-0 text-positive" /> <span className="underline underline-offset-2">Show {folded.length} lines read clearly</span></span>
+            <span className="font-num shrink-0">{money(foldedCents)}</span>
+          </button>
+        )}
         <button type="button" disabled={disabled} onClick={addLine} className={`${textBtn} mt-2`}>
           <Plus aria-hidden className="size-4" /> Add a line
         </button>
@@ -412,7 +438,8 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
             <label htmlFor={`${uid}-total`} className={labelCls}>Printed total (S$)</label>
             <input id={`${uid}-total`} inputMode="decimal" value={draft.printedTotal} disabled={disabled} {...fieldProps("printedTotal")} onChange={(e) => change((d) => ({ ...d, printedTotal: e.target.value }))} className={`${inputCls} font-num`} />
           </div>
-          <div>
+          {!showGst && <button type="button" onClick={() => setGstOpen(true)} className={`${textBtn} justify-self-start self-end`}>Edit GST</button>}
+          <div hidden={!showGst}>
             <label htmlFor={`${uid}-gstm`} className={labelCls}>GST</label>
             <select id={`${uid}-gstm`} value={draft.gstMode} disabled={disabled} onChange={(e) => change((d) => ({ ...d, gstMode: e.target.value as Draft["gstMode"] }))} className={inputCls}>
               <option value="">Not shown</option>
@@ -421,13 +448,13 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
               <option value="absent">No GST</option>
             </select>
           </div>
-          <div>
+          <div hidden={!showGst}>
             <label htmlFor={`${uid}-gst`} className={labelCls}>GST amount (S$)</label>
             <input id={`${uid}-gst`} inputMode="decimal" value={draft.gstAmount} disabled={disabled || draft.gstMode === "absent" || draft.gstMode === ""} {...fieldProps("gstAmount")} onChange={(e) => change((d) => ({ ...d, gstAmount: e.target.value }))} className={`${inputCls} font-num`} />
           </div>
         </div>
         <dl className="mt-3 space-y-1 border-t border-hairline pt-2 text-[0.9375rem]" aria-label="Totals worked out">
-          <div className="flex justify-between gap-3"><dt className="text-muted">Lines (after line discounts)</dt><dd className="font-num text-text">{money(rec.linesTotal)}</dd></div>
+          {rec.linesTotal !== rec.computedTotal && <div className="flex justify-between gap-3"><dt className="text-muted">Lines (after line discounts)</dt><dd className="font-num text-text">{money(rec.linesTotal)}</dd></div>}
           {rec.adjustmentsTotal !== 0 && <div className="flex justify-between gap-3"><dt className="text-muted">Receipt adjustments</dt><dd className="font-num text-text">{money(rec.adjustmentsTotal)}</dd></div>}
           {rec.gstAdded !== 0 && <div className="flex justify-between gap-3"><dt className="text-muted">GST added</dt><dd className="font-num text-text">{money(rec.gstAdded)}</dd></div>}
           <div className="flex justify-between gap-3"><dt className="font-medium text-text">Adds up to</dt><dd className="font-num font-medium text-text" data-testid="computed-total">{money(rec.computedTotal)}</dd></div>
