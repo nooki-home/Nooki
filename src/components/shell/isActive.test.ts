@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isActive } from "./isActive.ts";
 
-test("Household (/settings) is active on its route, with the export's trailing slash, and below it", () => {
+test("Settings (/settings) is active on its route, with the export's trailing slash, and below it", () => {
   assert.equal(isActive("/settings", "/settings"), true);
   assert.equal(isActive("/settings/", "/settings"), true);
   assert.equal(isActive("/settings/scrapers", "/settings"), true);

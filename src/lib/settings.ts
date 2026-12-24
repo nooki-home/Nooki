@@ -38,6 +38,7 @@ export function telegramStatus(ds: Dataset) {
 
 const ALERT_ORDER: NotificationEventType[] = [
   "price_drop",
+  "running_out",
   "warranty_expiry",
   "maintenance_due",
   "weekly_digest",
@@ -52,6 +53,8 @@ function alertCopy(p: NotificationPreference): { title: string; threshold: strin
         title: "Price drop",
         threshold: `A tracked product is ${p.params.dropPct ?? 0}% or more below your average price.`,
       };
+    case "running_out":
+      return { title: "Running out", threshold: `When something you buy regularly is due, from ${p.params.leadDays ?? 2} days before.` };
     case "warranty_expiry":
       return { title: "Warranty ending", threshold: `Sent ${p.params.leadDays ?? 0} days before a warranty expires.` };
     case "maintenance_due":

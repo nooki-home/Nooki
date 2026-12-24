@@ -84,7 +84,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           >
             <Settings className="size-5" aria-hidden strokeWidth={1.75} />
-            Household
+            Settings
           </Link>
         </nav>
         <SyncStatusLine className="mt-3 px-3" />
@@ -118,7 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
             <Link
               href="/settings"
-              aria-label="Household settings"
+              aria-label="Settings"
               aria-current={isActive(pathname, "/settings") ? "page" : undefined}
               className={clsx(
                 "flex size-11 items-center justify-center rounded-full",
