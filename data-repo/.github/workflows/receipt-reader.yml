@@ -1,0 +1,274 @@
+# Receipt reader (docs/architecture.md section 4). Three jobs, so the Claude secret and the write token never
+# share a job:
+#   prepare  contents: read   select pending receipts (jobs/receipt-prepare.ts), stage only their page images
+#   read     contents: read   claude-code-action with Read + Write(out/) only; CLAUDE_CODE_OAUTH_TOKEN in that step only
+#   apply    contents: write  validate, reconcile, decide (jobs/receipt-apply.ts) and commit
+# Everything the model writes is untrusted: apply validates it with zod and never runs or templates it.
+name: receipt-reader
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "inbox/**"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: receipt-reader
+  cancel-in-progress: false
+
+env:
+  NOOKI_CODE_REPO: nooki-home/Nooki
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      pages: ${{ steps.stage.outputs.pages }}
+      model: ${{ steps.stage.outputs.model }}
+      prompt: ${{ steps.stage.outputs.prompt }}
+    steps:
+      - name: Refuse to run unless this repository is private
+        env:
+          EVENT_PRIVATE: ${{ github.event.repository.private }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          private="${EVENT_PRIVATE}"
+          if [ -z "$private" ]; then private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .private)"; fi
+          if [ "$private" != "true" ]; then
+            echo "::error::nooki-data must be a private repository. Refusing to run."
+            exit 1
+          fi
+
+      - name: Check out nooki-data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the pinned Nooki code SHA
+        id: code
+        run: |
+          sha="$(tr -d '[:space:]' < .github/nooki-code.txt)"
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::.github/nooki-code.txt must hold the 40-character commit SHA of ${NOOKI_CODE_REPO} to run."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Nooki code at the pinned SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.NOOKI_CODE_REPO }}
+          ref: ${{ steps.code.outputs.sha }}
+          path: nooki
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: nooki/package-lock.json
+
+      - name: Install the job dependencies (no install scripts)
+        working-directory: nooki
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Select pending receipts
+        env:
+          NOOKI_CODE_SHA: ${{ steps.code.outputs.sha }}
+        run: node --experimental-strip-types --no-warnings nooki/jobs/receipt-prepare.ts .
+
+      # Only the page images named in the plan leave this job. Paths are matched against the contract's inbox
+      # pattern; anything else in plan.json is ignored.
+      - name: Stage the plan, page images, schema and prompt
+        id: stage
+        run: |
+          stage="${RUNNER_TEMP}/stage"
+          rm -rf "$stage"; mkdir -p "$stage/out" "$stage/prompts"
+          pages=0
+          if [ -f out/plan.json ]; then
+            cp out/plan.json "$stage/out/plan.json"
+            re='^inbox/[0-9]{4}-[0-9]{2}/rc_[0-7][0-9a-hjkmnp-tv-z]{25}/(p[1-3]\.jpg|receipt\.pdf)$'
+            while IFS= read -r p; do
+              [[ "$p" =~ $re ]] || continue
+              if [ ! -f "$p" ] || [ -L "$p" ] || [ "$(stat -c %s "$p")" -gt 2097152 ]; then
+                echo "::warning::skipping page $p (missing, a link, or over 2 MB)"
+                continue
+              fi
+              mkdir -p "$stage/$(dirname "$p")"
+              cp "$p" "$stage/$p"
+              pages=$((pages + 1))
+            done < <(jq -r '[.. | strings] | unique | .[]' out/plan.json)
+          fi
+          cp nooki/prompts/receipt-schema-v1.json "$stage/prompts/receipt-schema-v1.json"
+
+          model="$(jq -r '.model // empty' out/plan.json 2>/dev/null || true)"
+          if [ -z "$model" ] && [ -f settings/jobs.json ]; then model="$(jq -r '.data.receiptModel // empty' settings/jobs.json)"; fi
+          case "$model" in sonnet|opus) ;; *) model=sonnet ;; esac
+
+          prompt="nooki/prompts/receipt-r1.md"
+          if [ "$(head -n 1 "$prompt")" != "<!--" ]; then echo "::error::$prompt must start with its header comment"; exit 1; fi
+          delim="PROMPT_$(openssl rand -hex 16)"
+          {
+            echo "pages=$pages"
+            echo "model=$model"
+            echo "prompt<<$delim"
+            sed '1,/^-->$/d' "$prompt"
+            echo "$delim"
+          } >> "$GITHUB_OUTPUT"
+          echo "Pages to read: $pages, model: $model"
+
+      - name: Upload the reader input
+        if: steps.stage.outputs.pages != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: receipt-input
+          path: ${{ runner.temp }}/stage
+          retention-days: 1
+          if-no-files-found: error
+
+  read:
+    needs: prepare
+    if: needs.prepare.outputs.pages != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # The action needs a git work tree. Only nooki.json is checked out (no data, no .claude/ config);
+      # the staged pages and plan are added next to it.
+      - name: Check out an almost empty nooki-data work tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /nooki.json
+          sparse-checkout-cone-mode: false
+
+      - name: Download the reader input
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: receipt-input
+          path: .
+
+      - name: Read the receipts with Claude
+        id: claude
+        timeout-minutes: 15
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ needs.prepare.outputs.prompt }}
+          display_report: "false"
+          show_full_output: "false"
+          settings: >-
+            {"permissions": {"defaultMode": "default",
+            "allow": ["Read(./out/plan.json)", "Read(./inbox/**)", "Read(./prompts/receipt-schema-v1.json)", "Write(./out/**)"],
+            "deny": ["Bash", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "Task", "Agent",
+            "Read(./.git/**)", "Read(~/**)", "Read(//proc/**)", "Read(//etc/**)", "Write(./out/plan.json)"]}}
+          claude_args: >-
+            --model ${{ needs.prepare.outputs.model }}
+            --max-turns 30
+            --permission-mode default
+            --tools "Read,Write"
+            --allowedTools "Read(./out/plan.json),Read(./inbox/**),Read(./prompts/receipt-schema-v1.json),Write(./out/**)"
+            --disallowedTools "Bash,Edit,MultiEdit,NotebookEdit,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,Read(./.git/**),Read(~/**),Read(//proc/**),Read(//etc/**),Write(./out/plan.json)"
+
+      - name: Upload the reader output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: receipt-output
+          path: out/rc_*.json
+          retention-days: 1
+          if-no-files-found: ignore
+
+  apply:
+    needs: [prepare, read]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.pages != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Refuse to run unless this repository is private
+        env:
+          EVENT_PRIVATE: ${{ github.event.repository.private }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          private="${EVENT_PRIVATE}"
+          if [ -z "$private" ]; then private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .private)"; fi
+          if [ "$private" != "true" ]; then
+            echo "::error::nooki-data must be a private repository. Refusing to run."
+            exit 1
+          fi
+
+      # Credentials stay in this checkout: receipt-apply.ts commits and pushes with them.
+      - name: Check out nooki-data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read the pinned Nooki code SHA
+        id: code
+        run: |
+          sha="$(tr -d '[:space:]' < .github/nooki-code.txt)"
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::.github/nooki-code.txt must hold the 40-character commit SHA of ${NOOKI_CODE_REPO} to run."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Nooki code at the pinned SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.NOOKI_CODE_REPO }}
+          ref: ${{ steps.code.outputs.sha }}
+          path: nooki
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: nooki/package-lock.json
+
+      - name: Install the job dependencies (no install scripts)
+        working-directory: nooki
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Download the reader input
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: receipt-input
+          path: ${{ runner.temp }}/input
+
+      # Missing when the read job failed before writing anything; apply then records the receipts as failed.
+      - name: Download the reader output
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: receipt-output
+          path: out
+
+      # The plan comes from the prepare job, never from the model's work tree.
+      - name: Put the plan from prepare in place
+        run: |
+          mkdir -p out
+          cp "${RUNNER_TEMP}/input/out/plan.json" out/plan.json
+
+      - name: Validate, reconcile, decide and commit
+        env:
+          NOOKI_CODE_SHA: ${{ steps.code.outputs.sha }}
+          NOOKI_READER_RESULT: ${{ needs.read.result }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node --experimental-strip-types --no-warnings nooki/jobs/receipt-apply.ts .
