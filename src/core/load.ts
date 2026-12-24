@@ -9,7 +9,7 @@
 // What the files cannot carry is left empty or defaulted, never invented (see the `Dataset` notes in load.test.ts):
 // invites, channel chat ids, receipt photos as documents.
 
-import type { AppConfig, Dataset } from "./domain/dataset.ts";
+import type { AppConfig, BarcodeLookup, Dataset } from "./domain/dataset.ts";
 import type {
   Appliance,
   ApplianceListing,
@@ -39,6 +39,7 @@ import type {
   ScrapeRun,
   ScraperAdapterConfig,
   Shortlist,
+  ShoppingListItem,
   StoredDocument,
   TrackedProduct,
   Asset,
@@ -387,6 +388,9 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
     .sort(byId)
     .map((a, i) => compact({ ...a, id: i + 1 }) as unknown as AuditEntry);
 
+  const shoppingItems = of<ShoppingListItem>("shopping.item").map((r) => r.data).sort(byId);
+  const barcodeLookups = of<BarcodeLookup>("lookup.result").map((r) => r.data).sort(byKey((l) => l.gtin14));
+
   const ref = opts.reference ?? {};
   const dataset: Dataset = {
     today: todaySgt(nowMs),
@@ -418,6 +422,8 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
     notifications,
     audit,
     config: opts.config ?? DEFAULT_CONFIG,
+    ...(shoppingItems.length ? { shoppingItems } : {}),
+    ...(barcodeLookups.length ? { barcodeLookups } : {}),
   };
   return { dataset, issues, untouched, readOnly, notNookiRepo, deleted };
 }

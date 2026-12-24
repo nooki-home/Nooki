@@ -1,0 +1,38 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkStoreUrl } from "./storeUrl.ts";
+
+test("checkStoreUrl accepts approved product pages and drops tracking parameters", () => {
+  const r = checkStoreUrl("  https://www.fairprice.com.sg/product/meiji-milk-2l-123?utm=x#top ");
+  assert.deepEqual(r, { ok: true, retailerId: "fairprice", retailerName: "FairPrice", url: "https://www.fairprice.com.sg/product/meiji-milk-2l-123", sku: "meiji-milk-2l-123" });
+  for (const [u, id] of [
+    ["https://redmart.lazada.sg/products/milk-i1.html", "redmart"],
+    ["https://www.lazada.sg/products/milk-i1.html", "redmart"],
+    ["https://shengsiong.com.sg/product/milk-1l", "sheng-siong"],
+  ] as const) {
+    const x = checkStoreUrl(u);
+    assert.ok(x.ok && x.retailerId === id, u);
+  }
+});
+
+test("checkStoreUrl refuses with a reason", () => {
+  const bad: Array<[string, RegExp]> = [
+    ["", /Paste/],
+    ["milk", /not a web address/],
+    ["http://www.fairprice.com.sg/product/x", /https/],
+    ["https://a:b@www.fairprice.com.sg/product/x", /password/],
+    ["https://evil.example/product/x", /not an approved store/],
+    ["https://fairprice.com.sg.evil.example/product/x", /not an approved store/],
+    ["https://coldstorage.com.sg/product/x", /switched off/],
+    ["https://giant.sg/product/x", /switched off/],
+    ["https://www.fairprice.com.sg/search?query=milk", /not a FairPrice product page/],
+    ["https://www.fairprice.com.sg/category/dairy", /product page/],
+    ["https://shengsiong.com.sg/login", /product page/],
+    ["https://shengsiong.com.sg/%73earch", /product page/],
+    ["https://shengsiong.com.sg/", /product page/],
+  ];
+  for (const [u, re] of bad) {
+    const r = checkStoreUrl(u);
+    assert.ok(!r.ok && re.test(r.reason), `${u}: ${r.ok ? "accepted" : r.reason}`);
+  }
+});

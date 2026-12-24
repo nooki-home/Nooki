@@ -26,10 +26,18 @@ import type {
   ScrapeRun,
   ScraperAdapterConfig,
   Shortlist,
+  ShoppingListItem,
   StoredDocument,
   TrackedProduct,
   Asset,
 } from './types.ts';
+
+/** An Open Food Facts answer (data-contract 4.8). */
+export interface BarcodeLookup {
+  gtin14: string;
+  status: 'found' | 'not_found' | 'error';
+  draft?: { brand?: string; name?: string; quantityText?: string };
+}
 
 /** app_config values the engines read (thresholds live here; changing them needs a new engine version). */
 export interface AppConfig {
@@ -71,5 +79,9 @@ export interface Dataset {
   notificationPreferences: NotificationPreference[];
   notifications: Notification[];
   audit: AuditEntry[];
+  /** shopping/ records. Absent when there are none (the sample dataset has none). */
+  shoppingItems?: ShoppingListItem[];
+  /** lookups/*.result.json: answers to barcode lookup requests. Absent when there are none. */
+  barcodeLookups?: BarcodeLookup[];
   config: AppConfig;
 }

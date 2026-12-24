@@ -152,7 +152,8 @@ export function compareList(list: ListItem[], ds: Dataset): ListComparison {
   const splitTotal = split.length ? Math.round(split.reduce((s, l) => s + Math.round(l.lineTotal * 100), 0)) / 100 : undefined;
   const splitSaving = cheapestComplete && splitTotal != null && unpriced.length === 0 ? Math.max(0, Math.round((cheapestComplete.total - splitTotal) * 100) / 100) : 0;
   const storeSaving = cheapestComplete && dearestComplete ? Math.round((dearestComplete.total - cheapestComplete.total) * 100) / 100 : 0;
-  const commonCount = raw.commonItems.length;
+  // With no store to compare, "every store" lists nothing.
+  const commonCount = stores.length ? raw.commonItems.length : 0;
   const byCommon = commonCount > 0 ? [...stores].sort((a, b) => a.commonTotal - b.commonTotal) : [];
   const cheapestCommon = byCommon[0];
   const dearestCommon = byCommon.at(-1);
