@@ -1,0 +1,25 @@
+{
+  "_kind": "run",
+  "_v": 1,
+  "data": {
+    "codeSha": "cccccccccccccccccccccccccccccccccccccccc",
+    "finishedAt": "2026-12-21T19:00:00+08:00",
+    "startedAt": "2026-12-21T19:00:00+08:00",
+    "status": "partial",
+    "summary": {
+      "autoApproved": 1,
+      "duplicate": 1,
+      "failed": 2,
+      "ignored": 0,
+      "needsReview": 2,
+      "pendingLeft": 0,
+      "receipts": 6,
+      "schemaInvalid": 1,
+      "tooLarge": 0
+    },
+    "workflow": "receipt-reader"
+  },
+  "id": "rn_01mac447w0yxxy4bx6mbztxxf2",
+  "updatedAt": 1797850800000,
+  "updatedBy": "action:receipt-reader"
+}

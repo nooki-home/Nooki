@@ -1,0 +1,34 @@
+{
+  "_kind": "product",
+  "_v": 1,
+  "data": {
+    "barcodes": [
+      {
+        "barcode": "09556001012340",
+        "confidence": 1,
+        "productId": "pr_01m9a000000000000000000mk1",
+        "source": "manual",
+        "symbology": "ean13"
+      }
+    ],
+    "categoryId": "dairy",
+    "createdAt": "2026-12-01T10:00:00+08:00",
+    "domain": "grocery",
+    "id": "pr_01m9a000000000000000000mk1",
+    "identConfidence": 1,
+    "identSource": "manual",
+    "isVariableWeight": false,
+    "name": "Meiji Fresh Milk",
+    "packSize": {
+      "baseQuantity": 2000,
+      "baseUnit": "ml",
+      "label": "2 L",
+      "packCount": 1,
+      "packQuantity": 2,
+      "packUnit": "l"
+    }
+  },
+  "id": "pr_01m9a000000000000000000mk1",
+  "updatedAt": 1764554400000,
+  "updatedBy": "dev_3fa9c2d1"
+}

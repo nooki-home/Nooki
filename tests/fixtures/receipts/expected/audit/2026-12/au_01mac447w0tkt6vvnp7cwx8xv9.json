@@ -1,0 +1,30 @@
+{
+  "_kind": "audit",
+  "_v": 1,
+  "data": {
+    "action": "approve",
+    "actorKind": "job",
+    "after": {
+      "extraction": 1,
+      "purchaseId": "pu_01mac447w00px7r7ng1wfz3x77",
+      "status": "auto_approved",
+      "total": 10.65
+    },
+    "before": {
+      "status": "processing"
+    },
+    "changedFields": [
+      "status",
+      "purchaseId"
+    ],
+    "createdAt": "2026-12-21T19:00:00+08:00",
+    "householdId": "hh_me",
+    "id": "au_01mac447w0tkt6vvnp7cwx8xv9",
+    "reason": "Auto-approved: R1-R4 passed (D15)",
+    "recordId": "rc_01mab5000000000000000000a1",
+    "tableName": "receipt"
+  },
+  "id": "au_01mac447w0tkt6vvnp7cwx8xv9",
+  "updatedAt": 1797850800000,
+  "updatedBy": "action:receipt-reader"
+}

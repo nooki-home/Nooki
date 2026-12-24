@@ -1,0 +1,20 @@
+{
+  "_kind": "receipt.capture",
+  "_v": 1,
+  "data": {
+    "captureChannel": "app_camera",
+    "capturedAt": "2026-12-01T10:00:00+08:00",
+    "pages": [
+      {
+        "byteSize": 1000,
+        "mimeType": "image/jpeg",
+        "path": "inbox/2026-12/rc_01mab5000000000000000000c3/p1.jpg",
+        "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+      }
+    ],
+    "receiptId": "rc_01mab5000000000000000000c3"
+  },
+  "id": "rc_01mab5000000000000000000c3",
+  "updatedAt": 1764554400000,
+  "updatedBy": "dev_3fa9c2d1"
+}

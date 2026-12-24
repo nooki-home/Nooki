@@ -1,0 +1,11 @@
+{
+  "_kind": "settings.jobs",
+  "_v": 1,
+  "data": {
+    "maxReceiptsPerRun": 10,
+    "receiptModel": "sonnet"
+  },
+  "id": "jobs",
+  "updatedAt": 1764554400000,
+  "updatedBy": "dev_3fa9c2d1"
+}

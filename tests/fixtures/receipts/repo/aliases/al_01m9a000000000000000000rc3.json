@@ -1,0 +1,17 @@
+{
+  "_kind": "alias",
+  "_v": 1,
+  "data": {
+    "confidence": 1,
+    "householdId": "hh_me",
+    "id": "al_01m9a000000000000000000rc3",
+    "matchType": "exact",
+    "normalisedText": "ss jasmine rice 5kg",
+    "productId": "pr_01m9a000000000000000000rc3",
+    "retailerId": "sheng-siong",
+    "source": "receipt_alias"
+  },
+  "id": "al_01m9a000000000000000000rc3",
+  "updatedAt": 1764554400000,
+  "updatedBy": "dev_3fa9c2d1"
+}

@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-21T19:00:00+08:00",
+  "receipts": [
+    {
+      "receiptId": "rc_01ma90000000000000000000e5",
+      "n": 2,
+      "model": "opus",
+      "pages": [
+        "inbox/2026-12/rc_01ma90000000000000000000e5/p1.jpg"
+      ],
+      "output": "out/rc_01ma90000000000000000000e5.json"
+    },
+    {
+      "receiptId": "rc_01mab5000000000000000000a1",
+      "n": 1,
+      "model": "sonnet",
+      "pages": [
+        "inbox/2026-12/rc_01mab5000000000000000000a1/p1.jpg"
+      ],
+      "output": "out/rc_01mab5000000000000000000a1.json"
+    },
+    {
+      "receiptId": "rc_01mab5000000000000000000b2",
+      "n": 1,
+      "model": "sonnet",
+      "pages": [
+        "inbox/2026-12/rc_01mab5000000000000000000b2/p1.jpg",
+        "inbox/2026-12/rc_01mab5000000000000000000b2/p2.jpg"
+      ],
+      "output": "out/rc_01mab5000000000000000000b2.json"
+    },
+    {
+      "receiptId": "rc_01mab5000000000000000000c3",
+      "n": 1,
+      "model": "sonnet",
+      "pages": [
+        "inbox/2026-12/rc_01mab5000000000000000000c3/p1.jpg"
+      ],
+      "output": "out/rc_01mab5000000000000000000c3.json"
+    },
+    {
+      "receiptId": "rc_01mab5000000000000000000d4",
+      "n": 1,
+      "model": "sonnet",
+      "pages": [
+        "inbox/2026-12/rc_01mab5000000000000000000d4/p1.jpg"
+      ],
+      "output": "out/rc_01mab5000000000000000000d4.json"
+    },
+    {
+      "receiptId": "rc_01mab5000000000000000000h8",
+      "n": 1,
+      "model": "sonnet",
+      "pages": [
+        "inbox/2026-12/rc_01mab5000000000000000000h8/p1.jpg"
+      ],
+      "output": "out/rc_01mab5000000000000000000h8.json"
+    }
+  ],
+  "deferred": 0
+}

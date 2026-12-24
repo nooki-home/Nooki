@@ -1,0 +1,97 @@
+{
+  "_kind": "purchase",
+  "_v": 1,
+  "data": {
+    "adjustmentsTotal": 0,
+    "approvedVia": "auto",
+    "channel": "in_store",
+    "createdAt": "2026-12-21T19:00:00+08:00",
+    "gstAmount": 0.88,
+    "householdId": "hh_me",
+    "id": "pu_01mac447w00px7r7ng1wfz3x77",
+    "lines": [
+      {
+        "allocatedAdjustment": 0,
+        "baseQuantity": 4000,
+        "description": "Meiji Fresh Milk 2L",
+        "id": "pu_01mac447w00px7r7ng1wfz3x77.l1",
+        "identification": {
+          "confidence": 1,
+          "matchType": "exact",
+          "source": "barcode_cache"
+        },
+        "kind": "product",
+        "lineDiscount": 0.5,
+        "lineNo": 1,
+        "lineTotalPaid": 7.4,
+        "priceKind": "paid",
+        "productId": "pr_01m9a000000000000000000mk1",
+        "purchaseId": "pu_01mac447w00px7r7ng1wfz3x77",
+        "quantity": 2,
+        "unitPrice": {
+          "baseUnit": "ml",
+          "displayBasis": {
+            "baseUnit": "ml",
+            "label": "per 100 ml",
+            "per": 100
+          },
+          "displayValue": 0.185,
+          "perBaseUnit": 0.00185
+        },
+        "unitPricePaid": 3.95
+      },
+      {
+        "allocatedAdjustment": 0,
+        "baseQuantity": 10,
+        "description": "Pasar Fresh Eggs 10s",
+        "id": "pu_01mac447w00px7r7ng1wfz3x77.l2",
+        "identification": {
+          "confidence": 1,
+          "matchType": "exact",
+          "source": "receipt_alias"
+        },
+        "kind": "product",
+        "lineDiscount": 0,
+        "lineNo": 2,
+        "lineTotalPaid": 3.2,
+        "priceKind": "paid",
+        "productId": "pr_01m9a000000000000000000eg2",
+        "purchaseId": "pu_01mac447w00px7r7ng1wfz3x77",
+        "quantity": 1,
+        "unitPrice": {
+          "baseUnit": "unit",
+          "displayBasis": {
+            "baseUnit": "unit",
+            "label": "per unit",
+            "per": 1
+          },
+          "displayValue": 0.32,
+          "perBaseUnit": 0.32
+        },
+        "unitPricePaid": 3.2
+      },
+      {
+        "allocatedAdjustment": 0,
+        "description": "Carrier bag charge",
+        "id": "pu_01mac447w00px7r7ng1wfz3x77.l3",
+        "kind": "fee",
+        "lineDiscount": 0,
+        "lineNo": 3,
+        "lineTotalPaid": 0.05,
+        "priceKind": "paid",
+        "purchaseId": "pu_01mac447w00px7r7ng1wfz3x77",
+        "quantity": 1,
+        "unitPricePaid": 0.05
+      }
+    ],
+    "purchasedAt": "2026-12-20T18:42:00+08:00",
+    "receiptId": "rc_01mab5000000000000000000a1",
+    "retailerId": "fairprice",
+    "source": "receipt",
+    "subtotal": 10.65,
+    "total": 10.65
+  },
+  "id": "pu_01mac447w00px7r7ng1wfz3x77",
+  "updatedAt": 1797850800000,
+  "updatedBy": "action:receipt-reader"
+}
