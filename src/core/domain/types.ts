@@ -329,6 +329,14 @@ export interface ExtractionRun {
   finishedAt?: IsoDateTime;
 }
 
+/** One stored page of a captured receipt (capture.json `pages[]`). */
+export interface ReceiptPage {
+  path: string;
+  mimeType: 'image/jpeg' | 'application/pdf';
+  byteSize: number;
+  sha256: string;
+}
+
 export interface Receipt {
   id: Id;
   householdId: Id;
@@ -358,6 +366,10 @@ export interface Receipt {
   rejectedReason?: string;
   createdByMemberId?: Id;
   createdAt: IsoDateTime;
+  /** Stored pages from capture.json (file dedupe, photo display). Absent without a capture file. */
+  pages?: ReceiptPage[];
+  /** Highest read request so far: n of the newest extraction-<n> or retry-<n> (the capture is request 1). The next retry is n + 1. */
+  readRequest?: number;
 }
 
 // Extraction schema v1 (architecture §5.1.1), camelCase as returned by the provider.

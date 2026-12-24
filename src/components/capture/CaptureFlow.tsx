@@ -1,28 +1,44 @@
 "use client";
 
-import { receiptHref } from "@/lib/view/routes";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { Camera, FileText, ImageUp, PenLine, CheckCircle2, AlertTriangle, Copy, Loader2 } from "lucide-react";
-import clsx from "clsx";
+import { Camera, FileText, ImageUp, PenLine, Loader2, Trash2, AlertTriangle, Plus } from "lucide-react";
 import { Panel } from "@/components/layout/Screen";
-import { formatDate, formatSGD } from "@/lib/format";
-import { type ReceiptSummary, type SampleOutcome } from "@/lib/capture";
+import { formatDate } from "@/lib/format";
+import { linkCls, primaryBtn, secondaryBtn, SAMPLE_READ_ONLY, textBtn } from "./styles";
 
-export interface Samples {
-  auto: ReceiptSummary[];
-  review: ReceiptSummary[];
-  duplicate: ReceiptSummary[];
+export interface StagedPage {
+  key: string;
+  /** blob: URL of the compressed photo (none for a PDF). */
+  previewUrl?: string;
+  name: string;
+  kb: number;
+  isPdf: boolean;
 }
 
-type Flow =
-  | { step: "idle" }
-  | { step: "reading"; name: string }
-  | { step: "done"; outcome: SampleOutcome; receipt: ReceiptSummary; name: string };
+export interface FileWarning {
+  page: number;
+  /** Link to the receipt that already has this file; absent when the same file was picked twice now. */
+  href?: string;
+  capturedAt?: string;
+}
 
-const OUTCOMES: SampleOutcome[] = ["auto", "review", "duplicate"];
+export type CaptureStep = "choose" | "preparing" | "staged" | "saving";
+
+export interface CaptureFlowProps {
+  readOnly: boolean;
+  step: CaptureStep;
+  pages: StagedPage[];
+  canAddPage: boolean;
+  error?: string;
+  warnings: FileWarning[];
+  onPick(files: File[], source: "camera" | "upload"): void;
+  onRemovePage(key: string): void;
+  onSave(): void;
+  onReset(): void;
+}
+
 const rowCls =
-  "flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-surface-2 focus-within:bg-surface-2";
+  "flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2 focus-within:bg-surface-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50";
 
 function Choice({ icon: Icon, title, hint }: { icon: typeof Camera; title: string; hint: string }) {
   return (
@@ -36,48 +52,49 @@ function Choice({ icon: Icon, title, hint }: { icon: typeof Camera; title: strin
   );
 }
 
-export function CaptureFlow({ samples }: { samples: Samples }) {
-  const [flow, setFlow] = useState<Flow>({ step: "idle" });
-  const counter = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-
-  function start(name: string, seed?: number) {
-    if (timer.current) clearTimeout(timer.current);
-    const n = counter.current++;
-    const outcome = OUTCOMES[(seed ?? n) % 3];
-    const pool = samples[outcome];
-    const receipt = pool[Math.floor(n / 3) % pool.length];
-    setFlow({ step: "reading", name });
-    timer.current = setTimeout(() => setFlow({ step: "done", outcome, receipt, name }), 1800);
-  }
-
-  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    e.target.value = "";
-    if (f) start(f.name, f.size);
-  }
-
+function FileInput({ accept, capture, multiple, disabled, onFiles, label }: {
+  accept: string; capture?: boolean; multiple?: boolean; disabled: boolean; onFiles: (f: File[]) => void; label?: string;
+}) {
   return (
-    <div>
+    <input
+      type="file"
+      accept={accept}
+      capture={capture ? "environment" : undefined}
+      multiple={multiple}
+      disabled={disabled}
+      aria-label={label}
+      className="sr-only"
+      onChange={(e) => {
+        const files = Array.from(e.target.files ?? []);
+        e.target.value = "";
+        if (files.length) onFiles(files);
+      }}
+    />
+  );
+}
+
+export function CaptureFlow(p: CaptureFlowProps) {
+  const busy = p.step === "preparing" || p.step === "saving";
+  if (p.step === "choose" || (p.step === "preparing" && p.pages.length === 0)) {
+    return (
       <Panel flush>
         <ul className="divide-y divide-hairline">
           <li>
             <label className={rowCls}>
               <Choice icon={Camera} title="Take a photo" hint="Open the camera and photograph the receipt." />
-              <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={onFile} />
+              <FileInput accept="image/*" capture disabled={p.readOnly || busy} onFiles={(f) => p.onPick(f, "camera")} />
             </label>
           </li>
           <li>
             <label className={rowCls}>
-              <Choice icon={ImageUp} title="Upload image" hint="Pick a photo or screenshot from this device." />
-              <input type="file" accept="image/*" className="sr-only" onChange={onFile} />
+              <Choice icon={ImageUp} title="Upload image" hint="Pick up to 3 photos or screenshots of one receipt." />
+              <FileInput accept="image/*" multiple disabled={p.readOnly || busy} onFiles={(f) => p.onPick(f, "upload")} />
             </label>
           </li>
           <li>
             <label className={rowCls}>
-              <Choice icon={FileText} title="Upload PDF" hint="An e-receipt from email or an online order." />
-              <input type="file" accept="application/pdf" className="sr-only" onChange={onFile} />
+              <Choice icon={FileText} title="Upload PDF" hint="An e-receipt from email or an online order, up to 2 MB." />
+              <FileInput accept="application/pdf" disabled={p.readOnly || busy} onFiles={(f) => p.onPick(f, "upload")} />
             </label>
           </li>
           <li>
@@ -86,94 +103,94 @@ export function CaptureFlow({ samples }: { samples: Samples }) {
             </a>
           </li>
         </ul>
-        <div className="border-t border-hairline p-4">
-          <button
-            type="button"
-            onClick={() => start("Sample receipt")}
-            disabled={flow.step === "reading"}
-            className="inline-flex min-h-11 items-center rounded-control border border-border bg-surface px-4 text-[0.9375rem] font-medium text-text hover:bg-surface-2 disabled:opacity-50"
-          >
-            Use a sample receipt
-          </button>
-          <p className="mt-2 text-[0.8125rem] text-muted">
-            Prototype: nothing is uploaded. The outcome comes from a real sample receipt in the household record.
-          </p>
+        <div className="border-t border-hairline px-4 py-3" aria-live="polite">
+          {p.readOnly ? (
+            <p className="text-[0.875rem] text-muted">{SAMPLE_READ_ONLY}</p>
+          ) : busy ? (
+            <p className="flex items-center gap-2 text-[0.9375rem] text-text">
+              <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> Preparing the photo…
+            </p>
+          ) : p.error ? (
+            <p role="alert" className="text-[0.9375rem] text-negative">{p.error}</p>
+          ) : (
+            <p className="text-[0.875rem] text-muted">Photos are made smaller (at most 400 KB) and their location data is removed before they are saved.</p>
+          )}
         </div>
       </Panel>
+    );
+  }
 
-      <div className="mt-4" aria-live="polite">
-        {flow.step === "reading" && (
-          <Panel>
-            <p className="flex items-center gap-2 text-[1rem] font-semibold text-text">
-              <Loader2 aria-hidden className="size-5 animate-spin text-accent-text motion-reduce:animate-none" />
-              Reading receipt…
-            </p>
-            <p className="mt-1 text-[0.9375rem] text-muted">
-              {flow.name}: finding the store, date and lines, then checking the total adds up.
-            </p>
-          </Panel>
-        )}
-        {flow.step === "done" && <Result flow={flow} onReset={() => setFlow({ step: "idle" })} />}
-      </div>
-    </div>
-  );
-}
-
-function Result({ flow, onReset }: { flow: Extract<Flow, { step: "done" }>; onReset: () => void }) {
-  const { outcome, receipt: r } = flow;
-  const meta = [r.storeName, r.when ? formatDate(r.when) : null, r.total !== undefined ? formatSGD(r.total) : null]
-    .filter(Boolean)
-    .join(", ");
-  const linkCls = "font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text";
   return (
     <Panel>
-      <div className="flex items-start gap-3">
-        {outcome === "auto" && <CheckCircle2 aria-hidden className="mt-0.5 size-5 shrink-0 text-positive" />}
-        {outcome === "review" && <AlertTriangle aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />}
-        {outcome === "duplicate" && <Copy aria-hidden className="mt-0.5 size-5 shrink-0 text-muted" />}
-        <div className="min-w-0">
-          {outcome === "auto" && (
-            <>
-              <p className="text-[1rem] font-semibold text-text">Auto-approved. Receipt added, {r.itemCount} items.</p>
-              <p className="mt-1 text-[0.9375rem] text-muted">{meta}</p>
-              <p className="mt-1 text-[0.9375rem] text-muted">
-                Everything checked out: the total adds up, the store and date were found, it is not a duplicate and every line matched a product.
+      <h3 className="text-[1.125rem]">{p.pages.length === 1 ? "1 page ready" : `${p.pages.length} pages ready`}</h3>
+      <ul className="mt-3 grid grid-cols-3 gap-3" aria-label="Pages of this receipt">
+        {p.pages.map((pg, i) => (
+          <li key={pg.key} className="min-w-0">
+            <div className="flex aspect-[3/4] items-center justify-center overflow-hidden rounded-control border border-hairline bg-surface-2">
+              {pg.previewUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={pg.previewUrl} alt={`Page ${i + 1} of the receipt`} className="size-full object-cover" />
+              ) : (
+                <FileText aria-hidden className="size-8 text-muted" />
+              )}
+            </div>
+            <p className="mt-1 truncate text-[0.8125rem] text-muted">
+              Page {i + 1}, <span className="font-num">{pg.kb} KB</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => p.onRemovePage(pg.key)}
+              disabled={busy}
+              aria-label={`Remove page ${i + 1}`}
+              className="inline-flex min-h-11 items-center gap-1 text-[0.875rem] text-muted hover:text-text disabled:opacity-50"
+            >
+              <Trash2 aria-hidden className="size-4" /> Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {p.warnings.length > 0 && (
+        <div role="alert" className="mt-4 flex items-start gap-2 border-t border-hairline pt-3 text-[0.9375rem] text-text">
+          <AlertTriangle aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />
+          <div>
+            {p.warnings.map((w) => (
+              <p key={w.page}>
+                {w.href ? (
+                  <>
+                    Page {w.page}: you added this receipt{w.capturedAt ? ` on ${formatDate(w.capturedAt)}` : " before"}.{" "}
+                    <Link href={w.href} className={linkCls}>Open that receipt</Link>
+                  </>
+                ) : (
+                  <>Page {w.page} is the same file as an earlier page.</>
+                )}
               </p>
-            </>
-          )}
-          {outcome === "review" && (
-            <>
-              <p className="text-[1rem] font-semibold text-text">Needs review. Not added yet.</p>
-              <p className="mt-1 text-[0.9375rem] text-muted">{meta}</p>
-              {r.problems.length > 0 && (
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-[0.9375rem] text-text">
-                  {r.problems.map((p) => (
-                    <li key={p}>{p}</li>
-                  ))}
-                </ul>
-              )}
-              <Link href={receiptHref(r.id)} className={clsx("mt-3 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-[0.9375rem] font-medium text-accent-contrast hover:bg-[var(--chart-peri-2)]")}>
-                Review this receipt
-              </Link>
-            </>
-          )}
-          {outcome === "duplicate" && (
-            <>
-              <p className="text-[1rem] font-semibold text-text">Already captured. Set aside, nothing counted twice.</p>
-              <p className="mt-1 text-[0.9375rem] text-muted">{meta}</p>
-              {r.duplicateOfId && (
-                <p className="mt-1 text-[0.9375rem] text-muted">
-                  Same file as <Link href={receiptHref(r.duplicateOfId)} className={clsx("hit-24", linkCls)}>{r.duplicateOfLabel ?? "the existing receipt"}</Link>.
-                </p>
-              )}
-              <Link href={receiptHref(r.id)} className={clsx("mt-3 inline-block py-0.5", linkCls)}>See the set-aside copy</Link>
-            </>
-          )}
-          <button type="button" onClick={onReset} className="mt-3 block min-h-11 text-[0.9375rem] font-medium text-accent-text underline underline-offset-[0.2em]">
-            Add another receipt
-          </button>
+            ))}
+            <p className="mt-1 text-[0.875rem] text-muted">Saving it again would be set aside as a duplicate. Save anyway only if it is a different receipt.</p>
+          </div>
         </div>
+      )}
+
+      {p.error && <p role="alert" className="mt-3 text-[0.9375rem] text-negative">{p.error}</p>}
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" onClick={p.onSave} disabled={busy || p.readOnly} className={primaryBtn}>
+          {p.step === "saving" ? <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : null}
+          {p.warnings.length ? "Save anyway" : "Save receipt"}
+        </button>
+        {p.canAddPage && (
+          <label className={`${secondaryBtn} cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50`}>
+            <Plus aria-hidden className="size-4" /> Add a page
+            <FileInput accept="image/*" disabled={busy || p.readOnly} onFiles={(f) => p.onPick(f, "camera")} label="Add a page" />
+          </label>
+        )}
+        <button type="button" onClick={p.onReset} disabled={busy} className={textBtn}>Start over</button>
       </div>
+      {p.step === "preparing" && (
+        <p className="mt-2 flex items-center gap-2 text-[0.875rem] text-muted" aria-live="polite">
+          <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> Preparing the photo…
+        </p>
+      )}
     </Panel>
   );
 }

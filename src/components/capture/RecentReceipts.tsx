@@ -25,7 +25,6 @@ export function RecentReceipts({ receipts }: { receipts: ReceiptSummary[] }) {
     <Panel flush>
       <ul className="divide-y divide-hairline">
         {shown.map((r) => {
-          const linked = r.status === "needs_review" || r.status === "duplicate";
           const body = (
             <>
               <span className="min-w-0 flex-1">
@@ -38,19 +37,15 @@ export function RecentReceipts({ receipts }: { receipts: ReceiptSummary[] }) {
                 <span className="font-num text-[1rem] font-medium text-text">{r.total !== undefined ? formatSGD(r.total) : "Total unknown"}</span>
                 <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>
               </span>
-              {linked && <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />}
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
             </>
           );
-          const cls = "flex min-h-14 items-center gap-3 px-4 py-3";
+          // Every receipt opens: the review when it needs one, otherwise its recorded result.
           return (
             <li key={r.id}>
-              {linked ? (
-                <Link href={receiptHref(r.id)} className={`${cls} hover:bg-surface-2`} aria-label={`${r.storeName}, ${STATUS_LABEL[r.status]}. Open review`}>
-                  {body}
-                </Link>
-              ) : (
-                <div className={cls}>{body}</div>
-              )}
+              <Link href={receiptHref(r.id)} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-surface-2" aria-label={`${r.storeName}, ${STATUS_LABEL[r.status]}. Open`}>
+                {body}
+              </Link>
             </li>
           );
         })}
