@@ -448,7 +448,7 @@ object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'
 
 - `style-src-attr 'unsafe-inline'` is a deliberate trade-off for React/Recharts `style` attributes (cannot run script); revisit if the build can avoid them.
 - No `unsafe-inline`/`unsafe-eval` for scripts. CI fails if a page has an inline script without a hash, or if a bundle contains `eval(`/`new Function(`.
-- Allowed scan exceptions (exact regexes in `ALLOWED`, `scripts/csp.mjs`): `Function("return this")()` in core-js/decimal.js (a global-object fallback; blocked anyway by the absence of `unsafe-eval`), and React's two built-in `javascript:throw new Error(...)` replacement URLs that React puts in place of hostile links. Any other `eval`/`Function`/`javascript:` fails the build.
+- Allowed scan exceptions (exact regexes in `ALLOWED`, `scripts/csp.mjs`): `Function("return this")()` in core-js/decimal.js (a global-object fallback; blocked anyway by the absence of `unsafe-eval`), and React's two built-in `javascript:throw new Error(...)` replacement URLs that React puts in place of hostile links. Also zod's capability probe `try{return Function(""),!0}` (exact minified text): the app sets `z.config({ jitless: true })` before any schema exists, so it never runs, and the CSP would block it anyway. Any other `eval`/`Function`/`javascript:` fails the build.
 - Receipt photos are shown from `blob:` URLs created from IndexedDB bytes; Open Food Facts images are not loaded directly (the lookup Action stores only text).
 - The service worker caches only the static app shell (same origin) and never touches api.github.com responses.
 - An E2E test loads every route with the CSP and fails on any `securitypolicyviolation` event.
