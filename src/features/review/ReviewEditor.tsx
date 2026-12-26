@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Loader2, Plus, Trash2, Search, CheckCircle2 } from "lucide-react";
+import { Loader2, Pencil, Plus, Trash2, Search, CheckCircle2 } from "lucide-react";
 import type { Dataset } from "@/core/domain/dataset";
 import type { LineKind, Receipt, ReceiptAdjustmentKind } from "@/core/domain/types";
 import { centsToNumber } from "@/core/money";
@@ -10,16 +10,20 @@ import { parseIsoTimestamp, toSgtIso } from "@/core/dates";
 import { Panel } from "@/components/layout/Screen";
 import { ChecksList } from "@/components/capture/ReviewScreen";
 import { inputCls, labelCls, primaryBtn, secondaryBtn, smallLabelCls, textBtn, SAMPLE_READ_ONLY } from "@/components/capture/styles";
-import { formatSGD } from "@/lib/format";
+import { ProductForm } from "@/components/groceries/ProductForm";
+import { formatDate, formatSGD } from "@/lib/format";
 import type { NookiStore } from "@/storage/store";
 import {
   draftFromReceipt,
   draftToCopy,
   keptDecision,
+  linesToCheck,
   liveChecks,
-  MANUAL_MATCH,
+  matchLines,
   newLine,
+  newProductDraft,
   notDuplicateOf,
+  parseMoneyText,
   planApproval,
   planDecision,
   productLabel,
@@ -59,6 +63,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
   const [dupReason, setDupReason] = useState("");
   const [searchFor, setSearchFor] = useState<number | null>(null);
   const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
   const decided = useRef(false);
 
   const products: ProductOption[] = useMemo(() => ds.products.map((p) => ({ id: p.id, label: productLabel(p) })), [ds.products]);
@@ -73,6 +78,21 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
   );
   const failed = checks.d15.checks.filter((c) => !c.passed);
   const rec = checks.reconciliation;
+  // Only what needs a look starts open. Nothing closes by itself while someone is typing in it.
+  const [openLines, setOpenLines] = useState<ReadonlySet<number>>(() => linesToCheck(base, draft, new Set(rec.lineFlags.map((f) => f.lineNo))));
+  const [headerOpen, setHeaderOpen] = useState(() => failed.some((c) => c.rule === "R2_retailer_and_date"));
+  const [totalsOpen, setTotalsOpen] = useState(() => failed.some((c) => c.rule === "R1_total_reconciles"));
+  const [moreHeader, setMoreHeader] = useState(false);
+  const [gstOpen, setGstOpen] = useState(false);
+  // Lines read clearly when the screen opened fold behind one button. With a wrong total and no line to blame,
+  // any of them may be the wrong one, so all stay in view.
+  const [settled] = useState<ReadonlySet<number>>(() => {
+    const isOff = failed.some((c) => c.rule === "R1_total_reconciles");
+    if (isOff && openLines.size === 0) return new Set();
+    const fine = draft.lines.filter((l) => !openLines.has(l.lineNo) && (l.kind !== "product" || l.productId));
+    return new Set(fine.length > 3 ? fine.map((l) => l.lineNo) : []);
+  });
+  const [showSettled, setShowSettled] = useState(false);
   const actor = ds.members.find((m) => m.status === "active" && isId(m.userId))?.userId;
   const problemFields = new Set(copy.problems.map((p) => p.field));
 
@@ -118,6 +138,28 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
         return next;
       }),
     }));
+
+  const showLine = (lineNo: number, open: boolean) =>
+    setOpenLines((s) => {
+      const next = new Set(s);
+      if (open) next.add(lineNo);
+      else next.delete(lineNo);
+      return next;
+    });
+  const openSearch = (lineNo: number | null) => {
+    setSearchFor(lineNo);
+    setQuery("");
+    setCreating(false);
+  };
+  const choose = (lineNo: number, productId: string) => {
+    change((d) => ({ ...d, lines: matchLines(d.lines, lineNo, productId) }));
+    openSearch(null);
+  };
+  const addLine = () => {
+    const line = newLine(draft.lines);
+    change((d) => ({ ...d, lines: [...d.lines, line] }));
+    showLine(line.lineNo, true);
+  };
 
   const disabled = readOnly || busy || !store;
 
@@ -176,15 +218,32 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
   const lineWarnings = rec.lineFlags.map((f) => `Line ${draft.lines.findIndex((l) => l.lineNo === f.lineNo) + 1}: quantity × price is ${money(f.expected)}, the amount is ${money(f.actual)} before discount.`);
   if (rec.gstPlausible === false && draft.gstMode === "inclusive") lineWarnings.push("The GST amount is not about 9/109 of the total. GST-inclusive receipts are only warned about, not blocked.");
 
+  const isFolded = (l: LineDraft) =>
+    !showSettled && settled.has(l.lineNo) && !openLines.has(l.lineNo) && !copy.problems.some((p) => p.field.startsWith(`line${l.lineNo}.`));
+  const folded = draft.lines.filter(isFolded);
+  const foldedCents = folded.reduce((t, l) => { const c = parseMoneyText(l.total); return t + (typeof c === "number" ? c : 0); }, 0);
+  const showMoreHeader = moreHeader || problemFields.has("time");
+  const showGst = gstOpen || problemFields.has("gstAmount");
+
   const fieldProps = (field: string) => ({ "aria-invalid": problemFields.has(field) || undefined });
 
   return (
     <div className="space-y-4">
       {readOnly && <Panel><p className="text-[0.9375rem] text-muted">{SAMPLE_READ_ONLY}</p></Panel>}
 
+      <ChecksList checks={checks.d15.checks} warnings={lineWarnings} note={checks.duplicateOverridden ? "You marked this receipt as not a duplicate of the receipt it matches; that match no longer counts against it." : undefined} />
+
       <Panel>
-        <h3 className="text-[1.125rem]">Store and date</h3>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[1.125rem]">Store and date</h3>
+          {!headerOpen && <button type="button" onClick={() => setHeaderOpen(true)} className={textBtn}><Pencil aria-hidden className="size-4" /> Edit store and date</button>}
+        </div>
+        {!headerOpen && (
+          <p className="text-[0.9375rem] text-text">
+            {[draft.storeLabel || ds.retailers.find((r) => r.id === draft.retailerId)?.name, draft.date && formatDate(draft.date), draft.time].filter(Boolean).join(", ")}
+          </p>
+        )}
+        <div className="mt-3 grid gap-3 sm:grid-cols-2" hidden={!headerOpen}>
           <div>
             <label htmlFor={`${uid}-store`} className={labelCls}>Store</label>
             <select id={`${uid}-store`} value={draft.retailerId} disabled={disabled} onChange={(e) => change((d) => ({ ...d, retailerId: e.target.value }))} className={inputCls}>
@@ -192,7 +251,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
               {ds.retailers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           </div>
-          <div>
+          <div hidden={!showMoreHeader}>
             <label htmlFor={`${uid}-branch`} className={labelCls}>Branch (optional)</label>
             <input id={`${uid}-branch`} value={draft.storeLabel} disabled={disabled} onChange={(e) => change((d) => ({ ...d, storeLabel: e.target.value }))} className={inputCls} />
           </div>
@@ -200,11 +259,12 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
             <label htmlFor={`${uid}-date`} className={labelCls}>Date</label>
             <input id={`${uid}-date`} type="date" value={draft.date} max={ds.today} disabled={disabled} {...fieldProps("date")} onChange={(e) => change((d) => ({ ...d, date: e.target.value }))} className={inputCls} />
           </div>
-          <div>
+          <div hidden={!showMoreHeader}>
             <label htmlFor={`${uid}-time`} className={labelCls}>Time (optional)</label>
             <input id={`${uid}-time`} type="time" value={draft.time} disabled={disabled} {...fieldProps("time")} onChange={(e) => change((d) => ({ ...d, time: e.target.value }))} className={inputCls} />
           </div>
-          <div className="sm:col-span-2">
+          {!showMoreHeader && <button type="button" onClick={() => setMoreHeader(true)} className={`${textBtn} justify-self-start text-left sm:col-span-2`}>Branch, time and receipt number</button>}
+          <div className="sm:col-span-2" hidden={!showMoreHeader}>
             <label htmlFor={`${uid}-no`} className={labelCls}>Receipt number (optional)</label>
             <input id={`${uid}-no`} value={draft.receiptNumber} disabled={disabled} onChange={(e) => change((d) => ({ ...d, receiptNumber: e.target.value }))} className={`${inputCls} font-num`} />
           </div>
@@ -212,50 +272,77 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
       </Panel>
 
       <Panel>
-        <h3 className="text-[1.125rem]">Lines</h3>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[1.125rem]">Lines</h3>
+          {draft.lines.some((l) => !openLines.has(l.lineNo)) && (
+            <button type="button" onClick={() => setOpenLines(new Set(draft.lines.map((l) => l.lineNo)))} className={textBtn}>Edit all lines</button>
+          )}
+        </div>
         {draft.lines.length === 0 && <p className="mt-2 text-[0.9375rem] text-muted">No lines yet. Add each item and its amount as printed.</p>}
         <ul className="mt-2 divide-y divide-hairline">
           {draft.lines.map((l, i) => {
             const n = i + 1;
             const f = (k: string) => `line${l.lineNo}.${k}`;
-            const suggestion = l.base?.suggestions[0];
+            const suggestions = (l.base?.suggestions ?? []).filter((x) => labelOf(x.productId)).slice(0, 3);
+            const invalid = copy.problems.some((p) => p.field.startsWith(`line${l.lineNo}.`));
+            const open = openLines.has(l.lineNo) || invalid;
+            if (isFolded(l)) return null;
+            const amount = parseMoneyText(l.total);
             const results = searchFor === l.lineNo ? searchProducts(query, products) : [];
             return (
               <li key={l.lineNo} className="py-3" data-line={n}>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-                  <div className="min-w-0">
-                    <label htmlFor={`${uid}-d${l.lineNo}`} className={smallLabelCls}>Line {n}</label>
-                    <input id={`${uid}-d${l.lineNo}`} value={l.description} disabled={disabled} {...fieldProps(f("description"))} onChange={(e) => setLine(l.lineNo, { description: e.target.value })} className={inputCls} placeholder="What was bought" />
+                {open ? (
+                  <>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+                      <div className="min-w-0">
+                        <label htmlFor={`${uid}-d${l.lineNo}`} className={smallLabelCls}>Line {n}</label>
+                        <input id={`${uid}-d${l.lineNo}`} value={l.description} disabled={disabled} {...fieldProps(f("description"))} onChange={(e) => setLine(l.lineNo, { description: e.target.value })} className={inputCls} placeholder="What was bought" />
+                      </div>
+                      <button type="button" aria-label={`Remove line ${n}`} disabled={disabled} onClick={() => change((d) => ({ ...d, lines: d.lines.filter((x) => x.lineNo !== l.lineNo) }))} className="inline-flex size-11 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40">
+                        <Trash2 aria-hidden className="size-4" />
+                      </button>
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                      <div className="col-span-2 sm:col-span-1">
+                        <label htmlFor={`${uid}-k${l.lineNo}`} className={smallLabelCls}>Kind</label>
+                        <select id={`${uid}-k${l.lineNo}`} value={l.kind} disabled={disabled} onChange={(e) => setLine(l.lineNo, { kind: e.target.value as LineKind })} className={inputCls}>
+                          {(Object.keys(KIND_LABEL) as LineKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor={`${uid}-q${l.lineNo}`} className={smallLabelCls}>Quantity</label>
+                        <input id={`${uid}-q${l.lineNo}`} inputMode="decimal" value={l.qty} disabled={disabled} {...fieldProps(f("qty"))} onChange={(e) => setLine(l.lineNo, { qty: e.target.value }, true)} className={`${inputCls} font-num`} />
+                      </div>
+                      <div>
+                        <label htmlFor={`${uid}-u${l.lineNo}`} className={smallLabelCls}>Price each (S$)</label>
+                        <input id={`${uid}-u${l.lineNo}`} inputMode="decimal" value={l.unitPrice} disabled={disabled} {...fieldProps(f("unitPrice"))} onChange={(e) => setLine(l.lineNo, { unitPrice: e.target.value }, true)} className={`${inputCls} font-num`} />
+                      </div>
+                      <div>
+                        <label htmlFor={`${uid}-x${l.lineNo}`} className={smallLabelCls}>Discount (S$)</label>
+                        <input id={`${uid}-x${l.lineNo}`} inputMode="decimal" value={l.discount} disabled={disabled} {...fieldProps(f("discount"))} onChange={(e) => setLine(l.lineNo, { discount: e.target.value }, true)} className={`${inputCls} font-num`} />
+                      </div>
+                      <div>
+                        <label htmlFor={`${uid}-t${l.lineNo}`} className={smallLabelCls}>Amount (S$)</label>
+                        <input id={`${uid}-t${l.lineNo}`} inputMode="decimal" value={l.total} disabled={disabled} {...fieldProps(f("total"))} onChange={(e) => setLine(l.lineNo, { total: e.target.value })} className={`${inputCls} font-num`} />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-[0.9375rem] font-medium text-text">{l.description}</p>
+                      <p className="font-num text-[0.8125rem] text-muted">
+                        {l.qty}{l.unitPrice && ` × S$${l.unitPrice}`}{(parseMoneyText(l.discount) ?? 0) !== 0 && `, discount S$${l.discount}`}
+                        {l.kind !== "product" && `, ${KIND_LABEL[l.kind]}`}
+                      </p>
+                    </div>
+                    <span className="font-num shrink-0 text-[0.9375rem] text-text">{typeof amount === "number" ? money(amount) : l.total}</span>
+                    <button type="button" aria-label={`Edit line ${n}`} onClick={() => showLine(l.lineNo, true)} className="inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-text">
+                      <Pencil aria-hidden className="size-4" />
+                    </button>
                   </div>
-                  <button type="button" aria-label={`Remove line ${n}`} disabled={disabled} onClick={() => change((d) => ({ ...d, lines: d.lines.filter((x) => x.lineNo !== l.lineNo) }))} className="inline-flex size-11 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40">
-                    <Trash2 aria-hidden className="size-4" />
-                  </button>
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                  <div className="col-span-2 sm:col-span-1">
-                    <label htmlFor={`${uid}-k${l.lineNo}`} className={smallLabelCls}>Kind</label>
-                    <select id={`${uid}-k${l.lineNo}`} value={l.kind} disabled={disabled} onChange={(e) => setLine(l.lineNo, { kind: e.target.value as LineKind })} className={inputCls}>
-                      {(Object.keys(KIND_LABEL) as LineKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor={`${uid}-q${l.lineNo}`} className={smallLabelCls}>Quantity</label>
-                    <input id={`${uid}-q${l.lineNo}`} inputMode="decimal" value={l.qty} disabled={disabled} {...fieldProps(f("qty"))} onChange={(e) => setLine(l.lineNo, { qty: e.target.value }, true)} className={`${inputCls} font-num`} />
-                  </div>
-                  <div>
-                    <label htmlFor={`${uid}-u${l.lineNo}`} className={smallLabelCls}>Price each (S$)</label>
-                    <input id={`${uid}-u${l.lineNo}`} inputMode="decimal" value={l.unitPrice} disabled={disabled} {...fieldProps(f("unitPrice"))} onChange={(e) => setLine(l.lineNo, { unitPrice: e.target.value }, true)} className={`${inputCls} font-num`} />
-                  </div>
-                  <div>
-                    <label htmlFor={`${uid}-x${l.lineNo}`} className={smallLabelCls}>Discount (S$)</label>
-                    <input id={`${uid}-x${l.lineNo}`} inputMode="decimal" value={l.discount} disabled={disabled} {...fieldProps(f("discount"))} onChange={(e) => setLine(l.lineNo, { discount: e.target.value }, true)} className={`${inputCls} font-num`} />
-                  </div>
-                  <div>
-                    <label htmlFor={`${uid}-t${l.lineNo}`} className={smallLabelCls}>Amount (S$)</label>
-                    <input id={`${uid}-t${l.lineNo}`} inputMode="decimal" value={l.total} disabled={disabled} {...fieldProps(f("total"))} onChange={(e) => setLine(l.lineNo, { total: e.target.value })} className={`${inputCls} font-num`} />
-                  </div>
-                </div>
-                {l.kind === "product" && (
+                )}
+                {l.kind === "product" && (open || !l.productId || searchFor === l.lineNo) && (
                   <div className="mt-2">
                     <p className="text-[0.875rem] text-text">
                       Product: <span className="font-medium">{labelOf(l.productId) ?? "none yet"}</span>
@@ -264,16 +351,16 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
                       )}
                     </p>
                     <div className="mt-1 flex flex-wrap items-center gap-x-4">
-                      {!l.productId && suggestion && labelOf(suggestion.productId) && (
-                        <button type="button" disabled={disabled} onClick={() => setLine(l.lineNo, { productId: suggestion.productId, identification: MANUAL_MATCH })} className={textBtn}>
-                          Use {labelOf(suggestion.productId)} ({pct(suggestion.confidence)} similar name)
+                      {!l.productId && suggestions.map((x) => (
+                        <button key={x.productId} type="button" disabled={disabled} onClick={() => choose(l.lineNo, x.productId)} className={textBtn}>
+                          Use {labelOf(x.productId)} ({pct(x.confidence)} similar name)
                         </button>
-                      )}
-                      <button type="button" disabled={disabled} aria-expanded={searchFor === l.lineNo} onClick={() => { setSearchFor(searchFor === l.lineNo ? null : l.lineNo); setQuery(""); }} className={textBtn}>
+                      ))}
+                      <button type="button" disabled={disabled} aria-expanded={searchFor === l.lineNo} onClick={() => openSearch(searchFor === l.lineNo ? null : l.lineNo)} className={textBtn}>
                         <Search aria-hidden className="size-4" /> {l.productId ? "Change product" : "Find the product"}
                       </button>
                       {l.productId && (
-                        <button type="button" disabled={disabled} onClick={() => setLine(l.lineNo, { productId: undefined, identification: undefined })} className={textBtn}>Clear match</button>
+                        <button type="button" disabled={disabled} onClick={() => setLine(l.lineNo, { productId: undefined, identification: undefined })} className={textBtn}>Not this product</button>
                       )}
                     </div>
                     {searchFor === l.lineNo && (
@@ -282,10 +369,10 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
                         <input id={`${uid}-s${l.lineNo}`} type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} className={inputCls} placeholder="Brand or name" />
                         {query.trim() && (
                           <ul className="mt-1 divide-y divide-hairline border-y border-hairline" aria-label="Matching products">
-                            {results.length === 0 && <li className="py-2 text-[0.875rem] text-muted">No product matches. Products are added from Groceries.</li>}
+                            {results.length === 0 && <li className="py-2 text-[0.875rem] text-muted">No product matches.</li>}
                             {results.map((p) => (
                               <li key={p.id}>
-                                <button type="button" onClick={() => { setLine(l.lineNo, { productId: p.id, identification: MANUAL_MATCH }); setSearchFor(null); }} className="flex min-h-11 w-full items-center px-2 text-left text-[0.9375rem] text-text hover:bg-surface-2">
+                                <button type="button" onClick={() => choose(l.lineNo, p.id)} className="flex min-h-11 w-full items-center px-2 text-left text-[0.9375rem] text-text hover:bg-surface-2">
                                   {p.label}
                                 </button>
                               </li>
@@ -293,21 +380,43 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
                           </ul>
                         )}
                         <p className="mt-1 text-[0.8125rem] text-muted">Your choice is remembered for this store&rsquo;s receipt text when you approve.</p>
+                        {creating ? (
+                          <div className="mt-3 border-t border-hairline pt-3">
+                            <p className="mb-2 text-[0.9375rem] font-medium text-text">New product</p>
+                            <ProductForm draft={newProductDraft(l.description)} submitLabel="Add and use for this line" onSaved={(id) => choose(l.lineNo, id)} />
+                          </div>
+                        ) : (
+                          <button type="button" disabled={disabled} onClick={() => setCreating(true)} className={textBtn}>
+                            <Plus aria-hidden className="size-4" /> Add as a new product
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
+                )}
+                {open && !invalid && (
+                  <button type="button" onClick={() => showLine(l.lineNo, false)} aria-label={`Done with line ${n}`} className={`${textBtn} mt-1`}>Done</button>
                 )}
               </li>
             );
           })}
         </ul>
-        <button type="button" disabled={disabled} onClick={() => change((d) => ({ ...d, lines: [...d.lines, newLine(d.lines)] }))} className={`${textBtn} mt-2`}>
+        {folded.length > 0 && (
+          <button type="button" onClick={() => setShowSettled(true)} className="flex min-h-11 w-full items-center justify-between gap-3 border-t border-hairline py-2 text-left text-[0.9375rem] text-text hover:bg-surface-2">
+            <span className="flex items-center gap-2"><CheckCircle2 aria-hidden className="size-5 shrink-0 text-positive" /> <span className="underline underline-offset-2">Show {folded.length} lines read clearly</span></span>
+            <span className="font-num shrink-0">{money(foldedCents)}</span>
+          </button>
+        )}
+        <button type="button" disabled={disabled} onClick={addLine} className={`${textBtn} mt-2`}>
           <Plus aria-hidden className="size-4" /> Add a line
         </button>
       </Panel>
 
       <Panel>
-        <h3 className="text-[1.125rem]">Totals</h3>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[1.125rem]">Totals</h3>
+          {!totalsOpen && <button type="button" onClick={() => setTotalsOpen(true)} className={textBtn}><Pencil aria-hidden className="size-4" /> Edit totals</button>}
+        </div>
         {draft.adjustments.length > 0 && (
           <ul className="mt-2 space-y-2">
             {draft.adjustments.map((a) => (
@@ -324,12 +433,13 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
             ))}
           </ul>
         )}
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-3" hidden={!totalsOpen}>
           <div>
             <label htmlFor={`${uid}-total`} className={labelCls}>Printed total (S$)</label>
             <input id={`${uid}-total`} inputMode="decimal" value={draft.printedTotal} disabled={disabled} {...fieldProps("printedTotal")} onChange={(e) => change((d) => ({ ...d, printedTotal: e.target.value }))} className={`${inputCls} font-num`} />
           </div>
-          <div>
+          {!showGst && <button type="button" onClick={() => setGstOpen(true)} className={`${textBtn} justify-self-start self-end`}>Edit GST</button>}
+          <div hidden={!showGst}>
             <label htmlFor={`${uid}-gstm`} className={labelCls}>GST</label>
             <select id={`${uid}-gstm`} value={draft.gstMode} disabled={disabled} onChange={(e) => change((d) => ({ ...d, gstMode: e.target.value as Draft["gstMode"] }))} className={inputCls}>
               <option value="">Not shown</option>
@@ -338,13 +448,13 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
               <option value="absent">No GST</option>
             </select>
           </div>
-          <div>
+          <div hidden={!showGst}>
             <label htmlFor={`${uid}-gst`} className={labelCls}>GST amount (S$)</label>
             <input id={`${uid}-gst`} inputMode="decimal" value={draft.gstAmount} disabled={disabled || draft.gstMode === "absent" || draft.gstMode === ""} {...fieldProps("gstAmount")} onChange={(e) => change((d) => ({ ...d, gstAmount: e.target.value }))} className={`${inputCls} font-num`} />
           </div>
         </div>
         <dl className="mt-3 space-y-1 border-t border-hairline pt-2 text-[0.9375rem]" aria-label="Totals worked out">
-          <div className="flex justify-between gap-3"><dt className="text-muted">Lines (after line discounts)</dt><dd className="font-num text-text">{money(rec.linesTotal)}</dd></div>
+          {rec.linesTotal !== rec.computedTotal && <div className="flex justify-between gap-3"><dt className="text-muted">Lines (after line discounts)</dt><dd className="font-num text-text">{money(rec.linesTotal)}</dd></div>}
           {rec.adjustmentsTotal !== 0 && <div className="flex justify-between gap-3"><dt className="text-muted">Receipt adjustments</dt><dd className="font-num text-text">{money(rec.adjustmentsTotal)}</dd></div>}
           {rec.gstAdded !== 0 && <div className="flex justify-between gap-3"><dt className="text-muted">GST added</dt><dd className="font-num text-text">{money(rec.gstAdded)}</dd></div>}
           <div className="flex justify-between gap-3"><dt className="font-medium text-text">Adds up to</dt><dd className="font-num font-medium text-text" data-testid="computed-total">{money(rec.computedTotal)}</dd></div>
@@ -354,8 +464,6 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
           )}
         </dl>
       </Panel>
-
-      <ChecksList checks={checks.d15.checks} warnings={lineWarnings} note={checks.duplicateOverridden ? "You marked this receipt as not a duplicate of the receipt it matches; that match no longer counts against it." : undefined} />
 
       {copy.problems.length > 0 && (
         <Panel>
@@ -370,7 +478,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
         {failed.length > 0 && (
           <label className="mb-3 flex min-h-11 items-start gap-3 text-[0.9375rem] text-text">
             <input type="checkbox" checked={ack} disabled={disabled} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent-2)]" />
-            <span>{ackText}. This is recorded with the receipt.</span>
+            <span>{ackText}. Your choice is noted on the receipt.</span>
           </label>
         )}
         <div className="flex flex-wrap gap-3">
@@ -380,7 +488,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
           </button>
           <button type="button" disabled={disabled} onClick={() => setRejecting((v) => !v)} aria-expanded={rejecting} className={secondaryBtn}>Reject receipt</button>
         </div>
-        {failed.length > 0 && !ack && <p className="mt-2 text-[0.875rem] text-muted">Correct the receipt until every check passes, or tick the box to approve it as it is.</p>}
+        {failed.length > 0 && !ack && <p className="mt-2 text-[0.875rem] text-muted">Fix the lines above, or tick the box to approve it as it is.</p>}
         {rejecting && (
           <div className="mt-3">
             <label htmlFor={`${uid}-rej`} className={labelCls}>Reason for rejecting</label>

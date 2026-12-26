@@ -1,6 +1,7 @@
 "use client";
 
-import { Panel, Section } from "@/components/layout/Screen";
+import { Fold, Panel, Section } from "@/components/layout/Screen";
+import { RemoveButton } from "@/components/ui/RemoveButton";
 import { useDataset } from "@/components/data/StoreProvider";
 import { areaCls, labelCls, primaryBtn, secondaryBtn } from "@/components/appliances/fields";
 import type { Asset } from "@/core/domain/types";
@@ -12,8 +13,8 @@ import { save as saveRecord, useWrite, WriteStatus } from "./useWrite";
 
 const TYPES = ["maintenance", "repair", "inspection", "installation"] as const;
 const WARRANTY_KINDS = [{ id: "manufacturer", label: "Manufacturer" }, { id: "extended", label: "Extended" }, { id: "retailer", label: "Retailer" }];
+const RECENT = 2;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-export const linkBtn = "min-h-11 text-[0.8125rem] font-medium underline underline-offset-2 disabled:text-muted";
 
 /** Change the latest copy of an asset and save it. */
 function useAsset(id: string) {
@@ -21,7 +22,7 @@ function useAsset(id: string) {
   const save = (change: (a: Asset) => Asset, done?: string) =>
     w.run(async (store) => {
       const a = store.dataset().assets.find((x) => x.id === id);
-      if (!a) throw new Error("That asset has been removed.");
+      if (!a) throw new Error("That appliance has been removed.");
       await saveRecord(store, "asset", storedAsset(change(a)));
       return done;
     });
@@ -30,12 +31,12 @@ function useAsset(id: string) {
 
 function AddForm({ w, label, onAdd, children }: { w: ReturnType<typeof useWrite>; label: string; onAdd: (fd: FormData) => Promise<boolean>; children: React.ReactNode }) {
   return (
-    <details className="sheet mt-3 p-4">
-      <summary className="min-h-11 cursor-pointer content-center text-[0.9375rem] font-medium">{label}</summary>
+    <div className="mt-3">
+    <Fold title={label}>
+      <Panel>
       <form
         noValidate
-        className="mt-2"
-        onSubmit={(e) => {
+                onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
           void onAdd(new FormData(form)).then((ok) => { if (ok) form.reset(); });
@@ -43,10 +44,12 @@ function AddForm({ w, label, onAdd, children }: { w: ReturnType<typeof useWrite>
       >
         <fieldset disabled={w.readOnly || w.busy} className="grid gap-4 sm:grid-cols-2">
           {children}
-          <div className="sm:col-span-2"><button type="submit" className={primaryBtn}>{label}</button></div>
+          <div className="sm:col-span-2"><button type="submit" className={primaryBtn}>Save</button></div>
         </fieldset>
       </form>
-    </details>
+      </Panel>
+    </Fold>
+    </div>
   );
 }
 
@@ -66,8 +69,7 @@ export function Warranties({ asset }: { asset: Asset }) {
                 <p className="text-[0.875rem] text-muted">{formatDate(x.startsOn)} to {formatDate(x.endsOn)}: <span className="font-semibold text-text">{x.endsOn < ds.today ? "expired" : "active"}</span></p>
                 {x.coverage && <p className="text-[0.875rem] text-muted">Covers: {x.coverage}</p>}
                 {x.claimContact && <p className="text-[0.875rem] text-muted">To claim: {x.claimContact}</p>}
-                <button type="button" disabled={w.readOnly || w.busy} className={linkBtn} aria-label={`Remove warranty from ${x.provider}`}
-                  onClick={() => void save((a) => ({ ...a, warranties: a.warranties.filter((y) => y.id !== x.id) }))}>Remove</button>
+                <RemoveButton disabled={w.readOnly || w.busy} what={`warranty from ${x.provider}`} onRemove={() => void save((a) => ({ ...a, warranties: a.warranties.filter((y) => y.id !== x.id) }))} />
               </li>
             ))}
           </ul>
@@ -105,12 +107,24 @@ export function AssetUpkeep({ asset }: { asset: Asset }) {
   const records = [...asset.serviceRecords].sort((a, b) => b.performedOn.localeCompare(a.performedOn));
   const off = (w: ReturnType<typeof useWrite>) => w.readOnly || w.busy;
 
+  const serviceRow = (r: (typeof records)[number]) => (
+                <li key={r.id} className="px-4 py-3">
+                  <p className="text-[1rem] font-semibold">{cap(r.serviceType)}, {formatDate(r.performedOn)}</p>
+                  <p className="text-[0.9375rem]">{r.description}</p>
+                  <p className="text-[0.875rem] text-muted">
+                    {r.provider ?? "Provider not noted"}
+                    {r.cost !== undefined && <>, <span className="font-num text-text">{r.cost === 0 ? "no charge" : formatSGD(r.cost)}</span></>}
+                  </p>
+                  <RemoveButton disabled={off(service.w)} what={`service record: ${r.description}`} onRemove={() => void service.save((a) => ({ ...a, serviceRecords: a.serviceRecords.filter((x) => x.id !== r.id) }))} />
+                </li>
+  );
+
   return (
     <>
       <Section title="Reminders">
         <Panel flush>
           {active.length === 0 ? (
-            <div className="px-4 py-6"><p className="font-semibold">No reminders</p><p className="mt-1 text-[0.9375rem] text-muted">Maintenance reminders for this asset show here.</p></div>
+            <div className="px-4 py-6"><p className="font-semibold">No reminders</p><p className="mt-1 text-[0.9375rem] text-muted">Servicing and other jobs to remember show here.</p></div>
           ) : (
             <ul className="divide-y divide-hairline">
               {active.map((r) => (
@@ -118,14 +132,13 @@ export function AssetUpkeep({ asset }: { asset: Asset }) {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[1rem] font-semibold">{r.title}</span>
                     <span className="block text-[0.875rem] text-muted">
-                      <span className={r.dueOn < today ? "font-semibold text-accent-text" : "text-text"}>{dueWords(r.dueOn, today)}</span>, {formatDate(r.dueOn)}
+                      <span className={r.dueOn < today ? "font-semibold text-warning" : "text-text"}>{dueWords(r.dueOn, today)}</span>, {formatDate(r.dueOn)}
                       {r.intervalMonths && <>, repeats every {r.intervalMonths} months</>}
                     </span>
                   </span>
                   <button type="button" disabled={off(reminders.w)} className={secondaryBtn} aria-label={`Mark done: ${r.title}`}
                     onClick={() => void reminders.save((a) => completeReminder(a, r.id, today), `${r.title} marked done.`)}>Mark done</button>
-                  <button type="button" disabled={off(reminders.w)} className={linkBtn} aria-label={`Remove reminder: ${r.title}`}
-                    onClick={() => void reminders.save((a) => ({ ...a, reminders: a.reminders.filter((x) => x.id !== r.id) }))}>Remove</button>
+                  <RemoveButton disabled={off(reminders.w)} what={`reminder: ${r.title}`} onRemove={() => void reminders.save((a) => ({ ...a, reminders: a.reminders.filter((x) => x.id !== r.id) }))} />
                 </li>
               ))}
             </ul>
@@ -152,24 +165,20 @@ export function AssetUpkeep({ asset }: { asset: Asset }) {
       <Section title="Service history">
         <Panel flush>
           {records.length === 0 ? (
-            <div className="px-4 py-6"><p className="font-semibold">No service yet</p><p className="mt-1 text-[0.9375rem] text-muted">Installations, repairs and servicing you log appear here.</p></div>
+            <div className="px-4 py-6"><p className="font-semibold">No servicing yet</p><p className="mt-1 text-[0.9375rem] text-muted">Installations, repairs and servicing you log appear here.</p></div>
           ) : (
             <ul className="divide-y divide-hairline">
-              {records.map((r) => (
-                <li key={r.id} className="px-4 py-3">
-                  <p className="text-[1rem] font-semibold">{cap(r.serviceType)}, {formatDate(r.performedOn)}</p>
-                  <p className="text-[0.9375rem]">{r.description}</p>
-                  <p className="text-[0.875rem] text-muted">
-                    {r.provider ?? "Provider not noted"}
-                    {r.cost !== undefined && <>, <span className="font-num text-text">{r.cost === 0 ? "no charge" : formatSGD(r.cost)}</span></>}
-                  </p>
-                  <button type="button" disabled={off(service.w)} className={linkBtn} aria-label={`Remove service record: ${r.description}`}
-                    onClick={() => void service.save((a) => ({ ...a, serviceRecords: a.serviceRecords.filter((x) => x.id !== r.id) }))}>Remove</button>
-                </li>
-              ))}
+              {records.slice(0, RECENT).map(serviceRow)}
             </ul>
           )}
         </Panel>
+        {records.length > RECENT && (
+          <div className="mt-3">
+            <Fold title={`Earlier records (${records.length - RECENT})`}>
+              <Panel flush><ul className="divide-y divide-hairline">{records.slice(RECENT).map(serviceRow)}</ul></Panel>
+            </Fold>
+          </div>
+        )}
         <AddForm
           w={service.w}
           label="Add service record"

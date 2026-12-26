@@ -54,14 +54,14 @@ function alertCopy(p: NotificationPreference): { title: string; threshold: strin
         threshold: `A tracked product is ${p.params.dropPct ?? 0}% or more below your average price.`,
       };
     case "running_out":
-      return { title: "Running out", threshold: `When something you buy regularly is due, from ${p.params.leadDays ?? 2} days before.` };
+      return { title: "Running low", threshold: `When something you buy regularly is due, from ${p.params.leadDays ?? 2} days before.` };
     case "warranty_expiry":
       return { title: "Warranty ending", threshold: `Sent ${p.params.leadDays ?? 0} days before a warranty expires.` };
     case "maintenance_due":
       return { title: "Maintenance due", threshold: `Sent ${p.params.leadDays ?? 0} days before a maintenance task is due.` };
     case "weekly_digest":
       return {
-        title: "Weekly digest",
+        title: "Weekly summary",
         threshold: `Sent each ${DAY_NAMES[p.params.digestDow ?? 0] ?? "week"} at ${String(p.params.digestHour ?? 0).padStart(2, "0")}:00, only when there is something to report.`,
       };
     case "receipt_needs_review":

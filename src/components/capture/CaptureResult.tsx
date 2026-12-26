@@ -69,7 +69,7 @@ export function CaptureResult(p: CaptureResultProps) {
     icon = <Copy aria-hidden className="mt-0.5 size-5 shrink-0 text-muted" />;
     body = (
       <>
-        <p className="text-[1rem] font-semibold text-text">Already captured. Set aside, nothing counted twice.</p>
+        <p className="text-[1rem] font-semibold text-text">You already have this receipt, so it was not counted again.</p>
         {meta && <p className="mt-1 text-[0.9375rem] text-muted">{meta}</p>}
         {p.duplicateOf && (
           <p className="mt-1 text-[0.9375rem] text-muted">Looks like <Link href={p.duplicateOf.href} className={linkCls}>{p.duplicateOf.label}</Link>.</p>
@@ -84,7 +84,7 @@ export function CaptureResult(p: CaptureResultProps) {
     icon = <AlertTriangle aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />;
     body = (
       <>
-        <p className="text-[1rem] font-semibold text-text">{p.readFailed ? "Couldn't read this receipt." : "Needs review. Not added yet."}</p>
+        <p className="text-[1rem] font-semibold text-text">{p.readFailed ? "Couldn't read this receipt." : "Please check this one. It is not added yet."}</p>
         {meta && <p className="mt-1 text-[0.9375rem] text-muted">{meta}</p>}
         {p.readFailed ? (
           <p className="mt-1 text-[0.9375rem] text-muted">Read it again, or enter the lines by hand on the review page.</p>
@@ -93,7 +93,7 @@ export function CaptureResult(p: CaptureResultProps) {
             {p.problems.map((x) => <li key={x}>{x}</li>)}
           </ul>
         ) : null}
-        <Link href={p.href} className={`${primaryBtn} mt-3`}>Review this receipt</Link>
+        <Link href={p.href} className={`${primaryBtn} mt-3`}>Check this receipt</Link>
       </>
     );
   }

@@ -4,24 +4,30 @@ import { productHref } from "@/lib/view/routes";
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { Check, Minus, Plus, Undo2, X } from "lucide-react";
+import { Check, Minus, Plus, Trash2, Undo2, X } from "lucide-react";
 import { useAppData, useDataset } from "@/components/data/StoreProvider";
 import { useWrite, type Store } from "@/components/groceries/useWrite";
 import { formatRelative, formatSGD } from "@/lib/format";
-import { mergeProduct, newShoppingItem, storedList, suggestionsFor, withQuantity, withStatus } from "@/lib/view/shoppingList";
+import { addToList, isRunningOut, reopen, snoozeItem, storedList, suggestionsFor, withQuantity, withStatus } from "@/lib/view/shoppingList";
 import {
   compareList,
+  groupByAisle,
   itemTitle,
   packLabel,
+  parseEntries,
   searchCatalogue,
   suggestedItems,
   type ListItem,
 } from "@/lib/shop";
 import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
 import { BasketCompare } from "@/components/charts/Charts";
+import { primary, secondary } from "@/components/groceries/styles";
+import { useShoppingMode } from "./useShoppingMode";
 
 const btn =
   "inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-hairline text-text hover:bg-surface-2 disabled:opacity-40";
+const plainBtn = "inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40";
+const textBtn = "inline-flex min-h-11 items-center text-[0.875rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] disabled:opacity-40";
 
 export function ShoppingList() {
   const ds = useDataset();
@@ -30,8 +36,11 @@ export function ShoppingList() {
   const stored = useMemo(() => storedList(ds), [ds]);
   // Sample data has no saved list, so it shows the running-low items as a read-only example.
   const preview = mode === "sample" && stored.length === 0;
-  const list = useMemo(() => (preview ? suggestedItems(ds) : stored), [preview, ds, stored]);
-  const suggestions = preview ? [] : suggestionsFor(ds);
+  const list = useMemo(() => (preview ? suggestedItems(ds).filter((i) => isRunningOut(ds, i.dueOn)) : stored), [preview, ds, stored]);
+  const suggestions = suggestionsFor(ds);
+  const runningLow = preview ? [] : suggestions.filter((i) => isRunningOut(ds, i.dueOn));
+  const comingUp = suggestions.filter((i) => !isRunningOut(ds, i.dueOn));
+  const [shopping, setShopping] = useShoppingMode();
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const inputId = useId();
@@ -39,7 +48,9 @@ export function ShoppingList() {
   const open = list.filter((i) => !i.checked);
   const bought = list.filter((i) => i.checked);
   const cmp = useMemo(() => compareList(list, ds), [list, ds]);
+  const aisles = groupByAisle(open, ds);
   const results = searchCatalogue(query, ds);
+  const entries = parseEntries(query, ds);
   const name = (id: string) => itemTitle({ productId: id } as ListItem, ds);
   const storeName = (id: string) => ds.retailers.find((r) => r.id === id)?.name ?? id;
 
@@ -49,17 +60,74 @@ export function ShoppingList() {
   };
   const saved = (id: string) => ds.shoppingItems?.find((i) => i.id === id);
   const tick = (id: string, status: "open" | "bought", done: string) =>
-    write(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", withStatus(item, status, Date.now())); }, done);
+    write(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", status === "open" ? reopen(s.dataset(), item, Date.now()) : withStatus(item, status, Date.now())); }, done);
   const setQuantity = (id: string, quantity: number) =>
     write(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", withQuantity(item, quantity)); }, "Quantity changed.");
   const remove = (id: string, title: string) => write((s) => s.remove("shopping.item", id), `${title} removed.`);
-  const addProduct = (productId: string, source: "manual" | "replenishment", title: string) =>
-    write((s) => {
-      const now = Date.now();
-      return s.put("shopping.item", mergeProduct(ds, productId, now) ?? newShoppingItem({ productId }, source, now));
-    }, `Added ${title}.`);
+  // Each add reads the list as it is now, so adding the same thing twice raises its quantity.
+  const addAll = (what: ReadonlyArray<{ productId: string } | { freeText: string }>, source: "manual" | "replenishment", done: string) =>
+    write(async (s) => {
+      for (const w of what) await s.put("shopping.item", addToList(s.dataset(), "productId" in w ? { productId: w.productId } : { freeText: w.freeText }, source, Date.now()));
+    }, done);
+  const addProduct = (productId: string, source: "manual" | "replenishment", title: string) => addAll([{ productId }], source, `Added ${title}.`);
+  const addTyped = () => {
+    if (!entries.length) return;
+    void addAll(entries, "manual", `Added ${entries.map((e) => e.title).join(", ")}.`);
+    setQuery("");
+  };
+  const addAsWritten = () => {
+    const text = query.trim().slice(0, 200);
+    void addAll([{ freeText: text }], "manual", `Added "${text}" as written.`);
+    setQuery("");
+  };
+  const snooze = (productId: string, title: string) =>
+    write((s) => s.put("shopping.item", snoozeItem(s.dataset(), productId, Date.now())), `${title} hidden for now.`);
+  const clearBought = () => write(async (s) => { for (const i of bought) await s.remove("shopping.item", i.id); }, "Bought items cleared.");
 
-  const fair = !cmp.cheapestComplete && cmp.commonCount > 0;
+  const suggestionRows = (items: ListItem[]) => (
+    <ul className="divide-y divide-hairline">
+      {items.map((i) => (
+        <li key={i.id} className="flex items-start gap-3 px-4 py-2">
+          <button type="button" aria-label={`Add ${itemTitle(i, ds)} to the list`} disabled={disabled} onClick={() => addProduct(i.productId!, "replenishment", itemTitle(i, ds))} className={btn}>
+            <Plus className="size-4" aria-hidden />
+          </button>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.9375rem] font-medium">{itemTitle(i, ds)}</span>
+            <span className="block text-[0.8125rem] text-muted">{i.reason}</span>
+            <button type="button" aria-label={`Still have plenty of ${itemTitle(i, ds)}`} disabled={disabled} onClick={() => snooze(i.productId!, itemTitle(i, ds))} className={textBtn}>
+              Still have plenty
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+  const boughtRows = (
+    <ul className="divide-y divide-hairline">
+      {bought.map((i) => (
+        <li key={i.id} className="flex items-center gap-3 px-4 py-2">
+          <span className="min-w-0 flex-1 text-[0.9375rem] text-muted">
+            <span className="line-through">{itemTitle(i, ds)}</span>
+            {i.boughtFrom && <span className="block text-[0.8125rem]">On your {i.boughtFrom} receipt</span>}
+          </span>
+          <button type="button" aria-label={`Put ${itemTitle(i, ds)} back on the list`} disabled={disabled} onClick={() => tick(i.id, "open", `${itemTitle(i, ds)} put back on the list.`)} className={btn}>
+            <Undo2 className="size-4" aria-hidden />
+          </button>
+          {!shopping && (
+            <button type="button" aria-label={`Remove ${itemTitle(i, ds)} from the list`} disabled={disabled} onClick={() => remove(i.id, itemTitle(i, ds))} className={plainBtn}>
+              <X className="size-5" aria-hidden />
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+
+  // Comparing whole stores on one or two shared items misleads, so it needs at least half the list.
+  const fair = !cmp.cheapestComplete && cmp.commonCount > 0 && cmp.commonCount * 2 >= cmp.comparableCount;
+  const pricedSomewhere = cmp.comparableCount - cmp.unpriced.length;
+  const nowhere = new Set(cmp.unpriced);
+  const stores = [...cmp.stores].sort((a, b) => b.pricedCount - a.pricedCount || a.total - b.total);
   const chartRows = (cmp.cheapestComplete ? cmp.stores.filter((s) => s.complete) : fair ? cmp.stores : []).map((s) => ({
     retailer: s.retailerName,
     total: fair ? s.commonTotal : s.total,
@@ -67,27 +135,72 @@ export function ShoppingList() {
   }));
   const oldest = cmp.split.map((l) => l.observedAt).filter(Boolean).sort()[0];
 
+  if (shopping) {
+    return (
+      <>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h1 className="text-[1.75rem] leading-tight">{open.length === 0 ? "All done" : `${open.length} left to buy`}</h1>
+          <button type="button" onClick={() => setShopping(false)} className={secondary}>Finish</button>
+        </div>
+        <p role="status" aria-live="polite" className="sr-only">{notice}</p>
+        {note && <p className="mb-2 text-[0.8125rem] text-muted">{note}</p>}
+        {error && <p role="alert" className="mb-2 text-[0.875rem] font-semibold">{error}</p>}
+        <Panel flush>
+          {open.length === 0 && <EmptyNote title="Everything is ticked off" body="Add the receipt when you have it, so Nooki learns what you paid." action={{ href: "/capture", label: "Add a receipt" }} />}
+          {aisles.map((g) => (
+            <section key={g.id} aria-label={g.name} className="border-b border-hairline last:border-b-0">
+              <h2 className="bg-surface-2 px-4 py-1.5 !font-sans text-[0.875rem] !font-medium !tracking-normal !text-muted">{g.name}</h2>
+              <ul className="divide-y divide-hairline">
+                {g.items.map((i) => (
+                  <li key={i.id}>
+                    <button
+                      type="button"
+                      aria-label={`Mark ${itemTitle(i, ds)} as bought`}
+                      disabled={disabled}
+                      onClick={() => tick(i.id, "bought", `${itemTitle(i, ds)} marked as bought.`)}
+                      className="flex min-h-16 w-full items-center gap-4 px-4 py-2 text-left hover:bg-surface-2 disabled:opacity-60"
+                    >
+                      <span className="size-7 shrink-0 rounded-control border-2 border-muted" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[1.125rem] font-semibold leading-snug">{itemTitle(i, ds)}</span>
+                        {i.productId && <span className="block text-[0.875rem] text-muted">{packLabel(i.productId, ds)}</span>}
+                      </span>
+                      {i.quantity > 1 && <span className="font-num shrink-0 text-[1.25rem] font-semibold">× {i.quantity}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </Panel>
+        {bought.length > 0 && (
+          <section className="mt-6">
+            <h2 className="mb-2 text-[1.25rem]">Bought ({bought.length})</h2>
+            <Panel flush>{boughtRows}</Panel>
+          </section>
+        )}
+      </>
+    );
+  }
+
+  const saving = cmp.cheapestComplete ? cmp.storeSaving : cmp.commonSaving;
+  const tiles = [
+    { n: String(open.length), label: open.length === 1 ? "item to buy" : "items to buy", hot: false },
+    ...(cmp.cheapestComplete
+      ? [{ n: formatSGD(cmp.cheapestComplete.total), label: `for everything at ${cmp.cheapestComplete.retailerName}`, hot: false }]
+      : fair && cmp.cheapestCommon
+        ? [{ n: formatSGD(cmp.cheapestCommon.commonTotal), label: `at ${cmp.cheapestCommon.retailerName}, for ${cmp.commonCount} of ${cmp.comparableCount} items`, hot: false }]
+        : [{ n: open.length ? `${pricedSomewhere} of ${open.length}` : "–", label: open.length ? "have a store price" : "add items to compare stores", hot: false }]),
+    ...((cmp.cheapestComplete || fair) && saving > 0 ? [{ n: formatSGD(saving), label: "less than the dearest store", hot: true }] : []),
+  ];
+
   return (
     <>
       <ScreenHeader title="Shopping list" subline="What to buy, and where it costs least.">
-        <dl className="sheet grid grid-cols-3 divide-x divide-hairline">
-          {[
-            { n: String(open.length), label: open.length === 1 ? "item on the list" : "items on the list", hot: false },
-            cmp.cheapestComplete
-              ? { n: formatSGD(cmp.cheapestComplete.total), label: `at ${cmp.cheapestComplete.retailerName}, cheapest full basket`, hot: false }
-              : fair && cmp.cheapestCommon
-                ? { n: formatSGD(cmp.cheapestCommon.commonTotal), label: `at ${cmp.cheapestCommon.retailerName}, for the ${cmp.commonCount} items every store lists`, hot: false }
-                : { n: "–", label: "not enough shelf prices to compare", hot: false },
-            open.length === 0
-              ? { n: "–", label: "add items to compare stores", hot: false }
-              : !cmp.cheapestComplete && !fair
-                ? { n: "–", label: "no saving to show yet", hot: false }
-              : cmp.cheapestComplete
-                ? { n: formatSGD(cmp.storeSaving), label: "potential saving vs dearest store", hot: cmp.storeSaving > 0 }
-                : { n: formatSGD(cmp.commonSaving), label: "potential saving vs dearest store, same items", hot: cmp.commonSaving > 0 },
-          ].map((s) => (
+        <dl className={clsx("sheet grid divide-x divide-hairline", tiles.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+          {tiles.map((s) => (
             <div key={s.label} className="px-3 py-3 sm:px-5 sm:py-4">
-              <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.length > 5 ? "text-[1.75rem] sm:text-[2.25rem]" : "text-[2.75rem]", s.hot ? "text-accent-text" : "text-text")}>{s.n}</dd>
+              <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.startsWith("S$") ? "text-[1.5rem] sm:text-[2.25rem]" : s.n.length > 6 ? "text-[2rem]" : "text-[2.75rem]", s.hot ? "text-accent-text" : "text-text")}>{s.n}</dd>
               <dt className="mt-2 text-[0.875rem] font-medium leading-tight text-muted">{s.label}</dt>
             </div>
           ))}
@@ -101,10 +214,7 @@ export function ShoppingList() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const text = query.trim().slice(0, 200);
-                  if (!text) return;
-                  void write((s) => s.put("shopping.item", newShoppingItem({ freeText: text }, "manual", Date.now())), `Added "${text}" as written.`);
-                  setQuery("");
+                  addTyped();
                 }}
               >
                 <label htmlFor={inputId} className="block text-[0.875rem] font-medium text-muted">
@@ -115,17 +225,17 @@ export function ShoppingList() {
                     id={inputId}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search products, or type anything"
+                    placeholder="Milk, eggs, bread"
                     autoComplete="off"
                     disabled={disabled}
                     className="min-h-11 min-w-0 flex-1 rounded-control border border-hairline bg-surface px-3 text-[1rem] text-text placeholder:text-muted"
                   />
                   <button
                     type="submit"
-                    disabled={disabled || !query.trim()}
+                    disabled={disabled || !entries.length}
                     className="min-h-11 shrink-0 rounded-control bg-accent px-4 text-[0.9375rem] font-medium text-accent-contrast hover:bg-[var(--chart-peri-2)] disabled:opacity-40"
                   >
-                    Add as written
+                    {entries.length > 1 ? `Add ${entries.length}` : "Add"}
                   </button>
                 </div>
               </form>
@@ -150,6 +260,11 @@ export function ShoppingList() {
                   ))}
                 </ul>
               )}
+              {query.trim() && (entries.length > 1 || entries.some((e) => "productId" in e)) && (
+                <button type="button" disabled={disabled} onClick={addAsWritten} className={textBtn}>
+                  Add &ldquo;{query.trim()}&rdquo; as written
+                </button>
+              )}
               <p role="status" aria-live="polite" className="mt-2 min-h-5 text-[0.8125rem] text-muted">{note || notice}</p>
               {error && <p role="alert" className="text-[0.875rem] font-semibold">{error}</p>}
             </div>
@@ -157,92 +272,88 @@ export function ShoppingList() {
             {open.length === 0 ? (
               <EmptyNote
                 title="Your list is empty"
-                body={bought.length ? "Everything is ticked off. Nice." : suggestions.length ? "Add what is running low below, or search above." : "Nothing is running low right now. Search above to add something."}
+                body={bought.length ? "Everything is ticked off. Nice." : runningLow.length ? "Add what is running low below, or search above." : "Nothing is running low right now. Search above to add something."}
               />
             ) : (
-              <ul className="divide-y divide-hairline">
-                {open.map((i) => (
-                  <li key={i.id} className="flex items-start gap-3 px-4 py-3">
-                    <button
-                      type="button"
-                      aria-label={`Mark ${itemTitle(i, ds)} as bought`}
-                      disabled={disabled}
-                      onClick={() => tick(i.id, "bought", `${itemTitle(i, ds)} marked as bought.`)}
-                      className={clsx(btn, "mt-0.5")}
-                    >
-                      <Check className="size-5 text-muted" aria-hidden />
-                    </button>
-                    <div className="min-w-0 flex-1 py-1">
-                      {i.productId ? (
-                        <Link href={productHref(i.productId)} className="hit-24-block text-[1rem] font-semibold leading-snug hover:underline">
-                          {itemTitle(i, ds)}
-                        </Link>
-                      ) : (
-                        <span className="block text-[1rem] font-semibold leading-snug">{itemTitle(i, ds)}</span>
-                      )}
-                      <span className="block text-[0.875rem] text-muted">
-                        {i.productId ? packLabel(i.productId, ds) : "Free text, not priced"}
-                      </span>
-                      {i.reason && <span className="mt-0.5 block text-[0.875rem] text-muted">{i.reason}</span>}
-                    </div>
-                    <div className="flex shrink-0 items-center">
-                      <button type="button" aria-label={`Fewer ${itemTitle(i, ds)}`} disabled={disabled || i.quantity <= 1} onClick={() => setQuantity(i.id, i.quantity - 1)} className={btn}>
-                        <Minus className="size-4" aria-hidden />
-                      </button>
-                      <span className="font-num w-7 text-center text-[1rem]" aria-label={`Quantity ${i.quantity}`}>{i.quantity}</span>
-                      <button type="button" aria-label={`More ${itemTitle(i, ds)}`} disabled={disabled} onClick={() => setQuantity(i.id, i.quantity + 1)} className={btn}>
-                        <Plus className="size-4" aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${itemTitle(i, ds)} from the list`}
-                        disabled={disabled}
-                        onClick={() => remove(i.id, itemTitle(i, ds))}
-                        className={clsx(btn, "ml-1 border-transparent")}
-                      >
-                        <X className="size-5 text-muted" aria-hidden />
-                      </button>
-                    </div>
-                  </li>
+              <>
+                <div className="border-b border-hairline p-4">
+                  <button type="button" onClick={() => setShopping(true)} className={clsx(primary, "w-full")}>Start shopping</button>
+                </div>
+                {aisles.map((g) => (
+                  <section key={g.id} aria-label={g.name} className="border-b border-hairline last:border-b-0">
+                    <h3 className="bg-surface-2 px-4 py-1.5 !font-sans text-[0.8125rem] !font-medium !tracking-normal !text-muted">{g.name}</h3>
+                    <ul className="divide-y divide-hairline">
+                      {g.items.map((i) => (
+                        <li key={i.id} className="flex items-center gap-3 px-4 py-2">
+                          <button
+                            type="button"
+                            aria-label={`Mark ${itemTitle(i, ds)} as bought`}
+                            disabled={disabled}
+                            onClick={() => tick(i.id, "bought", `${itemTitle(i, ds)} marked as bought.`)}
+                            className={btn}
+                          >
+                            <Check className="size-5 text-muted" aria-hidden />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            {i.productId ? (
+                              <Link href={productHref(i.productId)} className="hit-24-block text-[1rem] font-semibold leading-snug hover:underline">
+                                {itemTitle(i, ds)}
+                              </Link>
+                            ) : (
+                              <span className="block text-[1rem] font-semibold leading-snug">{itemTitle(i, ds)}</span>
+                            )}
+                            <span className="block text-[0.8125rem] text-muted">{i.productId ? packLabel(i.productId, ds) : "Not priced"}</span>
+                          </div>
+                          <div className="flex shrink-0 items-center">
+                            {i.quantity > 1 ? (
+                              <button type="button" aria-label={`Fewer ${itemTitle(i, ds)}`} disabled={disabled} onClick={() => setQuantity(i.id, i.quantity - 1)} className={plainBtn}>
+                                <Minus className="size-4" aria-hidden />
+                              </button>
+                            ) : (
+                              <button type="button" aria-label={`Remove ${itemTitle(i, ds)} from the list`} disabled={disabled} onClick={() => remove(i.id, itemTitle(i, ds))} className={plainBtn}>
+                                <Trash2 className="size-4" aria-hidden />
+                              </button>
+                            )}
+                            <span className="font-num w-6 text-center text-[1rem]" aria-label={`Quantity ${i.quantity}`}>{i.quantity}</span>
+                            <button type="button" aria-label={`More ${itemTitle(i, ds)}`} disabled={disabled} onClick={() => setQuantity(i.id, i.quantity + 1)} className={plainBtn}>
+                              <Plus className="size-4" aria-hidden />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </>
             )}
 
             {bought.length > 0 && (
               <div className="border-t border-hairline">
-                <p className="px-4 pt-3 text-[0.875rem] font-medium text-muted">Bought ({bought.length})</p>
-                <ul className="divide-y divide-hairline">
-                  {bought.map((i) => (
-                    <li key={i.id} className="flex items-center gap-3 px-4 py-2">
-                      <span className="min-w-0 flex-1 text-[0.9375rem] text-muted line-through">{itemTitle(i, ds)}</span>
-                      <button type="button" aria-label={`Put ${itemTitle(i, ds)} back on the list`} disabled={disabled} onClick={() => tick(i.id, "open", `${itemTitle(i, ds)} put back on the list.`)} className={btn}>
-                        <Undo2 className="size-4" aria-hidden />
-                      </button>
-                      <button type="button" aria-label={`Remove ${itemTitle(i, ds)} from the list`} disabled={disabled} onClick={() => remove(i.id, itemTitle(i, ds))} className={clsx(btn, "border-transparent")}>
-                        <X className="size-5 text-muted" aria-hidden />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <div className="flex items-center justify-between gap-3 px-4 pt-1">
+                  <p className="text-[0.875rem] font-medium text-muted">Bought ({bought.length})</p>
+                  <button type="button" disabled={disabled} onClick={() => void clearBought()} className={textBtn}>Clear bought</button>
+                </div>
+                {boughtRows}
               </div>
             )}
-            {suggestions.length > 0 && (
+            {runningLow.length > 0 && (
               <div className="border-t border-hairline">
-                <p className="px-4 pt-3 text-[0.875rem] font-medium text-muted">Running low ({suggestions.length})</p>
-                <ul className="divide-y divide-hairline">
-                  {suggestions.map((i) => (
-                    <li key={i.id} className="flex items-center gap-3 px-4 py-2">
-                      <button type="button" aria-label={`Add ${itemTitle(i, ds)} to the list`} disabled={disabled} onClick={() => addProduct(i.productId!, "replenishment", itemTitle(i, ds))} className={btn}>
-                        <Plus className="size-4" aria-hidden />
-                      </button>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[0.9375rem] font-medium">{itemTitle(i, ds)}</span>
-                        <span className="block text-[0.875rem] text-muted">{i.reason}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <div className="flex items-center justify-between gap-3 px-4 pt-1">
+                  <p className="text-[0.875rem] font-medium text-muted">Running low ({runningLow.length})</p>
+                  {runningLow.length > 1 && (
+                    <button type="button" disabled={disabled} onClick={() => void addAll(runningLow.map((i) => ({ productId: i.productId! })), "replenishment", `Added ${runningLow.length} items.`)} className={textBtn}>
+                      Add all
+                    </button>
+                  )}
+                </div>
+                {suggestionRows(runningLow)}
               </div>
+            )}
+            {comingUp.length > 0 && (
+              <details className="border-t border-hairline">
+                <summary className="flex min-h-11 cursor-pointer items-center px-4 text-[0.875rem] font-medium text-muted">Needed later ({comingUp.length})</summary>
+                {suggestionRows(comingUp)}
+              </details>
             )}
           </Panel>
         </Section>
@@ -250,7 +361,7 @@ export function ShoppingList() {
         <Section title="Where to buy" className="mt-9">
           {cmp.comparableCount === 0 ? (
             <Panel flush>
-              <EmptyNote title="Nothing to compare yet" body="Add products from the catalogue and Nooki will price the list at each store." />
+              <EmptyNote title="Nothing to compare yet" body="Add products you have bought before and Nooki will price them at each store." />
             </Panel>
           ) : cmp.stores.length === 0 ? (
             <Panel flush>
@@ -260,47 +371,49 @@ export function ShoppingList() {
             <Panel>
               {cmp.cheapestComplete ? (
                 <p className="mb-3 text-[1rem]">
-                  <span className="font-semibold">{cmp.cheapestComplete.retailerName}</span> is the cheapest store that lists everything:{" "}
+                  <span className="font-semibold">{cmp.cheapestComplete.retailerName}</span> is the cheapest store with a price for everything:{" "}
                   <span className="font-num">{formatSGD(cmp.cheapestComplete.total)}</span>
                   {cmp.storeSaving > 0 && cmp.dearestComplete && (
                     <>
-                      , <span className="font-num">{formatSGD(cmp.storeSaving)}</span> less than {cmp.dearestComplete.retailerName} (potential saving).
+                      , <span className="font-num">{formatSGD(cmp.storeSaving)}</span> less than {cmp.dearestComplete.retailerName}.
                     </>
                   )}
                   {cmp.storeSaving <= 0 && "."}
                 </p>
               ) : (
                 <p className="mb-3 text-[1rem]">
-                  No single store lists everything at a current price, so the chart compares the {cmp.commonCount} items every store lists
-                  {cmp.cheapestCommon && cmp.dearestCommon && cmp.commonSaving > 0 && (
+                  {fair && cmp.cheapestCommon && cmp.dearestCommon ? (
                     <>
-                      : <span className="font-semibold">{cmp.cheapestCommon.retailerName}</span> is cheapest,{" "}
-                      <span className="font-num">{formatSGD(cmp.commonSaving)}</span> less than {cmp.dearestCommon.retailerName} (potential saving)
+                      No store has a price for everything. On the {cmp.commonCount} items they all price, <span className="font-semibold">{cmp.cheapestCommon.retailerName}</span> is cheapest
+                      {cmp.commonSaving > 0 && <>, <span className="font-num">{formatSGD(cmp.commonSaving)}</span> less than {cmp.dearestCommon.retailerName}</>}.
                     </>
+                  ) : (
+                    <>Too few of these items have a price at every store to say which is cheapest overall. The best price for each item is below.</>
                   )}
-                  .
                 </p>
               )}
 
               {chartRows.length > 0 && <BasketCompare data={chartRows} />}
 
               <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
-                {cmp.stores.map((s) => (
+                {stores.map((s) => {
+                  const only = s.missing.filter((id) => !nowhere.has(id));
+                  return (
                   <li key={s.retailerId} className="py-2 text-[0.9375rem]">
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="font-semibold">{s.retailerName}</span>
                       <span className="font-num">{s.pricedCount > 0 ? formatSGD(s.total) : "n/a"}</span>
                     </div>
                     <p className="text-[0.875rem] text-muted">
-                      {s.complete
-                        ? "Lists every item"
-                        : `Missing ${s.missing.length} of ${cmp.comparableCount}: ${s.missing.map(name).join(", ")}`}
+                      {s.complete ? "Has a price for everything" : `${s.pricedCount} of ${cmp.comparableCount} items priced`}
+                      {only.length > 0 && `, not ${only.map(name).join(", ")}`}
                     </p>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
 
-              <h3 className="mt-5 text-[1.25rem] leading-tight">Split the shop</h3>
+              <h3 className="mt-5 text-[1.25rem] leading-tight">Best price for each item</h3>
               <ul className="mt-2 divide-y divide-hairline">
                 {cmp.split.map((l) => (
                   <li key={l.productId} className="flex items-start gap-3 py-2">
@@ -310,7 +423,7 @@ export function ShoppingList() {
                         {l.quantity > 1 && <span className="font-num font-normal text-muted"> × {l.quantity}</span>}
                       </span>
                       <span className="block text-[0.8125rem] text-muted">
-                        {storeName(l.retailerId)}, shelf price seen {l.observedAt ? formatRelative(l.observedAt, ds.now) : "date unknown"}
+                        {storeName(l.retailerId)}, seen {l.observedAt ? formatRelative(l.observedAt, ds.now) : "date unknown"}
                         {l.note ? `, ${l.note}` : ""}
                       </span>
                     </span>
@@ -319,17 +432,17 @@ export function ShoppingList() {
                 ))}
               </ul>
               {cmp.unpriced.length > 0 && (
-                <p className="mt-2 text-[0.875rem] text-muted">No current price at any store for {cmp.unpriced.map(name).join(", ")}.</p>
+                <p className="mt-2 text-[0.875rem] text-muted">No store price yet for {cmp.unpriced.map(name).join(", ")}.</p>
               )}
               {cmp.splitTotal != null && (
                 <p className="mt-3 text-[1rem]">
-                  Buying each item at its cheapest store comes to <span className="font-num font-semibold">{formatSGD(cmp.splitTotal)}</span>
+                  Bought at the best prices, these come to <span className="font-num font-semibold">{formatSGD(cmp.splitTotal)}</span>
                   {cmp.cheapestComplete && cmp.unpriced.length === 0 && (
                     <>
                       {cmp.splitSaving > 0 ? (
                         <>
                           , <span className="font-num text-accent-text">{formatSGD(cmp.splitSaving)}</span> less than{" "}
-                          <span className="font-num">{formatSGD(cmp.cheapestComplete.total)}</span> at {cmp.cheapestComplete.retailerName} alone. That is a potential saving; it needs{" "}
+                          <span className="font-num">{formatSGD(cmp.cheapestComplete.total)}</span> at {cmp.cheapestComplete.retailerName} alone, but it takes{" "}
                           {new Set(cmp.split.map((l) => l.retailerId)).size} stops.
                         </>
                       ) : (
@@ -341,8 +454,8 @@ export function ShoppingList() {
                 </p>
               )}
               <p className="mt-2 text-[0.8125rem] text-muted">
-                Shelf prices from store websites or entered by you, after current offers{oldest ? `, oldest seen ${formatRelative(oldest, ds.now)}` : ""}. Not what you paid.
-                {cmp.freeTextCount > 0 && ` ${cmp.freeTextCount} free-text ${cmp.freeTextCount === 1 ? "item is" : "items are"} not priced.`}
+                Store website prices or ones you entered, after any current offer{oldest ? `, the oldest seen ${formatRelative(oldest, ds.now)}` : ""}.
+                {cmp.freeTextCount > 0 && ` ${cmp.freeTextCount} ${cmp.freeTextCount === 1 ? "item" : "items"} you typed in ${cmp.freeTextCount === 1 ? "has" : "have"} no price.`}
               </p>
             </Panel>
           )}

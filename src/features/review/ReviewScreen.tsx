@@ -33,7 +33,7 @@ function ReceiptReview({ id }: { id: string }) {
   if (!receipt) {
     return (
       <>
-        <ScreenHeader title="Review a receipt" />
+        <ScreenHeader title="Check a receipt" />
         <Panel flush className="max-w-xl">
           <EmptyNote title="We could not find that receipt" body="The link may be old, or the receipt was removed. Go back to your receipts to pick another." action={{ href: "/capture", label: "Back to receipts" }} />
         </Panel>
@@ -69,7 +69,7 @@ function ReceiptReview({ id }: { id: string }) {
   return (
     <>
       <ScreenHeader
-        title="Review a receipt"
+        title="Check a receipt"
         subline={
           <>
             {store_}{receipt.receiptNumber ? `, ${receipt.receiptNumber}` : ""}, {STATUS_LABEL[receipt.status].toLowerCase()},{" "}
@@ -78,7 +78,7 @@ function ReceiptReview({ id }: { id: string }) {
         }
       />
       <ScreenGrid>
-        <Section title={receipt.captureChannel === "manual_entry" ? "Entered by hand" : "As read"}>
+        <Section title={receipt.captureChannel === "manual_entry" ? "Entered by hand" : "What Nooki read"}>
           <AsExtractedPanel receipt={receipt} original={original} photos={<ReceiptPhotos pages={receipt.pages ?? []} store={store} />} />
         </Section>
 

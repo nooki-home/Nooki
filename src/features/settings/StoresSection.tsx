@@ -39,7 +39,7 @@ export function StoresSection() {
     <Section id="stores" title="Stores Nooki checks">
       <Panel flush>
         <p className="px-4 pb-3 pt-4 text-[0.9375rem] text-muted">
-          Each night Nooki reads the public product pages of the products you star, slowly, and honours each store&apos;s robots.txt. It never gets around a site that blocks it.
+          Every night Nooki looks up prices for the products you star. If a store blocks it, Nooki stops and says so here.
         </p>
         {w.readOnly && <ReadOnlyNote className="px-4 pb-3" />}
         {unsaved && !w.readOnly && (
@@ -68,11 +68,17 @@ export function StoresSection() {
                       {s.robots && <p>{s.robots}</p>}
                       {s.failures && <p>{s.failures}</p>}
                       {s.disabledReason && <p>{s.disabledReason}</p>}
-                      <p>{s.termsReviewed ?? "Terms not reviewed yet."}</p>
-                      {s.termsNotes && <p>{s.termsNotes}</p>}
+                      {!s.termsReviewed && <p>Terms not reviewed yet.</p>}
                     </>
                   }
                 >
+                  {(s.termsReviewed || s.termsNotes) && (
+                    <details className="text-[0.875rem] text-muted">
+                      <summary className="flex min-h-11 cursor-pointer items-center underline underline-offset-2 sm:min-h-8">Terms and limits</summary>
+                      {s.termsReviewed && <p>{s.termsReviewed}</p>}
+                      {s.termsNotes && <p>{s.termsNotes}</p>}
+                    </details>
+                  )}
                   {askTerms === s.retailerId && (
                     <div role="group" aria-label={`Confirm ${s.name} terms`} className="mt-2 border-l-2 border-accent-text pl-2">
                       <p className="text-[0.9375rem] text-text">

@@ -6,7 +6,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Home", icon: Home },
   { href: "/groceries", label: "Groceries", icon: ShoppingBasket },
   { href: "/appliances", label: "Appliances", icon: Refrigerator },
-  { href: "/shop", label: "Shop", icon: ListChecks },
+  { href: "/shop", label: "List", icon: ListChecks },
   { href: "/insights", label: "Insights", icon: LineChart },
 ];
 

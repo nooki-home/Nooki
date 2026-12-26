@@ -5,7 +5,7 @@ import { useDataset } from "@/components/data/StoreProvider";
 import { formatDate, formatSGD } from "@/lib/format";
 import { assetName, warrantyState } from "@/lib/appliances";
 import { retailerName } from "@/lib/view/names";
-import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
+import { EmptyNote, Fold, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
 import { AssetUpkeep, Warranties } from "./AssetUpkeep";
 import { AssetDocuments } from "./AssetDocuments";
 import { AssetForm } from "./AssetForm";
@@ -17,9 +17,9 @@ export function AssetDetailScreen({ id }: { id: string }) {
   if (!a) {
     return (
       <ScreenGrid>
-        <ScreenHeader title="Asset not found" />
+        <ScreenHeader title="Appliance not found" />
         <div className="lg:col-span-2">
-          <Panel flush><EmptyNote title="That asset is not in the register" body="The link may be old, or the asset was removed." action={{ href: "/appliances/assets", label: "Back to the register" }} /></Panel>
+          <Panel flush><EmptyNote title="We could not find that appliance" body="The link may be old, or it was removed." action={{ href: "/appliances", label: "All appliances" }} /></Panel>
         </div>
       </ScreenGrid>
     );
@@ -32,14 +32,19 @@ export function AssetDetailScreen({ id }: { id: string }) {
     ["Bought", a.purchasedOn ? `${formatDate(a.purchasedOn)}${a.retailerId ? `, ${retailerName(ds, a.retailerId)}` : ""}` : "Not recorded"],
     ["Price paid", a.purchasePrice === undefined ? "Not recorded" : a.purchasePrice === 0 ? "On another record" : <span key="p" className="font-num">{formatSGD(a.purchasePrice)}</span>],
     ["Installed", a.installedOn ? formatDate(a.installedOn) : "Not recorded"],
-    ["Status", a.status === "active" ? "Active" : a.status === "sold" ? "Sold" : "Disposed"],
+    ["Status", a.status === "active" ? "In use" : a.status === "sold" ? "Sold" : "Disposed of"],
   ];
 
   return (
     <ScreenGrid>
       <ScreenHeader title={assetName(a)} subline={<>{a.brand} {a.modelNumber}. <span className="text-text">{w.text}</span></>}>
-        <p className="text-[0.9375rem]"><Link href="/appliances/assets" className="hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em]">Asset register</Link></p>
+        <p className="text-[0.9375rem]"><Link href="/appliances" className="hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em]">All appliances</Link></p>
       </ScreenHeader>
+
+      {/* What needs doing and who to call come before the reference facts. */}
+      <AssetUpkeep asset={a} />
+
+      <Warranties asset={a} />
 
       <Section title="Details">
         <Panel flush>
@@ -55,17 +60,15 @@ export function AssetDetailScreen({ id }: { id: string }) {
         {a.notes && <p className="mt-2 text-[0.9375rem] text-muted">{a.notes}</p>}
       </Section>
 
-      <Warranties asset={a} />
-
-      <AssetUpkeep asset={a} />
-
       <AssetDocuments asset={a} />
 
-      <Section title="Edit details">
+      <div className="mt-9 lg:col-span-2 lg:mt-0">
+        <Fold title="Edit or delete this appliance">
         {/* Keyed: a change from another device redraws the fields. */}
         <AssetForm key={JSON.stringify([a.nickname, a.brand, a.modelNumber, a.room, a.serialNumber, a.status, a.purchasePrice])} asset={a} />
         <DeleteAsset id={a.id} />
-      </Section>
+        </Fold>
+      </div>
     </ScreenGrid>
   );
 }

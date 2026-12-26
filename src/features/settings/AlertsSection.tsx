@@ -16,10 +16,10 @@ import {
 import { useSettingsWrite } from "./useSettingsWrite";
 
 const PARAM_FIELD: Partial<Record<NotificationEventType, { key: keyof AlertParamsInput; label: string; min: number; max: number }>> = {
-  price_drop: { key: "dropPct", label: "Percent below your usual price, for starred products without their own (1 to 90)", min: 1, max: 90 },
-  running_out: { key: "runningOutDays", label: "Days before the estimated date (0 to 14)", min: 0, max: 14 },
-  warranty_expiry: { key: "warrantyDays", label: "Days before the warranty ends (0 to 365)", min: 0, max: 365 },
-  maintenance_due: { key: "maintenanceDays", label: "Days before, for reminders without their own lead (0 to 365)", min: 0, max: 365 },
+  price_drop: { key: "dropPct", label: "Price drop: how far below your usual price, in % (1 to 90)", min: 1, max: 90 },
+  running_out: { key: "runningOutDays", label: "Running low: days ahead (0 to 14)", min: 0, max: 14 },
+  warranty_expiry: { key: "warrantyDays", label: "Warranty ending: days ahead (0 to 365)", min: 0, max: 365 },
+  maintenance_due: { key: "maintenanceDays", label: "Maintenance due: days ahead, unless the reminder sets its own (0 to 365)", min: 0, max: 365 },
 };
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -69,7 +69,7 @@ export function AlertsSection() {
     <Section id="alerts" title="Alerts">
       <Panel flush>
         <p className="px-4 pb-3 pt-4 text-[0.9375rem] text-muted">
-          Alerts go to your Telegram chat with the Nooki bot and to the inbox on Insights. They are checked once a day at 08:17, and on Sundays also at 18:43.
+          Alerts go to Telegram and to the inbox on Insights. Nooki checks daily at 08:17, and again on Sundays at 18:43.
         </p>
         {sw.readOnly && <ReadOnlyNote className="px-4 pb-3" />}
         {unsaved && !sw.readOnly && <p className="px-4 pb-3 text-[0.875rem] text-muted">Not saved yet: these are the defaults the alerts job uses until you change something.</p>}
@@ -78,7 +78,7 @@ export function AlertsSection() {
           <li>
             <Switch
               label="Send to Telegram"
-              description="Off keeps alerts in the Nooki inbox only."
+              description="When off, alerts stay in the Nooki inbox."
               checked={base.telegramEnabled}
               disabled={sw.readOnly || sw.busy}
               onChange={(on) => sw.run(put({ ...base, telegramEnabled: on }), `Telegram ${on ? "on" : "off"}.`)}
@@ -105,7 +105,7 @@ export function AlertsSection() {
             return (
               <div key={f.key} className="mt-3">
                 <label htmlFor={`alert-${f.key}`} className="block text-[0.9375rem] text-muted">
-                  {ev.title}: {f.label}
+                  {f.label}
                 </label>
                 <input id={`alert-${f.key}`} type="number" inputMode="numeric" min={f.min} max={f.max} step={1} value={input[f.key]} onChange={set(f.key)} aria-invalid={bad === f.key ? true : undefined} disabled={disabled} className={`${inputClass} max-w-40 font-num`} />
               </div>
@@ -114,7 +114,7 @@ export function AlertsSection() {
 
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="alert-digestDow" className="block text-[0.9375rem] text-muted">Weekly digest day</label>
+              <label htmlFor="alert-digestDow" className="block text-[0.9375rem] text-muted">Weekly summary day</label>
               <select id="alert-digestDow" value={input.digestDow} onChange={set("digestDow")} aria-invalid={bad === "digestDow" ? true : undefined} disabled={disabled} className={inputClass}>
                 {[0, 1, 2, 3, 4, 5, 6].map((d) => <option key={d} value={String(d)}>{dayName(d)}</option>)}
               </select>
@@ -143,7 +143,7 @@ export function AlertsSection() {
             {warning ? (
               <p className="mt-2 border-l-2 border-negative pl-2 text-[0.9375rem] font-medium text-text">{warning}</p>
             ) : (
-              <p className="mt-1.5 text-[0.875rem] text-muted">No alerts are sent in this window. Set both to the same time for none.</p>
+              <p className="mt-1.5 text-[0.875rem] text-muted">Nothing is sent between these times. Set both the same to turn quiet hours off.</p>
             )}
           </div>
 

@@ -44,7 +44,7 @@ export function ApplianceActions({ appliance: a }: { appliance: Appliance }) {
         await save(store, "shortlist", { ...s, status: "decided", decidedProductId: a.id });
       }
       setConfirmBought(false);
-      return "Added to the asset register. Add the serial number and warranty there.";
+      return "Added to your appliances. Add the serial number and warranty there.";
     });
 
   return (
@@ -67,9 +67,9 @@ export function ApplianceActions({ appliance: a }: { appliance: Appliance }) {
         <button type="button" disabled={w.readOnly || w.busy} className={primaryBtn} onClick={() => setConfirmBought(true)}>Mark as bought</button>
       ) : (
         <div role="group" aria-label="Confirm purchase" className="border-t border-hairline pt-3">
-          <p className="text-[0.9375rem]">Record {title} as bought today? It goes into the asset register and any shortlist holding it is closed.</p>
+          <p className="text-[0.9375rem]">Record {title} as bought today? It joins your appliances and any shortlist holding it is closed.</p>
           <div className="mt-2 flex flex-wrap gap-3">
-            <button type="button" disabled={w.busy} className={primaryBtn} onClick={() => void bought()}>Yes, add to asset register</button>
+            <button type="button" disabled={w.busy} className={primaryBtn} onClick={() => void bought()}>Yes, add it</button>
             <button type="button" className={secondaryBtn} onClick={() => setConfirmBought(false)}>Not yet</button>
           </div>
         </div>

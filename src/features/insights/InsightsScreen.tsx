@@ -12,10 +12,11 @@ import { monthlySpendByCategory, potentialVsRealisedSavings, reviewQueue, rising
 import { monthName } from "@/core/dates";
 import type { Dataset } from "@/core/domain/dataset";
 import type { SavingsEntry } from "@/core/domain/types";
-import { formatDate, formatRelative, formatSGD } from "@/lib/format";
-import { KIND_LABEL, SPEND_GROUPS, quietWords, thresholdWords } from "@/lib/insights";
+import { formatDate, formatSGD, readableDates } from "@/lib/format";
+import { plainDetail } from "@/lib/capture";
+import { KIND_LABEL, SPEND_GROUPS } from "@/lib/insights";
 import { appRoute } from "@/lib/view/deepLink";
-import { productName, quantityLabel, retailerName } from "@/lib/view/names";
+import { amountBought, productName, retailerName } from "@/lib/view/names";
 import { groceriesMonthToDate } from "@/lib/view/spend";
 import { Panel, ScreenGrid, ScreenHeader, Section, EmptyNote } from "@/components/layout/Screen";
 import { SpendPanel } from "@/components/insights/SpendPanel";
@@ -27,18 +28,14 @@ const timeOf = (iso: string) =>
 
 /* ---------- pieces ---------- */
 
-function SavingsList({ ds, entries, kind }: { ds: Dataset; entries: SavingsEntry[]; kind: "potential" | "realised" }) {
-  const receiptDate = (e: SavingsEntry) => ds.purchases.flatMap((p) => p.lines.map((l) => ({ p, l }))).find((x) => x.l.id === e.purchaseLineId);
-  if (entries.length === 0) {
-    return <p className="px-4 py-4 text-[0.9375rem] text-muted">{kind === "realised" ? "None yet. A saving counts once a receipt shows you paid less." : "No cheaper prices right now."}</p>;
-  }
+function SavingsList({ ds, entries }: { ds: Dataset; entries: SavingsEntry[] }) {
+  if (entries.length === 0) return <p className="px-4 py-4 text-[0.9375rem] text-muted">None yet. A saving counts once a receipt shows you paid less.</p>;
+  const lines = ds.purchases.flatMap((p) => p.lines.map((l) => ({ p, l })));
   return (
     <ul className="divide-y divide-hairline">
       {entries.slice(0, 5).map((e) => {
-        const usual = e.baselineUnitPrice * e.baseQuantity;
-        const other = e.compareUnitPrice * e.baseQuantity;
-        const evidence = kind === "realised" ? receiptDate(e) : undefined;
-        const obs = kind === "potential" ? ds.observations.find((o) => o.id === e.priceObservationId) : undefined;
+        const p = lines.find((x) => x.l.id === e.purchaseLineId)?.p;
+        const where = p && `${retailerName(ds, p.retailerId)}, ${formatDate(p.purchasedAt)}`;
         return (
           <li key={e.id} className="px-4 py-3">
             <div className="flex items-baseline justify-between gap-3">
@@ -48,28 +45,15 @@ function SavingsList({ ds, entries, kind }: { ds: Dataset; entries: SavingsEntry
               <span className="font-num shrink-0 text-[1rem] text-text">{formatSGD(e.amount)}</span>
             </div>
             <p className="mt-0.5 text-[0.875rem] text-muted">
-              {kind === "realised" ? "Paid" : "Shelf price"} <span className="font-num text-text">{formatSGD(other)}</span> for {quantityLabel(ds, e.productId, e.baseQuantity) || "the same amount"} vs your usual{" "}
-              <span className="font-num text-text">{formatSGD(usual)}</span>
+              Paid <span className="font-num text-text">{formatSGD(e.compareUnitPrice * e.baseQuantity)}</span> for {amountBought(ds, e.productId, e.baseQuantity)}, usually{" "}
+              <span className="font-num text-text">{formatSGD(e.baselineUnitPrice * e.baseQuantity)}</span>
             </p>
-            <p className="mt-0.5 text-[0.8125rem] text-muted">
-              {evidence ? (
-                evidence.p.receiptId ? (
-                  <>
-                    Receipt:{" "}
-                    <Link href={receiptHref(evidence.p.receiptId)} className="hit-24 text-text underline underline-offset-2">
-                      {retailerName(ds, evidence.p.retailerId)}, {formatDate(evidence.p.purchasedAt)}
-                    </Link>
-                  </>
-                ) : (
-                  <>Entered by hand: {retailerName(ds, evidence.p.retailerId)}, {formatDate(evidence.p.purchasedAt)}</>
-                )
-              ) : obs ? (
-                <>
-                  {retailerName(ds, obs.retailerId)}, seen {formatRelative(obs.observedAt, ds.now)}
-                </>
-              ) : null}
-              {e.attributedToAlert && <>, after a price-drop alert</>}
-            </p>
+            {p && where && (
+              <p className="mt-0.5 text-[0.8125rem] text-muted">
+                {p.receiptId ? <>Receipt: <Link href={receiptHref(p.receiptId)} className="hit-24 text-text underline underline-offset-2">{where}</Link></> : <>Entered by hand: {where}</>}
+                {e.attributedToAlert && <>, after a price-drop alert</>}
+              </p>
+            )}
           </li>
         );
       })}
@@ -79,7 +63,7 @@ function SavingsList({ ds, entries, kind }: { ds: Dataset; entries: SavingsEntry
 
 const Figure = ({ n, label, note, accent }: { n: string; label: string; note?: string; accent?: boolean }) => (
   <div className="px-3 py-3 sm:px-5 sm:py-4">
-    <span className={clsx("font-display block text-[2rem] leading-none tracking-[-0.02em] sm:text-[2.25rem]", accent ? "text-accent-text" : "text-text")}>{n}</span>
+    <span className={clsx("font-display block leading-none tracking-[-0.02em] sm:text-[2.25rem]", n.length > 8 ? "text-[1.1875rem]" : "text-[1.4375rem]", accent ? "text-accent-text" : "text-text")}>{n}</span>
     <span className="mt-2 block text-[0.875rem] font-medium leading-tight text-muted">{label}</span>
     {note && <span className="mt-0.5 block text-[0.8125rem] leading-tight text-muted">{note}</span>}
   </div>
@@ -135,42 +119,40 @@ function Insights() {
   const stores = spendByRetailer(ds);
   const topSpend = stores[0]?.spend ?? 0;
   const savings = potentialVsRealisedSavings(ds);
+  const saved = savings.realised.entries;
   const rising = risingPrices(ds);
   const pending = reviewQueue(ds).actionCount;
 
-  const alerts: AlertItem[] = [...ds.notifications]
+  // A night when a store could not be read is for Settings (Stores Nooki checks), not for this inbox.
+  const alerts: AlertItem[] = ds.notifications
+    .filter((n) => n.eventType !== "scraper_alert")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((n) => {
       const d = n.deliveries[0];
       return {
         id: n.id,
-        title: n.title,
-        body: n.body,
+        title: readableDates(n.title),
+        body: readableDates(plainDetail(n.body)),
         kind: kindLabel(KIND_LABEL, n.eventType),
-        channel: d ? "Telegram" : "In-app",
-        delivery: d && d.status !== "sent" ? (d.status === "failed" ? "not delivered" : d.status) : undefined,
+        delivery: d && d.status !== "sent" ? (d.status === "failed" ? "not sent to Telegram" : `Telegram: ${d.status}`) : undefined,
         when: `${formatDate(n.createdAt)}, ${timeOf(n.createdAt)}`,
         href: safeLink(n.deepLink ? appRoute(n.deepLink) : undefined),
         unread: !n.readAt,
       };
     });
-  const channel = ds.notificationChannels.find((c) => c.kind === "telegram");
-  const prefs = ds.notificationPreferences.filter((p) => p.enabled);
-  const off = ds.notificationPreferences.filter((p) => !p.enabled);
 
   const period = `${formatDate(savings.periodStart)} to ${formatDate(savings.periodEnd)}`;
   return (
     <ScreenGrid>
       <ScreenHeader title="Insights" subline={`Spending, savings and alerts, up to ${formatDate(ds.today)}.`}>
-        <div className="sheet grid grid-cols-2 divide-hairline max-lg:[&>*:nth-child(n+3)]:border-t max-lg:[&>*:nth-child(n+3)]:border-hairline max-lg:[&>*:nth-child(even)]:border-l max-lg:[&>*:nth-child(even)]:border-hairline lg:grid-cols-4 lg:divide-x">
+        <div className="sheet grid grid-cols-3 divide-x divide-hairline">
           <Figure n={formatSGD(spend.spend)} label={`Groceries in ${monthName(spend.month)}`} note="month so far" />
           <Figure
             n={last ? formatSGD(Math.abs(delta)) : "n/a"}
-            label={last ? `${delta < 0 ? "Under" : "Over"} the same days of ${monthName(last.month)}` : "Last month"}
-            note={last ? `${monthName(last.month)} was ${formatSGD(last.full)} in full` : undefined}
+            label={last ? `${delta < 0 ? "Less" : "More"} than the same days in ${monthName(last.month)}` : "Last month"}
+            note={last ? `${monthName(last.month)} came to ${formatSGD(last.full)}` : undefined}
           />
-          <Figure n={formatSGD(savings.potential.total)} label="Potential savings" note="if you buy at today’s prices" accent />
-          <Figure n={formatSGD(savings.realised.total)} label="Realised savings" note="proven by receipts" />
+          <Figure n={formatSGD(savings.realised.total)} label="Saved" note="against your usual prices" accent />
         </div>
       </ScreenHeader>
 
@@ -187,7 +169,7 @@ function Insights() {
           summary={
             <>
               <span className="font-num text-text">{formatSGD(spend.spend)}</span> on groceries so far in {monthName(spend.month)}
-              {pending > 0 && <span className="text-muted">; {pending} {pending === 1 ? "receipt is" : "receipts are"} waiting for a check and not counted</span>}.
+              {pending > 0 && <span className="text-muted">; {pending} {pending === 1 ? "receipt is" : "receipts are"} still to check, so not counted</span>}.
             </>
           }
         />
@@ -220,33 +202,18 @@ function Insights() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[0.8125rem] text-muted">All checked receipts to date, plus appliance purchases.</p>
+          <p className="mt-3 text-[0.8125rem] text-muted">Everything so far: checked receipts and appliances.</p>
         </Panel>
         )}
       </Section>
 
-      <Section id="savings" className="lg:col-span-2" title="Savings">
-        <p className="mb-3 max-w-[60ch] text-[1rem] text-muted">
-          Potential is a cheaper price on the shelf today; it only becomes realised when a later receipt shows you paid it. The two are never added together.
-        </p>
-        <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
-          {(["potential", "realised"] as const).map((k) => {
-            const grp = savings[k];
-            return (
-              <div key={k} className="sheet flex flex-col">
-                <div className="flex items-baseline justify-between gap-3 border-b border-hairline px-4 py-3">
-                  <h3 className="text-[1.25rem]">{k === "potential" ? "Potential savings" : "Realised savings"}</h3>
-                  <span className={clsx("font-display text-[1.75rem] leading-none", k === "potential" ? "text-accent-text" : "text-text")}>{formatSGD(grp.total)}</span>
-                </div>
-                <p className="px-4 pt-2 text-[0.8125rem] text-muted">
-                  {k === "potential" ? "Not yet saved. Based on today’s best shelf price." : `Saved on receipts, ${period}.`} {grp.entries.length} {grp.entries.length === 1 ? "item" : "items"}
-                  {grp.entries.length > 5 && ", top 5 shown"}.
-                </p>
-                <SavingsList ds={ds} entries={grp.entries} kind={k} />
-              </div>
-            );
-          })}
-        </div>
+      <Section id="savings" title="Savings">
+        <Panel flush>
+          <p className="border-b border-hairline px-4 py-3 text-[0.875rem] text-muted">
+            What you paid below your usual price, {period}. {saved.length} {saved.length === 1 ? "item" : "items"}{saved.length > 5 && ", top 5 shown"}.
+          </p>
+          <SavingsList ds={ds} entries={saved} />
+        </Panel>
       </Section>
 
       <Section title="Prices going up">
@@ -265,7 +232,7 @@ function Insights() {
                         <span className="font-num text-text">{formatSGD(r.prior.displayValue)}</span>
                       </span>
                       <span className="block text-[0.8125rem] text-muted">
-                        Last 75 days ({r.nRecent} buys) vs before ({r.nPrior} buys)
+                        Bought {r.nRecent} times lately, {r.nPrior} before that
                       </span>
                     </span>
                     <span className="font-num shrink-0 text-[1rem] font-semibold text-text">+{(r.pctChange * 100).toFixed(1)}%</span>
@@ -275,40 +242,11 @@ function Insights() {
             </ul>
           )}
         </Panel>
-        <p className="mt-2.5 text-[0.8125rem] text-muted">What you paid, not shelf prices: the last 75 days against everything you paid before, for items bought at least twice in each.</p>
+        <p className="mt-2.5 text-[0.8125rem] text-muted">What you paid in the last 75 days against what you paid before that.</p>
       </Section>
 
-      <Section id="alerts" className="lg:col-span-2" title="Alerts">
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-start lg:gap-10">
-          <AlertsInbox items={alerts} onRead={(ids) => void markRead(ids)} readOnly={mode === "sample" || !store} error={readError} />
-          <Panel>
-            <h3 className="text-[1.25rem]">Telegram</h3>
-            {channel ? (
-              <p className="mt-1 text-[0.9375rem]">
-                <span className="font-semibold text-text">{channel.displayName}</span>
-                <span className="block text-muted">
-                  {channel.enabled ? "Connected" : "Switched off"}
-                  {channel.verifiedAt && <>, linked {formatDate(channel.verifiedAt)}</>}
-                </span>
-              </p>
-            ) : (
-              <p className="mt-1 text-[0.9375rem] text-muted">Not connected. Alerts stay in this inbox.</p>
-            )}
-            <h3 className="mt-4 text-[1rem]">You are told about</h3>
-            <ul className="mt-1 space-y-1.5 text-[0.9375rem]">
-              {prefs.map((p) => (
-                <li key={p.eventType}>{thresholdWords(p) ?? kindLabel(KIND_LABEL, p.eventType)}</li>
-              ))}
-            </ul>
-            {off.length > 0 && (
-              <p className="mt-3 text-[0.8125rem] text-muted">Switched off: {off.map((p) => kindLabel(KIND_LABEL, p.eventType).toLowerCase()).join(", ")}.</p>
-            )}
-            {prefs[0] && <p className="mt-2 text-[0.8125rem] text-muted">{quietWords(prefs[0])}</p>}
-            <Link href="/settings" className="mt-3 inline-flex min-h-11 items-center text-[0.9375rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em]">
-              Change alert settings
-            </Link>
-          </Panel>
-        </div>
+      <Section id="alerts" className="lg:col-span-2" title="Alerts" action={{ href: "/settings", label: "Alert settings" }}>
+        <AlertsInbox items={alerts} onRead={(ids) => void markRead(ids)} readOnly={mode === "sample" || !store} error={readError} />
       </Section>
     </ScreenGrid>
   );

@@ -18,6 +18,7 @@ test("star a product, save a FairPrice link and refuse another site's", async ({
   await expect.poll(() => paths(fake, /^stars\//)).toEqual([`stars/${milk.id}.json`]);
 
   await page.getByRole("link", { name: milk.name }).first().click();
+  await page.getByText("Store pages", { exact: true }).click();
   const link = page.getByLabel("Paste a FairPrice, RedMart or Sheng Siong product link");
   await link.fill("https://www.example.com/product/meiji-milk");
   await page.getByRole("button", { name: "Save link" }).click();
@@ -37,6 +38,7 @@ test("enter a shelf price by hand with a price-tag photo", async ({ page, fake }
   await connect(page);
 
   await page.goto(`groceries/product/?id=${milk.id}`);
+  await page.getByText("Prices you entered", { exact: true }).click();
   await page.getByLabel("Store", { exact: true }).selectOption("fairprice");
   await page.getByLabel("Price for one pack (2 L), S$").fill("6.45");
   await page.getByLabel("Photo of the price tag").setInputFiles(PHOTO);

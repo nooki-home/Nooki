@@ -1,7 +1,7 @@
-import { AppliancesScreen } from "@/features/appliances/AppliancesScreen";
+import { AssetsScreen } from "@/features/appliances/AssetsScreen";
 
 export const metadata = { title: "Appliances" };
 
 export default function AppliancesPage() {
-  return <AppliancesScreen />;
+  return <AssetsScreen />;
 }

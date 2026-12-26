@@ -44,7 +44,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { ready, mode } = useAppData();
 
-  // Screens appear after the store opens, so a link to a section (/capture/#manual) scrolls once they do.
+  // Screens appear after the store opens, so a link to a section (/settings/#sync) scrolls once they do.
   useEffect(() => {
     if (ready && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
   }, [ready]);

@@ -1,13 +1,13 @@
-import type { ApprovalRuleId, ReceiptStatus } from "@/core/domain/types";
+import type { ApprovalRuleId, ExtractedLine, ReceiptStatus } from "@/core/domain/types";
 
 /** Pure helpers for receipt capture and review (CAP-*, EXT-02, REV-03). No dataset access here. */
 
 export const STATUS_LABEL: Record<ReceiptStatus, string> = {
   auto_approved: "Auto-approved",
   approved: "Approved",
-  needs_review: "Needs review",
+  needs_review: "To check",
   processing: "Being read",
-  duplicate: "Duplicate set aside",
+  duplicate: "Duplicate",
   rejected: "Rejected",
 };
 
@@ -21,11 +21,24 @@ export const STATUS_TONE: Record<ReceiptStatus, "neutral" | "positive" | "warnin
 };
 
 export const RULE_LABEL: Record<ApprovalRuleId, string> = {
-  R1_total_reconciles: "Lines add up to the printed total (within S$0.01)",
+  R1_total_reconciles: "Lines add up to the printed total",
   R2_retailer_and_date: "Store and date found",
   R3_not_duplicate: "Not a duplicate of another receipt",
   R4_all_lines_matched: "Every line matched to a product",
 };
+
+/** A check's saved detail in plain words. The receipt job writes the terse form, so this is done on screen. */
+export function plainDetail(detail: string): string {
+  const sum = /^(?:Computed|Lines sum) (S\$[\d,.]+) vs printed (S\$[\d,.]+) \(diff (S\$[\d,.]+)\)$/.exec(detail);
+  if (sum) return sum[1] === sum[2] ? `Lines and printed total are both ${sum[1]}` : `Lines add up to ${sum[1]}, the receipt says ${sum[2]} (${sum[3]} apart)`;
+  const missing = /^Missing (.+)$/.exec(detail);
+  if (missing) return `No ${missing[1].replace("retailer", "store").replace(" and ", " or ")} found`;
+  const lines = /^Unmatched line\(s\): (.+)$/.exec(detail);
+  if (lines) return `${/[,and]/.test(lines[1]) ? "Lines" : "Line"} ${lines[1]} not matched to a product`;
+  const count = /^(\d+) product lines have no matched product$/.exec(detail);
+  if (count) return `${count[1]} ${count[1] === "1" ? "item" : "items"} not matched to a product`;
+  return detail;
+}
 
 /** Smallest unit of money: avoid float drift when summing. */
 export const cents = (n: number) => Math.round(n * 100);
@@ -108,3 +121,7 @@ export const CHANNEL_LABEL: Record<string, string> = {
 };
 
 export type SampleOutcome = "auto" | "review" | "duplicate";
+
+/** The reader was unsure of some part of the line. */
+export const isLowConfidence = (l: Pick<ExtractedLine, "confidence">): boolean =>
+  Math.min(l.confidence.description, l.confidence.quantity, l.confidence.unitPrice, l.confidence.amount) < 0.8;

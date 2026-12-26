@@ -36,7 +36,8 @@ Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`); never hard
 
 ## Colour use
 - Periwinkle fill (`bg-accent text-accent-contrast`): the one primary action per view, the capture button, the winning bar in a comparison.
-- Deep periwinkle text (`text-accent-text`): only short state labels ("Good time to buy", "−14% vs usual", "2 days overdue"). Everything else ink.
+- Deep periwinkle text (`text-accent-text`): only short state labels ("Good time to buy", "−14% vs usual"). Good news and plain state only. Everything else ink.
+- Amber text (`text-warning`): needs attention, never good news: "2 days overdue", "Price rising", "To check", "Hard to read". Red (`text-negative`) is for errors and sums that do not add up. The words always say it too.
 - Charts: one series argues in periwinkle; others are ink tints or lighter periwinkle; 1px solid gridlines; axes in S$; series named in words (legend or direct labels), never colour alone; tooltips show price and store.
 
 ## Controls
@@ -49,8 +50,17 @@ Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`); never hard
 - No middle-dot separators (use commas or separate lines), no emoji, no eyebrow labels above headings, no decorative status dots.
 - Data is sample data: say "Prototype with sample …" once per screen header.
 
+## Folding and removing
+- `Fold`: a "+" heading that opens in place, for forms and reference facts that are not needed on most visits (add, edit, manage, advanced). Never fold something that needs action; open it instead.
+- `RemoveButton`: every remove without an undo asks once, in place ("Yes, remove", "Keep").
+- On a phone, filters fold behind one button so the first results show on the first screen.
+
+## Words
+- Say what the person would say: "appliance", not "asset"; "to check", not "needs review"; "running low" everywhere; "less than", not "vs" in sentences. Dates always read "26 Nov 2026".
+- Saved records keep their terse text; `plainDetail` and `readableDates` turn it into plain words on screen.
+
 ## Shell
-- Phone: sticky top bar (wordmark + tagline, Appliances and Household icons) and the owner-pinned floating glass tab bar: Home, Groceries, Capture (raised periwinkle centre), Shop, Insights. Leave ~9rem bottom padding.
+- Phone: sticky top bar (wordmark + tagline, Appliances and Household icons) and the owner-pinned floating glass tab bar: Home, Groceries, Capture (raised periwinkle centre), List, Insights. Leave ~9rem bottom padding.
 - Desktop (md+): paper-2 side rail with all destinations and "Add a receipt".
 
 ## Motion

@@ -134,7 +134,7 @@ function PriceTip({ active, payload, per }: { active?: boolean; payload?: { payl
   const when =
     d.paid !== undefined && d.market === undefined
       ? new Date(d.t).toLocaleDateString("en-SG", { month: "long", year: "numeric", timeZone: "Asia/Singapore" })
-      : `Week of ${new Date(d.t).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: "Asia/Singapore" })}`;
+      : `Week of ${new Date(d.t).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: "Asia/Singapore" }).replace("Sept", "Sep")}`;
   return (
     <div className="min-w-56 rounded-control border border-border bg-surface px-3 py-2.5 text-[0.8125rem] shadow-float">
       <p className="mb-1.5 font-medium text-text">{when}</p>
@@ -219,7 +219,7 @@ export function PriceWatch({
               axisLine={false}
               tick={axis}
               ticks={monthTicks(data)}
-              tickFormatter={(t: number) => new Date(t).toLocaleDateString("en-SG", { month: "short", timeZone: "Asia/Singapore" })}
+              tickFormatter={(t: number) => new Date(t).toLocaleDateString("en-SG", { month: "short", timeZone: "Asia/Singapore" }).replace("Sept", "Sep")}
             />
             <YAxis tickLine={false} axisLine={false} tick={axis} width={56} domain={["auto", "auto"]} tickCount={4} tickFormatter={sgd2} />
             <Tooltip

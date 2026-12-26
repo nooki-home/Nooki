@@ -35,6 +35,8 @@ export interface CaptureFlowProps {
   onRemovePage(key: string): void;
   onSave(): void;
   onReset(): void;
+  manualOpen: boolean;
+  onManual(): void;
 }
 
 const rowCls =
@@ -81,26 +83,26 @@ export function CaptureFlow(p: CaptureFlowProps) {
         <ul className="divide-y divide-hairline">
           <li>
             <label className={rowCls}>
-              <Choice icon={Camera} title="Take a photo" hint="Open the camera and photograph the receipt." />
+              <Choice icon={Camera} title="Take a photo" hint="Lay the receipt flat, with all four edges in view." />
               <FileInput accept="image/*" capture disabled={p.readOnly || busy} onFiles={(f) => p.onPick(f, "camera")} />
             </label>
           </li>
           <li>
             <label className={rowCls}>
-              <Choice icon={ImageUp} title="Upload image" hint="Pick up to 3 photos or screenshots of one receipt." />
+              <Choice icon={ImageUp} title="Choose photos" hint="Up to 3 photos or screenshots of one receipt." />
               <FileInput accept="image/*" multiple disabled={p.readOnly || busy} onFiles={(f) => p.onPick(f, "upload")} />
             </label>
           </li>
           <li>
             <label className={rowCls}>
-              <Choice icon={FileText} title="Upload PDF" hint="An e-receipt from email or an online order, up to 2 MB." />
+              <Choice icon={FileText} title="Choose a PDF" hint="An e-receipt or online order, up to 2 MB." />
               <FileInput accept="application/pdf" disabled={p.readOnly || busy} onFiles={(f) => p.onPick(f, "upload")} />
             </label>
           </li>
           <li>
-            <a href="#manual" className={rowCls}>
-              <Choice icon={PenLine} title="Enter manually" hint="No receipt to hand? Type the lines in." />
-            </a>
+            <button type="button" aria-expanded={p.manualOpen} onClick={p.onManual} className={rowCls}>
+              <Choice icon={PenLine} title="Type it in" hint="For when there is no receipt to hand." />
+            </button>
           </li>
         </ul>
         <div className="border-t border-hairline px-4 py-3" aria-live="polite">
@@ -113,7 +115,7 @@ export function CaptureFlow(p: CaptureFlowProps) {
           ) : p.error ? (
             <p role="alert" className="text-[0.9375rem] text-negative">{p.error}</p>
           ) : (
-            <p className="text-[0.875rem] text-muted">Photos are made smaller (at most 400 KB) and their location data is removed before they are saved.</p>
+            <p className="text-[0.875rem] text-muted">Photos are shrunk and their location removed before they are saved.</p>
           )}
         </div>
       </Panel>

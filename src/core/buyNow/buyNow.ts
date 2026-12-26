@@ -164,7 +164,7 @@ function finish(opts: {
 const LIMITATION_TEXT: Record<LimitationCode, string> = {
   no_fresh_price: 'No price seen in the last 48 hours.',
   too_little_history: 'Not enough purchase or price history yet to judge this price.',
-  signals_conflict: 'Your own purchase history and the market disagree, so the price signal is treated as neutral.',
+  signals_conflict: 'What you have paid and what stores charge point different ways, so Nooki does not lean on the price.',
   equivalent_product_price: 'The best price is for an equivalent product, not the exact one you usually buy.',
   membership_price: 'The best price needs a membership you hold.',
   no_stock_data: 'Nooki does not know what you have at home.',
@@ -294,13 +294,13 @@ export function decideGrocery(input: GroceryBuyNowInput): BuyNowRecommendation {
     reasons.push({ code, text });
   };
   const cur = facts.currentUnitPrice!;
-  if (sH === 'good') add('below_usual_paid', `${fmtUnit(cur)} is ${pct(facts.pctDiffVsAvgPaid!)} below your average paid of ${fmtUnit(facts.avgPaidUnitPrice!)}.`);
-  if (sH === 'bad') add('above_usual_paid', `${fmtUnit(cur)} is ${pct(facts.pctDiffVsAvgPaid!)} above your average paid of ${fmtUnit(facts.avgPaidUnitPrice!)}.`);
-  if (sM === 'good') add('low_vs_market', `Only ${pct(pctile!)} of the ${nDays} days checked in the last 90 had a lower price.`);
-  if (sM === 'bad') add('high_vs_market', `${pct(pctile!)} of the ${nDays} days checked in the last 90 had a lower price.`);
+  if (sH === 'good') add('below_usual_paid', `${fmtUnit(cur)} is ${pct(facts.pctDiffVsAvgPaid!)} below the ${fmtUnit(facts.avgPaidUnitPrice!)} you usually pay.`);
+  if (sH === 'bad') add('above_usual_paid', `${fmtUnit(cur)} is ${pct(facts.pctDiffVsAvgPaid!)} above the ${fmtUnit(facts.avgPaidUnitPrice!)} you usually pay.`);
+  if (sM === 'good') add('low_vs_market', pctile === 0 ? `No lower price on any of the ${nDays} days checked in the last 90.` : `It was cheaper on only ${pct(pctile!)} of the ${nDays} days checked in the last 90.`);
+  if (sM === 'bad') add('high_vs_market', `It was cheaper on ${pct(pctile!)} of the ${nDays} days checked in the last 90.`);
   if (promo?.validTo && daysBetween(dayOf(now), dayOf(promo.validTo)) <= cfg.promoEndsSoonDays && Date.parse(promo.validTo) >= nowMs) add('promo_ends_soon', `The offer "${promo.descriptionRaw}" ends on ${dayOf(promo.validTo)}.`);
   if ((R.status === 'due' || R.status === 'soon') && (verdict === 'buy_now' || verdict === 'buy_if_needed')) add('due_soon', `You usually buy this around ${R.nextDueOn ?? 'now'}.`);
-  if (codes.includes('stock_up_ok')) add('stock_up_ok', 'Not due yet, but it keeps well, so stocking up at this price is reasonable.');
+  if (codes.includes('stock_up_ok')) add('stock_up_ok', 'You are not due yet, but it keeps well, so this is a fair time to stock up.');
   if (codes.includes('price_high_but_needed')) add('price_high_but_needed', 'The price is high, but you are likely due for a restock.');
   if (verdict === 'wait' && cyclic) add('discounts_recur', 'This product has been discounted repeatedly over the last 90 days.');
 
