@@ -52,6 +52,8 @@ test("typing finds known products, splits at commas, and shopping mode ticks the
   await page.getByRole("button", { name: "Start shopping" }).click();
   await expect(page.getByRole("heading", { name: "2 left to buy" })).toBeVisible();
   await page.getByRole("button", { name: "Mark Meiji Fresh Milk as bought" }).click();
+  // Wait for the tick to show (it is saved by then) before reloading; reloading mid-save raced on desktop.
+  await expect(page.getByRole("heading", { name: "1 left to buy" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "1 left to buy" })).toBeVisible();
   await page.getByRole("button", { name: "Finish" }).click();
