@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { newId } from "../src/core/ids.ts";
@@ -312,6 +312,16 @@ test("missing or invalid settings: nothing is requested and the report carries t
   const r = await run(s);
   assert.match(r.error ?? "", /settings/);
   assert.equal(s.web.log.length, 0);
+});
+
+test("no settings file yet (fresh nooki-data): nothing requested, nothing written, not an error", async () => {
+  const s = setup([{ retailerId: "fairprice", urls: [`${FP}/product/a`] }]);
+  rmSync(path.join(s.dir, "settings/scrapers.json"));
+  const r = await run(s);
+  assert.equal(r.error, undefined);
+  assert.match(r.idle ?? "", /no store settings/);
+  assert.equal(s.web.log.length, 0);
+  assert.ok(!existsSync(path.join(s.dir, "state/scrapers.json")));
 });
 
 test("probe: one robots request and one page request, nothing written", async () => {

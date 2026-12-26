@@ -60,6 +60,8 @@ export interface StoreResult {
 export interface ScrapeReport {
   stores: StoreResult[];
   error?: string;
+  /** Set when there is nothing to do yet (a fresh nooki-data with no store settings saved): not a failure. */
+  idle?: string;
 }
 
 type Json = Record<string, unknown>;
@@ -103,9 +105,9 @@ function emptyResult(retailerId: string, outcome: Outcome, skipped?: string): St
   };
 }
 
-async function loadSettings(repo: DataRepo): Promise<StoreConfig[] | string> {
+async function loadSettings(repo: DataRepo): Promise<StoreConfig[] | string | null> {
   const raw = await repo.read("settings/scrapers.json");
-  if (raw === undefined) return "settings/scrapers.json is missing";
+  if (raw === undefined) return null; // never saved: a fresh repo, nothing to check yet
   const r = validateRecord("settings.scrapers", raw);
   if (!r.success || !("data" in r.data)) return "settings/scrapers.json is invalid or deleted";
   return (r.data.data as { stores: StoreConfig[] }).stores;
@@ -384,6 +386,7 @@ async function runStore(opts: ScrapeOptions, adapter: StoreAdapter, cfg: StoreCo
 export async function runScrape(opts: ScrapeOptions): Promise<ScrapeReport> {
   const { repo, deps } = opts;
   const settings = await loadSettings(repo);
+  if (settings === null) return { stores: [], idle: "no store settings saved yet (Settings › Stores in the app)" };
   if (typeof settings === "string") return { stores: [], error: settings };
 
   const stateRaw = await repo.read("state/scrapers.json");
@@ -490,6 +493,7 @@ async function main(args: string[]): Promise<number> {
   const report = await runScrape({ repo, deps, version, codeSha: process.env.NOOKI_CODE_SHA ?? process.env.GITHUB_SHA, only: storeArg ? [storeArg] : undefined });
   for (const s of report.stores) console.log(`${s.retailerId}: ${s.outcome}${s.skipped ? ` (${s.skipped})` : ""} fetched=${s.fetched} requests=${s.requests}`);
   if (report.error) { console.error(report.error); return 1; }
+  if (report.idle) { console.log(`nothing to do: ${report.idle}`); return 0; }
   const c = await repo.commitAndPush(`scraper: nightly prices ${sgtDate(deps.now())}`);
   console.log(c.committed ? "committed" : "nothing to commit");
   return 0;
