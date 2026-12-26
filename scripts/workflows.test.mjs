@@ -66,7 +66,9 @@ test("data-repo: every Nooki checkout has full history and is followed by the ma
   let checkouts = 0;
   for (const name of ymls(DATA)) {
     const text = read(DATA, name);
-    assert.match(text, /\n {2}NOOKI_CODE_BRANCH: claude\/tego-prototype\n/, `${name}: NOOKI_CODE_BRANCH`);
+    if (isNookiCheckout(text) || runsNookiCode(text)) {
+      assert.match(text, /\n {2}NOOKI_CODE_BRANCH: claude\/tego-prototype\n/, `${name}: NOOKI_CODE_BRANCH`);
+    }
     for (const job of jobs(text)) {
       const i = job.steps.findIndex(isNookiCheckout);
       const firstRun = job.steps.findIndex(runsNookiCode);
@@ -127,4 +129,14 @@ test("code repo CI and Pages install without lifecycle scripts and keep no git c
       for (const s of job.steps) if (/actions\/checkout@/.test(s)) assert.match(s, /persist-credentials: false/, `${name}/${job.name}`);
     }
   }
+});
+
+test("data-repo: receipt-inbox is a trigger only (no checkout, no secrets, no permissions) and starts the reader", () => {
+  const trigger = read(DATA, "receipt-inbox.yml");
+  assert.match(trigger, /\npermissions: \{\}\n/);
+  assert.doesNotMatch(trigger, /secrets\.|actions\/checkout|uses:|npm |node /);
+  const reader = read(DATA, "receipt-reader.yml");
+  assert.match(reader, /workflow_run:\n {4}workflows: \[receipt-inbox\]\n {4}types: \[completed\]/);
+  assert.doesNotMatch(reader, /\n {2}push:/, "claude-code-action refuses push events");
+  assert.match(reader, /github\.event\.workflow_run\.conclusion == 'success'/);
 });

@@ -4,13 +4,14 @@
 #   read     contents: read   claude-code-action with Read + Write(out/) only; CLAUDE_CODE_OAUTH_TOKEN in that step only
 #   apply    contents: write  validate, reconcile, decide (jobs/receipt-apply.ts) and commit
 # Everything the model writes is untrusted: apply validates it with zod and never runs or templates it.
+# Started by receipt-inbox.yml (a push to inbox/**): claude-code-action refuses push events, but accepts
+# workflow_run, schedule and workflow_dispatch.
 name: receipt-reader
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "inbox/**"
+  workflow_run:
+    workflows: [receipt-inbox]
+    types: [completed]
   schedule:
     - cron: "7 19 * * *" # 03:07 SGT daily sweep: retries failed or missed reads (about 1 minute when idle)
   workflow_dispatch:
@@ -31,6 +32,8 @@ defaults:
 
 jobs:
   prepare:
+    # From receipt-inbox: only after a successful trigger run of a push to main.
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

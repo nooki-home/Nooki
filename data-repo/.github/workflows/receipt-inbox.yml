@@ -1,0 +1,19 @@
+# Trigger only: a new receipt photo or retry was pushed to inbox/**. It runs nothing and holds no secrets; its
+# completion starts receipt-reader.yml (workflow_run), because claude-code-action does not accept push events.
+name: receipt-inbox
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "inbox/**"
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Hand over to the receipt reader
+        run: echo "New receipt input pushed; receipt-reader starts when this run completes."
