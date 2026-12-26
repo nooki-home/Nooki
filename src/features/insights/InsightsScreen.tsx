@@ -15,7 +15,7 @@ import type { SavingsEntry } from "@/core/domain/types";
 import { formatDate, formatRelative, formatSGD } from "@/lib/format";
 import { KIND_LABEL, SPEND_GROUPS, quietWords, thresholdWords } from "@/lib/insights";
 import { appRoute } from "@/lib/view/deepLink";
-import { packLabel, productName, retailerName } from "@/lib/view/names";
+import { productName, quantityLabel, retailerName } from "@/lib/view/names";
 import { groceriesMonthToDate } from "@/lib/view/spend";
 import { Panel, ScreenGrid, ScreenHeader, Section, EmptyNote } from "@/components/layout/Screen";
 import { SpendPanel } from "@/components/insights/SpendPanel";
@@ -48,7 +48,7 @@ function SavingsList({ ds, entries, kind }: { ds: Dataset; entries: SavingsEntry
               <span className="font-num shrink-0 text-[1rem] text-text">{formatSGD(e.amount)}</span>
             </div>
             <p className="mt-0.5 text-[0.875rem] text-muted">
-              {kind === "realised" ? "Paid" : "Shelf price"} <span className="font-num text-text">{formatSGD(other)}</span> for {packLabel(ds, e.productId) || "one pack"} vs your usual{" "}
+              {kind === "realised" ? "Paid" : "Shelf price"} <span className="font-num text-text">{formatSGD(other)}</span> for {quantityLabel(ds, e.productId, e.baseQuantity) || "the same amount"} vs your usual{" "}
               <span className="font-num text-text">{formatSGD(usual)}</span>
             </p>
             <p className="mt-0.5 text-[0.8125rem] text-muted">
