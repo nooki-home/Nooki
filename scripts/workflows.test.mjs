@@ -141,13 +141,15 @@ test("data-repo: receipt-inbox is a trigger only (no checkout, no secrets, no pe
   assert.match(reader, /github\.event\.workflow_run\.conclusion == 'success'/);
 });
 
-test("receipt-reader: no deny rule covers the runner's work tree (first live run: Read(~/**) blocked every file)", () => {
+test("receipt-reader: no deny rule blocks the work tree or the answer (first live runs: Read(~/**), then a bare Edit)", () => {
   const reader = read(DATA, "receipt-reader.yml");
   // The checkout lives in /home/runner/work/<repo>/<repo>, inside the runner's home folder.
   const denyJson = reader.match(/"deny": \[([\s\S]*?)\]\}\}/)?.[1] ?? "";
   const fromJson = [...denyJson.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const fromCli = (reader.match(/--disallowedTools "([^"]+)"/)?.[1] ?? "").split(",");
   assert.ok(fromJson.length > 5 && fromCli.length > 5, "both deny lists found");
-  const covers = ["Read(~/**)", "Read(~/*)", "Read(//home/**)", "Read(//home/runner/**)", "Read(//home/runner/work/**)", "Read(./**)", "Read(./out/**)", "Read(./inbox/**)"];
-  for (const rule of [...fromJson, ...fromCli]) assert.ok(!covers.includes(rule), `deny rule ${rule} would hide the receipts`);
+  const covers = ["Read(~/**)", "Read(~/*)", "Read(//home/**)", "Read(//home/runner/**)", "Read(//home/runner/work/**)", "Read(./**)", "Read(./out/**)", "Read(./inbox/**)",
+    // Claude Code's Edit rules cover every file-writing tool (Write included): a bare Edit deny blocks the answer.
+    "Edit", "MultiEdit", "Write", "Edit(./out/**)", "Write(./out/**)"];
+  for (const rule of [...fromJson, ...fromCli]) assert.ok(!covers.includes(rule), `deny rule ${rule} would block the reader`);
 });

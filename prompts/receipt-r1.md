@@ -25,8 +25,10 @@ claude-code-action findings (R-02, read from the source, not run; 24 Dec 2026)
   a tool call that no allow rule covers. The workflow therefore sets --permission-mode default (deny what
   no rule covers; documented in docs/usage.md "Opting out") in claude_args AND
   permissions.defaultMode "default" in the settings input; either alone turns auto mode off.
-- --tools "Read,Write" limits the built-in tool set; Bash, Edit, Glob, Grep, WebFetch, WebSearch, Task,
-  NotebookEdit and the rest are also listed in --disallowedTools so they stay off if --tools is ignored.
+- --tools "Read,Write" limits the built-in tool set; Bash, Glob, Grep, WebFetch, WebSearch, Task, NotebookEdit
+  and the rest are also listed in --disallowedTools so they stay off if --tools is ignored. Edit and MultiEdit
+  are NOT denied by name: Claude Code's Edit rules cover every file-writing tool, Write included, so a bare
+  "Edit" deny blocked out/ (first live run). Writes are limited by path instead: Write/Edit(./out/**) only.
 - In agent mode the action adds GitHub MCP servers only when allowedTools name mcp__github_* tools; none
   are named, so the session has no MCP tools.
 - The action sets GITHUB_TOKEN / GH_TOKEN in the session's environment and writes that token into the

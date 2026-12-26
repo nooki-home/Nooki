@@ -206,16 +206,16 @@ jobs:
           show_full_output: "false"
           settings: >-
             {"permissions": {"defaultMode": "default",
-            "allow": ["Read(./out/plan.json)", "Read(./inbox/**)", "Read(./prompts/receipt-schema-v1.json)", "Write(./out/**)"],
-            "deny": ["Bash", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "Task", "Agent",
-            "Read(./.git/**)", "Read(~/.claude/**)", "Read(~/.config/**)", "Read(~/.ssh/**)", "Read(~/.docker/**)", "Read(~/.gitconfig)", "Read(~/.npmrc)", "Read(~/.bun/**)", "Read(//home/runner/work/_temp/**)", "Read(//proc/**)", "Read(//etc/**)", "Write(./out/plan.json)"]}}
+            "allow": ["Read(./out/plan.json)", "Read(./inbox/**)", "Read(./prompts/receipt-schema-v1.json)", "Write(./out/**)", "Edit(./out/**)"],
+            "deny": ["Bash", "NotebookEdit", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "Task", "Agent",
+            "Read(./.git/**)", "Read(~/.claude/**)", "Read(~/.config/**)", "Read(~/.ssh/**)", "Read(~/.docker/**)", "Read(~/.gitconfig)", "Read(~/.npmrc)", "Read(~/.bun/**)", "Read(//home/runner/work/_temp/**)", "Read(//proc/**)", "Read(//etc/**)", "Write(./out/plan.json)", "Edit(./out/plan.json)"]}}
           claude_args: >-
             --model ${{ needs.prepare.outputs.model == 'opus' && 'opus' || 'sonnet' }}
             --max-turns 30
             --permission-mode default
             --tools "Read,Write"
-            --allowedTools "Read(./out/plan.json),Read(./inbox/**),Read(./prompts/receipt-schema-v1.json),Write(./out/**)"
-            --disallowedTools "Bash,Edit,MultiEdit,NotebookEdit,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,Read(./.git/**),Read(~/.claude/**),Read(~/.config/**),Read(~/.ssh/**),Read(~/.docker/**),Read(~/.gitconfig),Read(~/.npmrc),Read(~/.bun/**),Read(//home/runner/work/_temp/**),Read(//proc/**),Read(//etc/**),Write(./out/plan.json)"
+            --allowedTools "Read(./out/plan.json),Read(./inbox/**),Read(./prompts/receipt-schema-v1.json),Write(./out/**),Edit(./out/**)"
+            --disallowedTools "Bash,NotebookEdit,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,Read(./.git/**),Read(~/.claude/**),Read(~/.config/**),Read(~/.ssh/**),Read(~/.docker/**),Read(~/.gitconfig),Read(~/.npmrc),Read(~/.bun/**),Read(//home/runner/work/_temp/**),Read(//proc/**),Read(//etc/**),Write(./out/plan.json),Edit(./out/plan.json)"
 
       - name: Upload the reader output
         if: ${{ !cancelled() }}
