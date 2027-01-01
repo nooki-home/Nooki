@@ -29,7 +29,7 @@ The locked system. Every screen reads this first and all screens share it. Chang
 ```
 Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`): deep navy ground, a darker blue band, light cobalt actions. Never hard-code a colour; use token classes (`bg-surface`, `bg-band`, `text-muted`, `border-hairline`, `text-accent-text`, `bg-accent`, `text-accent-contrast`, `text-positive`, `bg-shelf`).
 
-## Type
+## Typography
 - Schibsted Grotesk throughout. Headings (h1/h2/h3) bold 700, tracking -0.02em. Big lone figures (`.font-display`): 800.
 - Prices (`.font-num`) are proportional lining figures: the face's tabular point is a full figure wide and split prices into "S$0 . 17".
 - Labels: a step smaller, sentence case, `text-muted`. Never uppercase, never letter-spaced, never mono.
@@ -42,14 +42,14 @@ Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`): deep navy 
 - No rules across the page, no dot grids, no crop marks, no cards inside cards, no gradients, no glass except the phone tab bar.
 - Section pattern: `Section` (h2 + optional cobalt action link) then a sheet. On lg, pair sections two-up with their tops aligned; cards keep their own height.
 
-## Colour use
+## Colors
 - Cobalt fill (`bg-accent text-accent-contrast`): the primary action per view, the capture button, the winning bar in a comparison, the selected segment.
 - Cobalt text (`text-accent-text`): links, the active nav item, counts in the tier.
 - Green (`text-positive`): only good news about price: "−14% vs usual", "Good time to buy", "Saved", split saving. Never decoration.
 - Amber (`text-warning`): needs attention: "2 days overdue", "Price rising", "To check". Red (`text-negative`): errors and sums that do not add up. The words always say it too.
 - Charts: one series argues in cobalt; others are navy tints or lighter cobalt; series named in words, never colour alone.
 
-## Controls
+## Components
 - Primary: cobalt fill, white text, 10px radius, min-height 44px, weight 500–600.
 - Secondary: 1px border, transparent, same radius and height. Text links: cobalt, underline on hover.
 - Inputs/selects: 44px, 1px `border-muted`, 10px radius, cobalt focus ring. Native controls with all states.
