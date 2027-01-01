@@ -8,16 +8,16 @@
   --color-error: oklch(52% 0.19 27); --color-caution: oklch(48% 0.11 60); --color-success: oklch(50% 0.12 150);
   --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  --color-paper: oklch(97.2% 0.006 215); --color-paper-2: oklch(94% 0.009 215); --color-paper-3: oklch(90.5% 0.011 215); --color-paper-hi: oklch(99% 0.004 215);
-  --color-ink: oklch(16% 0.032 250); --color-ink-2: oklch(34% 0.022 245); --color-muted: oklch(49% 0.018 240);
-  --color-rule: oklch(84% 0.010 225);
+  --color-paper: oklch(97.6% 0.007 250); --color-paper-2: oklch(91.8% 0.033 250); --color-paper-3: oklch(87.5% 0.045 252); --color-paper-hi: oklch(99.6% 0.002 250);
+  --color-ink: oklch(25% 0.05 265); --color-ink-2: oklch(34% 0.04 262); --color-muted: oklch(46% 0.035 258);
+  --color-rule: oklch(88% 0.035 252);
   --color-accent: oklch(68% 0.172 50); --color-accent-ink: oklch(16% 0.032 250); --color-focus: oklch(52% 0.15 48);
   --color-dot: color-mix(in oklab, var(--color-ink) 20%, transparent); --color-mark: color-mix(in oklab, var(--color-ink) 72%, transparent);
-  --font-display: "Hedvig Letters Serif", ui-serif, Georgia, serif; --font-body: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif; --font-body: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-outlier: "Sofia Sans Extra Condensed", "Arial Narrow", ui-sans-serif, sans-serif;
-  --radius-card: 3px; --radius-pill: 3px; --rule-hair: 1px;
+  --radius-card: 16px; --radius-pill: 10px; --rule-hair: 1px;
   --shadow-card: none;
-  /* Soft and close: the card edge comes from its border, the shadow only lifts it (Jan 2027; was a long offset drop). */
-  --shadow-sheet: 0 1px 2px color-mix(in oklab, var(--color-ink) 6%, transparent), 0 4px 12px -4px color-mix(in oklab, var(--color-ink) 10%, transparent);
-  --tracking-display: -0.022em; --display-weight: 400;
+  /* Enamel: the rim is the border; the shadow is a short, soft lift tinted from the ink. */
+  --shadow-sheet: 0 1px 2px color-mix(in oklab, var(--color-ink) 5%, transparent), 0 6px 16px -8px color-mix(in oklab, var(--color-ink) 14%, transparent);
+  --tracking-display: -0.02em; --display-weight: 700;
 }

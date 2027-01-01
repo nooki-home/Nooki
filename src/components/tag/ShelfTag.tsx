@@ -75,7 +75,7 @@ export function ShelfTag({
               </p>
             )}
             {below && (
-              <p className="mt-1.5 text-[0.9375rem] font-semibold text-accent-text">
+              <p className="mt-1.5 text-[0.9375rem] font-semibold text-positive">
                 <span className="font-num">−{pct}%</span> vs usual
               </p>
             )}

@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Hedvig_Letters_Serif } from "next/font/google";
+import { Schibsted_Grotesk } from "next/font/google";
 import { AppShell } from "@/components/shell/AppShell";
 import { StoreProvider } from "@/components/data/StoreProvider";
 import { FRAME_BUSTER, HIDE_UNTIL_TOP } from "@/components/shell/frameGuard";
 import "./globals.css";
 
-const geist = Geist({ variable: "--font-geist", subsets: ["latin"], weight: ["400", "500", "600"] });
-const hedvig = Hedvig_Letters_Serif({ variable: "--font-hedvig", subsets: ["latin"] });
+const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
@@ -28,14 +27,14 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f6f8" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1520" },
+    { media: "(prefers-color-scheme: light)", color: "#d6e6f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#1a2a40" },
   ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geist.variable} ${hedvig.variable} h-full antialiased`}>
+    <html lang="en" className={`${schibsted.variable} h-full antialiased`}>
       <head>
         <style>{HIDE_UNTIL_TOP}</style>
         <script>{FRAME_BUSTER}</script>

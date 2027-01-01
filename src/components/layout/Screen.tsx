@@ -7,7 +7,7 @@ import { SampleNote } from "@/components/data/SampleControls";
  * spacing, headings and sheets match Home exactly.
  */
 
-/** Screen header band on the dot-grid proof ground: Hedvig title, a subline, optional right-hand slot. */
+/** Screen header: on a phone the bottom of the sky band; bold title, a subline, optional right-hand slot. */
 export function ScreenHeader({
   title,
   subline,
@@ -26,7 +26,7 @@ export function ScreenHeader({
   return (
     <header
       className={clsx(
-        "screen-header proof -mx-4 -mt-5 mb-9 px-4 pb-2 pt-6 md:-mx-8 md:-mt-8 md:mb-10 md:px-8 md:pt-10 lg:col-span-2",
+        "screen-header band -mx-4 -mt-5 mb-9 px-4 pb-2 pt-3 md:-mx-8 md:-mt-8 md:mb-10 md:px-8 md:pt-10 lg:col-span-2",
         className,
       )}
     >
@@ -34,7 +34,7 @@ export function ScreenHeader({
           mid-word on iPad), and the slot wraps under it when the row runs out. */}
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
         <div className="max-w-[42rem]">
-          <h1 className="text-balance text-[2.5rem] leading-[1.02] md:text-[3.25rem]">{title}</h1>
+          <h1 className="text-balance text-[2.25rem] leading-[1.05] md:text-[3rem]">{title}</h1>
           {subline && <div className="mt-2 text-pretty text-[1rem] text-muted">{subline}</div>}
           <SampleNote />
         </div>
@@ -71,11 +71,11 @@ export function Section({
   return (
     <section id={id} className={clsx("mt-9 flex scroll-mt-20 flex-col lg:mt-0", className)}>
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="text-[1.5rem] leading-tight">{title}</h2>
+        <h2 className="text-[1.3125rem] leading-tight">{title}</h2>
         {action && (
           <Link
             href={action.href}
-            className="hit-24 shrink-0 text-[0.9375rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text"
+            className="hit-24 shrink-0 text-[0.9375rem] font-medium text-accent-text hover:underline underline-offset-[0.2em]"
           >
             {action.label}
           </Link>
@@ -111,7 +111,7 @@ export function EmptyNote({ title, body, action }: { title: string; body: string
       {action && (
         <Link
           href={action.href}
-          className="mt-3 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-[0.9375rem] font-medium text-accent-contrast hover:bg-[var(--chart-peri-2)]"
+          className="mt-3 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-[0.9375rem] font-medium text-accent-contrast hover:bg-accent-2"
         >
           {action.label}
         </Link>

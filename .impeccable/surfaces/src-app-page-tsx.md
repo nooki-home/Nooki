@@ -11,16 +11,16 @@ Mode: Operate. Audience: the household's main shopper, on a phone in a bright su
 
 ## Direction contract
 
-Superseded 17 Nov 2026 by owner request ("The yellow looks too loud, very amature looking, same for the graph"): visual system restyled to Hallmark Studio with a periwinkle accent (cool proof paper, crop-marked sheets, blue-black ink, Hedvig Letters Serif heads and figures over Geist), owner-chosen. The layout, the price-tag signature (now set on the sheet), the actions-first order and the pinned glass tab bar remain. Stamp and record live in src/app/globals.css.
+Replaced 1 Jan 2027 by owner request ("Can change the theme. The weird line at the top looks weird"; both the thick ink rule under the phone header and the dot-grid title band named; "Nothing, start fresh"). Owner chose Enamel kitchenware in the sky pastel colourway from mock-ups. Layout, actions-first order and the pinned glass tab bar with centre capture remain.
 
-THESIS: Home is the shelf edge of your own kitchen: each thing worth acting on is a price tag you can read at arm's length. It refuses the category-default grid of same-size KPI cards and the hero spend number.
+THESIS: Nooki is the household's enamelware: sturdy, rounded, wipe-clean containers that hold today's things. It refuses both the grey-card shopping-app default and the editorial print look it replaces.
 
-OWN-WORLD: Supermarket shelf-edge tags. Cool grey shelf-rail ground, white tags with a hairline edge and a soft drop shadow, ink-black prices set in a condensed grotesk (Barlow Condensed) over Barlow body; promo yellow is the one loud colour and only ever means "cheaper than you usually pay"; verdict colours (pine green buy, slate wait, clay low-stock) carry state. Ink-black top bar like the price rail. Owner pin (quote: "For iphone, i wan to have 5 buttons at the bottom style, and a quick capture in the middle.. glass style"): phone tab bar is a floating iOS-style glass bar, Home · Groceries · raised promo-yellow Capture · Shop · Insights; Appliances moves to a header button and a Home card.
+OWN-WORLD: White enamel tiffin and mugs with a painted rim. Cool enamel-white ground, a soft sky-blue band (the painted enamel colour) at the top of every phone screen and as the desktop rail, rounded white containers (16px) with a pale blue rim, cobalt as the rim and action colour (buttons, links, the camera), ink-navy text in Schibsted Grotesk bold heads over the same family for body. Green means only "cheaper than usual"; amber and red only warnings. No rules, dot grids or crop marks anywhere.
 
-STORY: The shopper sees today's three kinds of action (cheaper now, running low, receipts to check), trusts them because each tag says where and when the price was seen and how it compares to what they paid, and taps a tag to buy, wait or review.
+STORY: The shopper opens Home, reads today's three counts in the stacked tier, taps the one that matters, and acts on a rounded card: add to list, check a receipt, mark a service done.
 
-FIRST VIEWPORT: Phone: ink bar with Nooki wordmark and date; one line "3 things today"; then the first two shelf tags of "Cheaper than usual", each: product + pack left, big price right, unit-price strip beneath with your average, yellow corner flash with the saving, verdict chip. Capture is the raised centre of the glass tab bar, in thumb reach. Desktop: tags column left (actions), charts column right (spend by month, basket across retailers, price watch).
+FIRST VIEWPORT: Phone: one continuous sky band holding the Nooki wordmark row, the sample strip, "Today" and the date, ending in a rounded bottom edge; the tiffin tier (Cheaper than usual, Running low, Receipts to check, each with its count) sits on that edge with a cobalt rim; below, the first Cheaper-than-usual card. Glass tab bar with the cobalt camera in the middle. Desktop: sky rail left, tier as a row of four, actions left and charts right.
 
-FORM: Shelf tag, my top-ranked grounded candidate (1 of 7), chosen by the owner over the assigned hawker-board direction; seed:1b2edaaad3794dcf. Signature move: the ShelfTag component with its unit-price strip and yellow promo flash, reused on every product surface.
+FORM: Enamel kitchenware, grounded list position 5 of 7 (assigned), sky pastel colourway owner-chosen from eleven. seed:ca4c5f46a9acdcf1
 
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+FINISH: "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"

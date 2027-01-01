@@ -200,7 +200,7 @@ export function ShoppingList() {
         <dl className={clsx("sheet grid divide-x divide-hairline", tiles.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
           {tiles.map((s) => (
             <div key={s.label} className="px-3 py-3 sm:px-5 sm:py-4">
-              <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.startsWith("S$") ? "text-[1.5rem] sm:text-[2.25rem]" : s.n.length > 6 ? "text-[2rem]" : "text-[2.75rem]", s.hot ? "text-accent-text" : "text-text")}>{s.n}</dd>
+              <dd className={clsx("font-display block leading-none tracking-[-0.02em]", s.n.startsWith("S$") ? "text-[1.5rem] sm:text-[2.25rem]" : s.n.length > 6 ? "text-[2rem]" : "text-[2.75rem]", s.hot ? "text-positive" : "text-text")}>{s.n}</dd>
               <dt className="mt-2 text-[0.875rem] font-medium leading-tight text-muted">{s.label}</dt>
             </div>
           ))}
@@ -441,7 +441,7 @@ export function ShoppingList() {
                     <>
                       {cmp.splitSaving > 0 ? (
                         <>
-                          , <span className="font-num text-accent-text">{formatSGD(cmp.splitSaving)}</span> less than{" "}
+                          , <span className="font-num text-positive">{formatSGD(cmp.splitSaving)}</span> less than{" "}
                           <span className="font-num">{formatSGD(cmp.cheapestComplete.total)}</span> at {cmp.cheapestComplete.retailerName} alone, but it takes{" "}
                           {new Set(cmp.split.map((l) => l.retailerId)).size} stops.
                         </>

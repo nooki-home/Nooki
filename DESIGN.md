@@ -3,47 +3,57 @@
 The locked system. Every screen reads this first and all screens share it. Change it on purpose; the file is the rule.
 
 ## System
-- Genre: editorial · Shape: app screen (mobile-first PWA, desktop rail at md+)
-- Theme: Studio (by request) with a periwinkle accent (by request, replaces Studio's orange)
-- Axes: light/serif-display/cool · posture: restrained
+- Theme: Enamel kitchenware, sky pastel colourway (owner-chosen 1 Jan 2027 from mock-ups; replaced Hallmark Studio with its serif, dot-grid title band and ink rule).
+- The world: white enamel tiffin and mugs with a painted rim. Cool enamel-white ground, a soft sky band, rounded white containers with a pale blue rim, cobalt for rims and actions.
+- Axes: light/sans/cool · posture: calm, sturdy, friendly, never cutesy
 - Home (`src/app/page.tsx`) is the reference screen: copy its patterns before inventing new ones.
 
 ## Tokens
-`src/app/tokens.css` (Studio scaffold) plus the overrides at the top of `src/app/globals.css` are the source of truth. Roles:
+`src/app/tokens.css` plus the roles at the top of `src/app/globals.css` are the source of truth:
 ```css
 :root {
-  --color-paper: oklch(97.2% 0.006 215);  --color-paper-2: oklch(94% 0.009 215);  --color-paper-hi: oklch(99% 0.004 215);
-  --color-ink: oklch(16% 0.032 250);  --color-ink-2: oklch(34% 0.022 245);  --color-muted: oklch(49% 0.018 240);  --color-rule: oklch(84% 0.010 225);
-  --color-accent: oklch(76% 0.11 268);   /* periwinkle: fills only */
-  --color-accent-2: oklch(48% 0.17 268); /* deep periwinkle: small accent text, chart emphasis */
-  --color-accent-ink: oklch(16% 0.032 250);  --color-focus: oklch(48% 0.17 268);
-  --chart-peri-1/2/3: deep / mid / light periwinkle series;  --chart-ink-1..4: neutral ramp for categories
-  --font-display: Hedvig Letters Serif (400 only);  --font-body: Geist 400/500/600;  figures: Geist tabular (.font-num)
-  --radius-card: 3px;  --radius-pill: 3px;  --rule-hair: 1px;  --shadow-sheet (paper objects only)
+  --color-paper: oklch(97.6% 0.007 250);   /* enamel-white ground */
+  --color-paper-2 / --color-band: oklch(91.8% 0.033 250);  /* sky band and rail */
+  --color-paper-3 / --color-band-2: oklch(87.5% 0.045 252); /* rail hover */
+  --color-paper-hi / --color-sheet: oklch(99.6% 0.002 250); /* containers */
+  --color-ink: oklch(25% 0.05 265);  --color-ink-2: oklch(34% 0.04 262);  --color-muted: oklch(46% 0.035 258);
+  --color-rule: oklch(88% 0.035 252);      /* the pale blue rim */
+  --color-accent: oklch(47.5% 0.15 260);   /* cobalt: actions, links, rims of the tier, the camera */
+  --color-accent-2: oklch(41% 0.15 260);   /* cobalt hover */
+  --color-accent-ink: white;  --color-accent-soft: oklch(94% 0.03 252);
+  --color-good: oklch(47% 0.12 155);       /* green: only "cheaper than usual" / saved / good time to buy */
+  --chart-peri-1/2/3: cobalt ramp (name kept);  --chart-ink-1..4: neutral navy ramp
+  --font-display and --font-body: Schibsted Grotesk 400–800
+  --radius-card: 16px;  --radius-pill (controls): 10px;  --shadow-sheet: short soft lift
 }
 ```
-Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`); never hard-code a colour, every value goes through a token or a Tailwind token class (`bg-surface`, `text-muted`, `border-hairline`, `text-accent-text`, `bg-accent`, `text-accent-contrast`, `bg-shelf`).
+Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`): deep navy ground, a darker blue band, light cobalt actions. Never hard-code a colour; use token classes (`bg-surface`, `bg-band`, `text-muted`, `border-hairline`, `text-accent-text`, `bg-accent`, `text-accent-contrast`, `text-positive`, `bg-shelf`).
 
 ## Type
-- Hedvig (`font-display`, or plain h1/h2/h3) for headings, big lone figures (prices, stat numbers) and the wordmark. Never in running text, labels or buttons.
-- Geist for everything else. Labels: a step smaller, sentence case, `text-muted`. Never uppercase, never letter-spaced labels, never mono.
-- Screen title (h1) ~2.75rem phone / 3.5rem desktop; section heads (h2) 1.5rem; body 16px; small 14/13px.
+- Schibsted Grotesk throughout. Headings (h1/h2/h3) bold 700, tracking -0.02em. Big lone figures (`.font-display`): 800.
+- Prices (`.font-num`) are proportional lining figures: the face's tabular point is a full figure wide and split prices into "S$0 . 17".
+- Labels: a step smaller, sentence case, `text-muted`. Never uppercase, never letter-spaced, never mono.
+- Screen title (h1) 2.25rem phone / 3rem desktop (Home 2.5/3.25); section heads (h2) 1.3125rem; body 16px; small 14/13px.
 
 ## Surfaces
-- `.sheet`: paper-hi, 1px hairline border all round, soft close shadow (Jan 2027: the lone ink rule on top and the long drop shadow were dropped). No crop marks (removed Jan 2027: they stuck out past card edges and read as misalignment). Lists live in a sheet with `divide-y divide-hairline` rows; rows are links with `hover:bg-surface-2`.
-- `.proof` (dot grid) only on a screen's header band. No cards inside cards, no gradients, no glass except the phone tab bar.
-- Section pattern: `Section` (h2 + optional underlined action link) then a sheet. On lg, pair sections two-up with their tops aligned; cards keep their own height (stretching a short card to match its neighbour left big empty boxes). One full-width row for wide charts.
+- `.band` (phone only, below md): the top of every screen is one continuous sky band (top bar, sample strip, title and subline) ending in a 28px rounded bottom edge. From md the rail carries the colour and titles sit on the ground.
+- `.tier` (signature, Home): today's counts stacked like a tiffin carrier, 2px cobalt rim around and between, sitting on the band's bottom edge on a phone; a row of four on wider screens.
+- `.sheet`: white, 1.5px pale-blue rim all round, 16px radius, short soft lift. Lists live in a sheet with `divide-y divide-hairline` rows; rows are links with `hover:bg-surface-2`.
+- No rules across the page, no dot grids, no crop marks, no cards inside cards, no gradients, no glass except the phone tab bar.
+- Section pattern: `Section` (h2 + optional cobalt action link) then a sheet. On lg, pair sections two-up with their tops aligned; cards keep their own height.
 
 ## Colour use
-- Periwinkle fill (`bg-accent text-accent-contrast`): the one primary action per view, the capture button, the winning bar in a comparison.
-- Deep periwinkle text (`text-accent-text`): only short state labels ("Good time to buy", "−14% vs usual"). Good news and plain state only. Everything else ink.
-- Amber text (`text-warning`): needs attention, never good news: "2 days overdue", "Price rising", "To check", "Hard to read". Red (`text-negative`) is for errors and sums that do not add up. The words always say it too.
-- Charts: one series argues in periwinkle; others are ink tints or lighter periwinkle; 1px solid gridlines; axes in S$; series named in words (legend or direct labels), never colour alone; tooltips show price and store.
+- Cobalt fill (`bg-accent text-accent-contrast`): the primary action per view, the capture button, the winning bar in a comparison, the selected segment.
+- Cobalt text (`text-accent-text`): links, the active nav item, counts in the tier.
+- Green (`text-positive`): only good news about price: "−14% vs usual", "Good time to buy", "Saved", split saving. Never decoration.
+- Amber (`text-warning`): needs attention: "2 days overdue", "Price rising", "To check". Red (`text-negative`): errors and sums that do not add up. The words always say it too.
+- Charts: one series argues in cobalt; others are navy tints or lighter cobalt; series named in words, never colour alone.
 
 ## Controls
-- Primary: periwinkle fill, ink text, 3px radius, min-height 44px, Geist 500.
-- Secondary: 1px ink border, transparent, same radius and height. Text links: ink with a 2px periwinkle underline.
-- Inputs/selects: 44px, 1px `border-muted`, 3px radius, periwinkle focus ring. Use native controls (select, input, button) with all states: hover, focus-visible, active, disabled, loading, error, empty.
+- Primary: cobalt fill, white text, 10px radius, min-height 44px, weight 500–600.
+- Secondary: 1px border, transparent, same radius and height. Text links: cobalt, underline on hover.
+- Inputs/selects: 44px, 1px `border-muted`, 10px radius, cobalt focus ring. Native controls with all states.
+- Saved records keep their terse text; `plainDetail` and `readableDates` turn it into plain words on screen.
 
 ## Content rules
 - Money is `S$` with two decimals; figures that compare use `.font-num`. Every market price shows store and freshness ("Giant, seen today"). Potential savings are never shown as realised. Verdicts come from the engine (`src/core/buyNow`); screens read numbers through `useDataset()` and the view selectors in `src/lib/view/` (one definition per fact); never type a figure.
@@ -60,8 +70,8 @@ Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`); never hard
 - Saved records keep their terse text; `plainDetail` and `readableDates` turn it into plain words on screen.
 
 ## Shell
-- Phone: sticky top bar (wordmark + tagline, Appliances and Household icons) and the owner-pinned floating glass tab bar: Home, Groceries, Capture (raised periwinkle centre), List, Insights. Leave ~9rem bottom padding.
-- Desktop (md+): paper-2 side rail with all destinations and "Add a receipt".
+- Phone: sticky sky top bar (wordmark + tagline, Appliances and Settings icons), no rule under it, and the owner-pinned floating glass tab bar: Home, Groceries, Capture (raised cobalt centre), Shopping, Insights. Active tab: cobalt icon on a pale blue pill. Leave ~9rem bottom padding.
+- iPad portrait (md): slim sky icon rail. Desktop (lg+): sky rail with labels, the active item a white raised container with cobalt text, "Add a receipt" in cobalt.
 
 ## Motion
 - Still. State changes only (`--dur-micro`, `--dur-short`); no entrance animations; reduced motion respected.

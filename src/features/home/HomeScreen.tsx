@@ -49,14 +49,14 @@ function Today() {
 
   return (
     <div className="lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-x-10 lg:gap-y-10">
-      <header className="proof -mx-4 -mt-5 mb-6 px-4 pb-2 pt-6 md:-mx-8 md:-mt-8 md:px-8 md:pt-10 lg:col-span-2 lg:mb-0">
+      <header className="band -mx-4 -mt-5 mb-12 px-4 !pb-0 pt-3 md:-mx-8 md:-mt-8 md:mb-6 md:px-8 md:pt-10 lg:col-span-2 lg:mb-0">
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)] lg:items-end lg:gap-10">
           <div>
-            <h1 className="text-[2.75rem] leading-[0.98] md:text-[3.5rem]">Today</h1>
-            <p className="mt-2 text-[1rem] text-muted">{weekday}</p>
+            <h1 className="text-[2.5rem] leading-none md:text-[3.25rem]">Today</h1>
+            <p className="mt-2 text-[1rem] text-ink-2">{weekday}</p>
             <SampleNote />
           </div>
-          <nav aria-label="Today at a glance" className="sheet mt-5 grid grid-cols-3 divide-x divide-hairline lg:mt-0 lg:grid-cols-4">
+          <nav aria-label="Today at a glance" className="tier relative -mb-6 mt-5 grid grid-cols-1 sm:grid-cols-3 md:mb-0 lg:mt-0 lg:grid-cols-4">
             {[
               { n: String(m.goodPriceCount), label: m.goodPriceCount === 1 ? "good price" : "good prices", href: "#cheaper", hot: m.goodPriceCount > 0, wide: false },
               { n: String(m.runningCount), label: "running low", href: "#running-out", hot: false, wide: false },
@@ -67,20 +67,20 @@ function Today() {
                 key={s.href}
                 href={s.href}
                 className={clsx(
-                  "group px-3 py-3 transition-colors duration-[var(--dur-micro)] hover:bg-surface-2 sm:px-5 sm:py-4",
+                  "group flex flex-row-reverse items-center justify-between gap-3 px-4 py-3 transition-colors duration-[var(--dur-micro)] hover:bg-surface-2 sm:flex-col sm:items-start sm:justify-start sm:gap-0 sm:px-5 sm:py-4",
                   s.wide && "hidden lg:block",
                 )}
               >
                 <span
                   className={clsx(
-                    "font-display block leading-none tracking-[-0.02em]",
-                    s.wide ? "text-[2.25rem]" : "text-[2.75rem]",
-                    s.hot ? "text-accent-text" : "text-text",
+                    "font-display block leading-none",
+                    s.wide ? "text-[2rem]" : "text-[1.75rem] sm:text-[2.5rem]",
+                    s.hot ? "text-positive" : "text-accent-text",
                   )}
                 >
                   {s.n}
                 </span>
-                <span className="mt-2 block text-[0.875rem] font-medium leading-tight text-muted group-hover:text-text">{s.label}</span>
+                <span className="block text-[1rem] font-semibold leading-tight text-text first-letter:uppercase sm:mt-2 sm:first-letter:normal-case sm:text-[0.875rem] sm:font-medium sm:text-muted">{s.label}</span>
               </a>
             ))}
           </nav>

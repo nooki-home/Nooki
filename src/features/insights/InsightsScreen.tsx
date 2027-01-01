@@ -63,7 +63,7 @@ function SavingsList({ ds, entries }: { ds: Dataset; entries: SavingsEntry[] }) 
 
 const Figure = ({ n, label, note, accent }: { n: string; label: string; note?: string; accent?: boolean }) => (
   <div className="px-3 py-3 sm:px-5 sm:py-4">
-    <span className={clsx("font-display block leading-none tracking-[-0.02em] sm:text-[2.25rem]", n.length > 8 ? "text-[1.1875rem]" : "text-[1.4375rem]", accent ? "text-accent-text" : "text-text")}>{n}</span>
+    <span className={clsx("font-display block leading-none tracking-[-0.02em] sm:text-[2.25rem]", n.length > 8 ? "text-[1.1875rem]" : "text-[1.4375rem]", accent ? "text-positive" : "text-text")}>{n}</span>
     <span className="mt-2 block text-[0.875rem] font-medium leading-tight text-muted">{label}</span>
     {note && <span className="mt-0.5 block text-[0.8125rem] leading-tight text-muted">{note}</span>}
   </div>

@@ -18,13 +18,13 @@ function PhoneTab({ item, active }: { item: NavItem; active: boolean }) {
       aria-current={active ? "page" : undefined}
       className={clsx(
         "flex min-h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-full text-[0.6875rem] font-semibold transition-colors",
-        active ? "text-text" : "text-muted hover:text-text",
+        active ? "text-accent-text" : "text-muted hover:text-text",
       )}
     >
       <span
         className={clsx(
           "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
-          active && "bg-[color-mix(in_oklab,var(--text)_10%,transparent)]",
+          active && "bg-accent-soft text-accent-text",
         )}
       >
         <Icon className="size-[1.375rem]" aria-hidden strokeWidth={active ? 2.25 : 1.75} />
@@ -36,7 +36,7 @@ function PhoneTab({ item, active }: { item: NavItem; active: boolean }) {
 
 function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={clsx("font-display text-[1.625rem] leading-none tracking-[-0.01em] text-text", className)}>Nooki</span>
+    <span className={clsx("font-display text-[1.625rem] leading-none tracking-[-0.03em] text-text", className)}>Nooki</span>
   );
 }
 
@@ -51,9 +51,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh md:pl-[4.5rem] lg:pl-56">
-      {/* Desktop rail: the ink price rail of the shelf. */}
+      {/* Desktop rail: the sky enamel band, standing up. */}
       {/* iPad portrait (md) gets a slim icon rail so the page keeps its width; the labels return from lg. */}
-      <aside className="fixed inset-y-0 left-0 hidden w-[4.5rem] flex-col border-r border-hairline bg-rail px-2.5 py-5 text-rail-text md:flex lg:w-56 lg:px-3">
+      <aside className="fixed inset-y-0 left-0 hidden w-[4.5rem] flex-col bg-rail px-2.5 py-5 text-rail-text md:flex lg:w-56 lg:px-3">
         <Link href="/" aria-label="Nooki home" className="mb-8 px-1 lg:px-3">
           <span aria-hidden className="font-display block text-center text-[1.625rem] leading-none text-text lg:hidden">N</span>
           <Wordmark className="hidden lg:inline" />
@@ -71,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 title={label}
                 className={clsx(
                   "relative flex items-center justify-center gap-3 rounded-control px-3 py-2.5 text-[0.9375rem] font-medium transition-colors lg:justify-start",
-                  active ? "bg-surface font-semibold text-text" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
+                  active ? "bg-surface font-semibold text-accent-text shadow-[var(--shadow-sheet)]" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
                 )}
               >
                 <Icon className="size-5 shrink-0" aria-hidden strokeWidth={1.75} />
@@ -86,7 +86,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             title="Settings"
             className={clsx(
               "mt-auto flex items-center justify-center gap-3 rounded-control px-3 py-2.5 text-[0.9375rem] font-medium lg:justify-start",
-              isActive(pathname, "/settings") ? "bg-rail-2 text-rail-text" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
+              isActive(pathname, "/settings") ? "bg-surface font-semibold text-accent-text shadow-[var(--shadow-sheet)]" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
             )}
           >
             <Settings className="size-5 shrink-0" aria-hidden strokeWidth={1.75} />
@@ -106,11 +106,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Phone header */}
-      <header className="sticky top-0 z-30 border-b-2 border-text bg-shelf pt-[env(safe-area-inset-top)] text-text md:hidden">
+      <header className="sticky top-0 z-30 bg-band pt-[env(safe-area-inset-top)] text-text md:hidden">
         <div className="flex h-14 items-center justify-between px-4">
           <Link href="/" aria-label="Nooki home" className="flex items-baseline gap-2.5">
             <Wordmark />
-            <span className="text-[0.8125rem] font-medium text-muted">Your Home. Your Intelligence.</span>
+            <span className="text-[0.8125rem] font-medium text-ink-2">Your Home. Your Intelligence.</span>
           </Link>
           <div className="-mr-2 flex items-center">
             <Link
@@ -140,7 +140,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Phone: the sync line sits under the header and scrolls away with the page. */}
-      <SyncStatusLine className="border-b border-hairline bg-shelf px-4 md:px-8 lg:hidden" />
+      <SyncStatusLine className="bg-band px-4 md:bg-shelf md:px-8 lg:hidden" />
 
       <main className="mx-auto w-full max-w-6xl px-4 pb-36 pt-5 md:px-8 md:pb-12 md:pt-8">
         {/* Keyed so switching sample data on or off starts every screen afresh. */}
