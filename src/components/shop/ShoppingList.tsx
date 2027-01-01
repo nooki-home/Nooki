@@ -1,14 +1,14 @@
 "use client";
 
 import { productHref } from "@/lib/view/routes";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { Check, Minus, Plus, Undo2, X } from "lucide-react";
 import { useAppData, useDataset } from "@/components/data/StoreProvider";
 import { useWrite, type Store } from "@/components/groceries/useWrite";
 import { formatRelative, formatSGD } from "@/lib/format";
-import { addToList, isRunningOut, reopen, snoozeItem, storedList, suggestionsFor, withQuantity, withStatus } from "@/lib/view/shoppingList";
+import { addedMessage, addToList, isRunningOut, reopen, snoozeItem, storedList, suggestionsFor, withQuantity, withStatus } from "@/lib/view/shoppingList";
 import {
   compareList,
   groupByAisle,
@@ -61,39 +61,50 @@ export function ShoppingList() {
   const saved = (id: string) => ds.shoppingItems?.find((i) => i.id === id);
   const tick = (id: string, status: "open" | "bought", done: string) =>
     write(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", status === "open" ? reopen(s.dataset(), item, Date.now()) : withStatus(item, status, Date.now())); }, done);
+  // A tick or a removal shows on screen for a few seconds with Undo, above the tab bar: one wet-thumb mis-tap
+  // should never lose an item from view.
+  const [undo, setUndo] = useState<{ text: string; action: () => void; key: number } | null>(null);
+  const undoSeq = useRef(0); // a fresh key restarts the timer when a second tick follows the first
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 5000);
+    return () => clearTimeout(t);
+  }, [undo]);
+  const tickOff = async (id: string, title: string) => {
+    if (!(await run(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", withStatus(item, "bought", Date.now())); }))) return;
+    setUndo({ text: `${title} ticked.`, action: () => void tick(id, "open", `${title} is back on the list.`), key: ++undoSeq.current });
+  };
   const setQuantity = (id: string, quantity: number) =>
     write(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", withQuantity(item, quantity)); }, "Quantity changed.");
-  // A removal can be taken back: the removed item is kept until the next removal or undo.
-  const [removed, setRemoved] = useState<{ item: NonNullable<ReturnType<typeof saved>>; title: string } | null>(null);
+  // A removal can be taken back from the same on-screen notice.
   const [asking, setAsking] = useState<string | null>(null);
   const remove = async (id: string, title: string) => {
     const item = saved(id);
     setAsking(null);
-    if (await run((s) => s.remove("shopping.item", id))) {
-      announce(`${title} removed.`);
-      if (item) setRemoved({ item, title });
-    }
-  };
-  const undoRemove = () => {
-    if (!removed) return;
-    const { item, title } = removed;
-    setRemoved(null);
-    void write((s) => s.put("shopping.item", withQuantity(item, item.quantity)), `${title} is back on the list.`);
+    if (!(await run((s) => s.remove("shopping.item", id))) || !item) return;
+    setUndo({ text: `${title} removed.`, action: () => void write((s) => s.put("shopping.item", withQuantity(item, item.quantity)), `${title} is back on the list.`), key: ++undoSeq.current });
   };
   // Each add reads the list as it is now, so adding the same thing twice raises its quantity.
-  const addAll = (what: ReadonlyArray<{ productId: string } | { freeText: string }>, source: "manual" | "replenishment", done: string) =>
-    write(async (s) => {
-      for (const w of what) await s.put("shopping.item", addToList(s.dataset(), "productId" in w ? { productId: w.productId } : { freeText: w.freeText }, source, Date.now()));
-    }, done);
-  const addProduct = (productId: string, source: "manual" | "replenishment", title: string) => addAll([{ productId }], source, `Added ${title}.`);
+  // The message says when something was already there: "Bananas, now 2".
+  const addAll = async (what: ReadonlyArray<{ productId: string } | { freeText: string }>, source: "manual" | "replenishment") => {
+    const rows: { title: string; quantity: number }[] = [];
+    const ok = await run(async (s) => {
+      for (const w of what) {
+        const next = addToList(s.dataset(), "productId" in w ? { productId: w.productId } : { freeText: w.freeText }, source, Date.now());
+        await s.put("shopping.item", next);
+        rows.push({ title: itemTitle({ productId: next.data.productId, freeText: next.data.freeText } as ListItem, ds), quantity: next.data.quantity });
+      }
+    });
+    if (ok) announce(addedMessage(rows));
+  };
+  const addProduct = (productId: string, source: "manual" | "replenishment") => addAll([{ productId }], source);
   const addTyped = () => {
     if (!entries.length) return;
-    void addAll(entries, "manual", `Added ${entries.map((e) => e.title).join(", ")}.`);
+    void addAll(entries, "manual");
     setQuery("");
   };
   const addAsWritten = () => {
-    const text = query.trim().slice(0, 200);
-    void addAll([{ freeText: text }], "manual", `Added "${text}" as written.`);
+    void addAll([{ freeText: query.trim().slice(0, 200) }], "manual");
     setQuery("");
   };
   const snooze = (productId: string, title: string) =>
@@ -104,7 +115,7 @@ export function ShoppingList() {
     <ul className="divide-y divide-hairline">
       {items.map((i) => (
         <li key={i.id} className="flex items-start gap-3 px-4 py-2">
-          <button type="button" aria-label={`Add ${itemTitle(i, ds)} to the list`} disabled={disabled} onClick={() => addProduct(i.productId!, "replenishment", itemTitle(i, ds))} className={btn}>
+          <button type="button" aria-label={`Add ${itemTitle(i, ds)} to the list`} disabled={disabled} onClick={() => addProduct(i.productId!, "replenishment")} className={btn}>
             <Plus className="size-4" aria-hidden />
           </button>
           <span className="min-w-0 flex-1">
@@ -151,6 +162,24 @@ export function ShoppingList() {
   }));
   const oldest = cmp.split.map((l) => l.observedAt).filter(Boolean).sort()[0];
 
+  const undoToast = undo && (
+    <div
+      key={undo.key}
+      role="status"
+      className="fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+5.75rem)] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-card bg-surface py-1 pl-4 pr-1 shadow-[var(--shadow-sheet)] ring-1 ring-hairline md:bottom-6 md:left-[calc(4.5rem+0.75rem)] lg:left-[calc(14rem+0.75rem)]"
+    >
+      <p className="min-w-0 text-[1rem] font-medium text-text">{undo.text}</p>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => { const a = undo.action; setUndo(null); a(); }}
+        className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-3 text-[1rem] font-semibold text-accent-text hover:bg-surface-2"
+      >
+        <Undo2 className="size-4" aria-hidden /> Undo
+      </button>
+    </div>
+  );
+
   if (shopping) {
     return (
       <>
@@ -158,7 +187,8 @@ export function ShoppingList() {
           <h1 className="text-[1.75rem] leading-tight">{open.length === 0 ? "All done" : `${open.length} left to buy`}</h1>
           <button type="button" onClick={() => setShopping(false)} className={secondary}>Finish</button>
         </div>
-        <p role="status" aria-live="polite" className="sr-only">{notice}</p>
+        <p role="status" aria-live="polite" className="sr-only">{undo ? "" : notice}</p>
+        {undoToast}
         {note && <p className="mb-2 text-[0.8125rem] text-muted">{note}</p>}
         {error && <p role="alert" className="mb-2 text-[0.875rem] font-semibold">{error}</p>}
         <Panel flush>
@@ -173,7 +203,7 @@ export function ShoppingList() {
                       type="button"
                       aria-label={`Mark ${itemTitle(i, ds)} as bought`}
                       disabled={disabled}
-                      onClick={() => tick(i.id, "bought", `${itemTitle(i, ds)} marked as bought.`)}
+                      onClick={() => void tickOff(i.id, itemTitle(i, ds))}
                       className="flex min-h-16 w-full items-center gap-4 px-4 py-2 text-left hover:bg-surface-2 disabled:opacity-60"
                     >
                       <span className="size-7 shrink-0 rounded-control border-2 border-muted" aria-hidden />
@@ -181,7 +211,11 @@ export function ShoppingList() {
                         <span className="block text-[1.125rem] font-semibold leading-snug">{itemTitle(i, ds)}</span>
                         {i.productId && <span className="block text-[0.875rem] text-muted">{packLabel(i.productId, ds)}</span>}
                       </span>
-                      {i.quantity > 1 && <span className="font-num shrink-0 text-[1.25rem] font-semibold">× {i.quantity}</span>}
+                      {i.quantity > 1 && (
+                        <span className="font-num shrink-0 rounded-control bg-accent-soft px-2.5 py-1 text-[1.25rem] font-bold leading-none text-accent-text" aria-label={`${i.quantity} of them`}>
+                          ×{i.quantity}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
@@ -263,7 +297,7 @@ export function ShoppingList() {
                         type="button"
                         disabled={disabled}
                         onClick={() => {
-                          void addProduct(r.productId, "manual", r.title);
+                          void addProduct(r.productId, "manual");
                           setQuery("");
                         }}
                         className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2"
@@ -283,11 +317,6 @@ export function ShoppingList() {
               )}
               <p role="status" aria-live="polite" className="mt-2 flex min-h-5 flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted">
                 {note || notice}
-                {removed && !note && (
-                  <button type="button" onClick={undoRemove} disabled={disabled} className="min-h-11 font-semibold text-accent-text hover:underline">
-                    Undo
-                  </button>
-                )}
               </p>
               {error && <p role="alert" className="text-[0.875rem] font-semibold">{error}</p>}
             </div>
@@ -312,10 +341,13 @@ export function ShoppingList() {
                             type="button"
                             aria-label={`Mark ${itemTitle(i, ds)} as bought`}
                             disabled={disabled}
-                            onClick={() => tick(i.id, "bought", `${itemTitle(i, ds)} marked as bought.`)}
-                            className={btn}
+                            onClick={() => void tickOff(i.id, itemTitle(i, ds))}
+                            className="group inline-flex size-11 shrink-0 items-center justify-center rounded-control hover:bg-surface-2 disabled:opacity-40"
                           >
-                            <Check className="size-5 text-muted" aria-hidden />
+                            {/* An empty box to tick, like shopping mode; the check shows only on hover or focus. */}
+                            <span className="inline-flex size-7 items-center justify-center rounded-control border-2 border-muted" aria-hidden>
+                              <Check className="size-4 text-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+                            </span>
                           </button>
                           <div className="min-w-0 flex-1">
                             {i.productId ? (
@@ -377,7 +409,7 @@ export function ShoppingList() {
                 <div className="flex items-center justify-between gap-3 px-4 pt-1">
                   <p className="text-[0.875rem] font-medium text-muted">Running low ({runningLow.length})</p>
                   {runningLow.length > 1 && (
-                    <button type="button" disabled={disabled} onClick={() => void addAll(runningLow.map((i) => ({ productId: i.productId! })), "replenishment", `Added ${runningLow.length} items.`)} className={textBtn}>
+                    <button type="button" disabled={disabled} onClick={() => void addAll(runningLow.map((i) => ({ productId: i.productId! })), "replenishment")} className={textBtn}>
                       Add all
                     </button>
                   )}
@@ -497,6 +529,7 @@ export function ShoppingList() {
           )}
         </Section>
       </ScreenGrid>
+      {undoToast}
     </>
   );
 }

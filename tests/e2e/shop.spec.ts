@@ -43,7 +43,7 @@ test("typing finds known products, splits at commas, and shopping mode ticks the
   const box = page.getByLabel("Add an item");
   await box.fill("milk, candles");
   await box.press("Enter");
-  await expect(page.getByRole("button", { name: "Mark candles as bought" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark Candles as bought" })).toBeVisible();
   await box.fill("milk");
   await box.press("Enter");
   await expect(page.getByLabel("Quantity 2")).toBeVisible();

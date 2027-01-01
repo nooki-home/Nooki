@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import sample from "../../core/testing/sample/index.ts";
 import { homeModel, MAX_CHEAPER, MAX_RUNNING } from "./home.ts";
+import { potentialVsRealisedSavings } from "../../core/selectors/selectors.ts";
+import { newShoppingItem, withStatus } from "./shoppingList.ts";
 import { productSeries, usualPrice } from "./series.ts";
 import { frequentProducts } from "../../core/selectors/selectors.ts";
 import { recommendGrocery } from "../../core/buyNow/buyNow.ts";
@@ -30,4 +32,21 @@ test("usual price is the engine's 365-day paid average everywhere", () => {
       assert.equal(s.usual, Math.round(f.avgPaidUnitPrice!.perBaseUnit * p.packSize.baseQuantity * 100) / 100);
     }
   }
+});
+
+test("Home's saved figure is the receipts-only realised saving Insights shows, never the potential one", () => {
+  const m = homeModel(sample);
+  const s = potentialVsRealisedSavings(sample);
+  assert.equal(m.saved.total, s.realised.total);
+  assert.equal(m.saved.since, s.periodStart);
+  assert.ok(m.saved.total > 0, "the sample has savings on its receipts");
+  assert.equal(m.cheaperAll.length, m.goodPriceCount);
+});
+
+test("Home counts what is still to buy on the saved list", () => {
+  const a = newShoppingItem({ freeText: "Eggs" }, "manual", Date.parse("2026-11-20T10:00:00+08:00")).data;
+  const b = newShoppingItem({ freeText: "Bread" }, "manual", Date.parse("2026-11-20T10:00:00+08:00")).data;
+  const ticked = withStatus(b, "bought", Date.parse("2026-11-20T11:00:00+08:00")).data;
+  assert.equal(homeModel({ ...sample, shoppingItems: [a, ticked] }).toBuy, 1);
+  assert.equal(homeModel(sample).toBuy, 0);
 });

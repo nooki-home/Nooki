@@ -4,7 +4,7 @@ import sample from "../../core/testing/sample/index.ts";
 import { validateRecord } from "../../core/schema/index.ts";
 import { compareList } from "../shop.ts";
 import { loadDataset } from "../../core/load.ts";
-import { addToList, newShoppingItem, onList, reopen, snoozeItem, storedList, suggestionsFor, withStatus } from "./shoppingList.ts";
+import { addedMessage, addToList, capitalise, newShoppingItem, onList, reopen, snoozeItem, storedList, suggestionsFor, withStatus } from "./shoppingList.ts";
 
 const NOW = Date.parse("2026-12-24T10:00:00+08:00");
 
@@ -91,4 +91,18 @@ test("'Still have plenty' hides a suggestion for a while, then it comes back", (
   const old = snoozeItem(sample, productId, now - 40 * 86_400_000);
   assert.equal(shown({ ...sample, shoppingItems: [old.data] }), true);
   assert.equal(snoozeItem(ds, productId, now).id, snoozed.id);
+});
+
+test("typed items are saved with a capital first letter and matched whatever the case", () => {
+  const eggs = addToList(sample, { freeText: " eggs " }, "manual", NOW);
+  assert.equal(eggs.data.freeText, "Eggs");
+  assert.equal(addToList({ ...sample, shoppingItems: [eggs.data] }, { freeText: "EGGS" }, "manual", NOW).data.quantity, 2);
+  assert.equal(capitalise("oat milk"), "Oat milk");
+  assert.equal(capitalise(""), "");
+});
+
+test("the add message says when an item was already on the list", () => {
+  assert.equal(addedMessage([{ title: "Bananas", quantity: 2 }]), "Bananas, now 2.");
+  assert.equal(addedMessage([{ title: "Eggs", quantity: 1 }, { title: "Bread", quantity: 1 }]), "Added Eggs, Bread.");
+  assert.equal(addedMessage([{ title: "Eggs", quantity: 1 }, { title: "Milk", quantity: 3 }]), "Added Eggs. Milk, now 3.");
 });

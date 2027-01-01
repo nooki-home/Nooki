@@ -2,12 +2,14 @@
 import type { Dataset } from "../../core/domain/dataset.ts";
 import type { GroceryBuyNowFacts } from "../../core/domain/types.ts";
 import { recommendAll } from "../../core/buyNow/buyNow.ts";
-import { replenishmentEstimates, retailerBasketComparison, reviewQueue, upcomingAssetEvents } from "../../core/selectors/selectors.ts";
+import { potentialVsRealisedSavings, replenishmentEstimates, retailerBasketComparison, reviewQueue, upcomingAssetEvents } from "../../core/selectors/selectors.ts";
 import { formatRelative } from "../format.ts";
-import { isRunningOut, isSnoozed } from "./shoppingList.ts";
+import { isRunningOut, isSnoozed, storedList } from "./shoppingList.ts";
 import { groceriesMonthToDate } from "./spend.ts";
 
 export const MAX_CHEAPER = 3;
+/** On a phone Home shows fewer deal cards so the top of Running low fits on the second screen. */
+export const MAX_CHEAPER_PHONE = 2;
 export const MAX_RUNNING = 5;
 
 export function homeModel(ds: Dataset) {
@@ -42,8 +44,16 @@ export function homeModel(ds: Dataset) {
 
   const assetEvents = upcomingAssetEvents(ds).slice(0, 2);
 
+  // Saved: the same receipts-only figure Insights shows (paid below your usual price). Never potential savings.
+  const savings = potentialVsRealisedSavings(ds);
+  const saved = { total: savings.realised.total, since: savings.periodStart, count: savings.realised.entries.length };
+
+  // Still to buy on the saved shopping list (ticked and receipt-covered items left out).
+  const toBuy = storedList(ds).filter((i) => !i.checked).length;
+
   return {
     cheaper,
+    cheaperAll,
     goodPriceCount: cheaperAll.length,
     running,
     runningCount: runningAll.length,
@@ -51,5 +61,7 @@ export function homeModel(ds: Dataset) {
     spend,
     basket: { rows: basketRows, commonCount: basket.commonItems.length, age: basketAge, cheapest: cheapestBasket, dearest: dearestBasket },
     assetEvents,
+    saved,
+    toBuy,
   };
 }

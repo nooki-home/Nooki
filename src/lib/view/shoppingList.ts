@@ -110,5 +110,16 @@ export function addToList(ds: Dataset, what: { productId: string } | { freeText:
   );
   const open = items.find((i) => isOpen(ds, i));
   if (open) return withQuantity(open, open.quantity + 1);
-  return items[0] ? withQuantity(reopen(ds, items[0], nowMs).data, 1) : newShoppingItem(what, source, nowMs);
+  const fresh = "freeText" in what ? { freeText: capitalise(what.freeText.trim()) } : what;
+  return items[0] ? withQuantity(reopen(ds, items[0], nowMs).data, 1) : newShoppingItem(fresh, source, nowMs);
+}
+
+/** Typed items start with a capital, so "eggs" sits next to "Milk" without looking sloppy. The rest is kept as typed. */
+export const capitalise = (text: string): string => text.charAt(0).toLocaleUpperCase("en-SG") + text.slice(1);
+
+/** What the add said, one part per item: "Bananas, now 2" when it was already on the list, or "Added Eggs". */
+export function addedMessage(rows: ReadonlyArray<{ title: string; quantity: number }>): string {
+  const raised = rows.filter((r) => r.quantity > 1).map((r) => `${r.title}, now ${r.quantity}`);
+  const added = rows.filter((r) => r.quantity <= 1).map((r) => r.title);
+  return [...(added.length ? [`Added ${added.join(", ")}`] : []), ...raised].join(". ") + ".";
 }

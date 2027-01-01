@@ -125,9 +125,9 @@ export function CaptureFlow(p: CaptureFlowProps) {
   return (
     <Panel>
       <h3 className="text-[1.125rem]">{p.pages.length === 1 ? "1 page ready" : `${p.pages.length} pages ready`}</h3>
-      <ul className="mt-3 grid grid-cols-3 gap-3" aria-label="Pages of this receipt">
+      <ul className="mt-3 flex flex-wrap gap-3 md:grid md:grid-cols-3" aria-label="Pages of this receipt">
         {p.pages.map((pg, i) => (
-          <li key={pg.key} className="min-w-0">
+          <li key={pg.key} className="w-24 min-w-0 md:w-auto">
             <div className="flex aspect-[3/4] items-center justify-center overflow-hidden rounded-control border border-hairline bg-surface-2">
               {pg.previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -176,10 +176,14 @@ export function CaptureFlow(p: CaptureFlowProps) {
       {p.error && <p role="alert" className="mt-3 text-[0.9375rem] text-negative">{p.error}</p>}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={p.onSave} disabled={busy || p.readOnly} className={primaryBtn}>
-          {p.step === "saving" ? <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : null}
-          {p.warnings.length ? "Save anyway" : "Save receipt"}
-        </button>
+        {/* Phone: pinned above the floating tab bar and its raised camera, so the one button that matters is
+            always in reach. From md it sits first in this row again. */}
+        <div className="fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+5.75rem)] z-30 rounded-card bg-surface p-2 shadow-[var(--shadow-sheet)] ring-1 ring-hairline md:static md:z-auto md:rounded-none md:bg-transparent md:p-0 md:shadow-none md:ring-0">
+          <button type="button" onClick={p.onSave} disabled={busy || p.readOnly} className={`${primaryBtn} min-h-12 w-full text-[1rem] md:min-h-11 md:w-auto md:text-[0.9375rem]`}>
+            {p.step === "saving" ? <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : null}
+            {p.warnings.length ? "Save anyway" : "Save receipt"}
+          </button>
+        </div>
         {p.canAddPage && (
           <label className={`${secondaryBtn} cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50`}>
             <Plus aria-hidden className="size-4" /> Add a page
@@ -193,6 +197,8 @@ export function CaptureFlow(p: CaptureFlowProps) {
           <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> Preparing the photo…
         </p>
       )}
+      {/* Room for the pinned Save bar on a phone, so nothing above ends up underneath it. */}
+      <div aria-hidden className="h-16 md:hidden" />
     </Panel>
   );
 }
