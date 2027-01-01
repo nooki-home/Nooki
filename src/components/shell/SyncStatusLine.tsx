@@ -22,7 +22,7 @@ export function SyncStatusLine({ className }: { className?: string }) {
   const notices = status && mode === "connected" ? syncNotices(status) : [];
   return (
     <div className={clsx("text-[0.8125rem] leading-snug", className)}>
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 md:flex-col md:items-start">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 lg:flex-col lg:items-start">
         <p role="status" className={clsx("py-1", line.tone === "quiet" ? "text-muted" : "border-l-2 pl-2 font-medium text-text", line.tone === "warning" && "border-accent-text", line.tone === "problem" && "border-negative")}>
           {line.text}
           {line.fix && (

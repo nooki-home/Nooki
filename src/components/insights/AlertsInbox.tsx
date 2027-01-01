@@ -56,7 +56,6 @@ export function AlertsInbox({ items, onRead, readOnly, error }: { items: AlertIt
           Mark all as read
         </button>
       </div>
-      {readOnly && <p className="px-4 pt-2 text-[0.8125rem] text-muted">Sample data is read-only.</p>}
       {error && <p role="alert" className="px-4 pt-2 text-[0.9375rem] font-medium text-text">{error}</p>}
       <p className="sr-only" role="status">
         {unreadCount} unread
@@ -71,16 +70,20 @@ export function AlertsInbox({ items, onRead, readOnly, error }: { items: AlertIt
           {visible.map((a) => {
             const u = isUnread(a);
             return (
-              <li key={a.id} className="flex items-start gap-3 px-4 py-3">
-                <Bell className={clsx("mt-1 size-5 shrink-0", u ? "text-accent-text" : "text-muted")} aria-hidden strokeWidth={1.75} />
+              <li key={a.id} className={clsx("flex items-start gap-3 px-4 py-3", u && "bg-accent/10")}>
+                {/* Unread: a filled dot on the bell and a tinted row, so new alerts stand out at a glance. */}
+                <span className="relative mt-1 shrink-0">
+                  <Bell className={clsx("size-5", u ? "text-accent-text" : "text-muted")} aria-hidden strokeWidth={u ? 2 : 1.75} />
+                  {u && <span aria-hidden className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-accent-text ring-2 ring-surface" />}
+                </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[1rem] leading-snug">
                     {a.href ? (
-                      <Link href={a.href} className={clsx("hit-24 hover:underline", u ? "font-semibold" : "font-medium")}>
+                      <Link href={a.href} className={clsx("hit-24 hover:underline", u ? "font-semibold text-text" : "font-normal text-muted")}>
                         {a.title}
                       </Link>
                     ) : (
-                      <span className={u ? "font-semibold" : "font-medium"}>{a.title}</span>
+                      <span className={u ? "font-semibold text-text" : "font-normal text-muted"}>{a.title}</span>
                     )}
                   </p>
                   <p className="mt-0.5 text-[0.9375rem] text-muted">{a.body}</p>

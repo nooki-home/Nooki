@@ -30,7 +30,7 @@ Dark mode is defined in `globals.css` (`prefers-color-scheme: dark`); never hard
 - Screen title (h1) ~2.75rem phone / 3.5rem desktop; section heads (h2) 1.5rem; body 16px; small 14/13px.
 
 ## Surfaces
-- `.sheet`: paper-hi, 1px ink rule on top, paper shadow. No crop marks (removed Jan 2027: they stuck out past card edges and read as misalignment). Lists live in a sheet with `divide-y divide-hairline` rows; rows are links with `hover:bg-surface-2`.
+- `.sheet`: paper-hi, 1px hairline border all round, soft close shadow (Jan 2027: the lone ink rule on top and the long drop shadow were dropped). No crop marks (removed Jan 2027: they stuck out past card edges and read as misalignment). Lists live in a sheet with `divide-y divide-hairline` rows; rows are links with `hover:bg-surface-2`.
 - `.proof` (dot grid) only on a screen's header band. No cards inside cards, no gradients, no glass except the phone tab bar.
 - Section pattern: `Section` (h2 + optional underlined action link) then a sheet. On lg, pair sections two-up with their tops aligned; cards keep their own height (stretching a short card to match its neighbour left big empty boxes). One full-width row for wide charts.
 

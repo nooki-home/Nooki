@@ -12,7 +12,18 @@ import { dueWords } from "@/lib/view/dates";
 import { retailerName } from "@/lib/view/names";
 import { EmptyNote, ScreenHeader } from "@/components/layout/Screen";
 import { AssetForm } from "./AssetForm";
+import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import type { WarrantyState } from "@/lib/appliances";
 import { boughtAt } from "./model";
+
+/** The warranty in one or two words, for the card's corner; the full sentence is on the appliance's page. */
+function warrantyBadge(today: string, w: WarrantyState): { label: string; tone: BadgeTone } {
+  if (!w.endsOn) return { label: "No warranty", tone: "neutral" };
+  if (!w.active) return { label: "Warranty expired", tone: "neutral" };
+  const days = Math.round((Date.parse(w.endsOn) - Date.parse(today)) / 86_400_000);
+  if (days <= 60) return { label: days <= 1 ? "Warranty ends soon" : `Warranty ends in ${days} days`, tone: "warning" };
+  return { label: "Under warranty", tone: "accent" };
+}
 
 export function AssetsScreen() {
   const ds = useDataset();
@@ -33,37 +44,43 @@ export function AssetsScreen() {
           <AssetForm />
         </section>
       )}
-      <div className="sheet">
-        {assets.length === 0 ? (
+      {assets.length === 0 ? (
+        <div className="sheet">
           <EmptyNote title="Nothing registered yet" body="Add an appliance you own to keep its warranty, servicing and papers here." />
-        ) : (
-          <ul className="divide-y divide-hairline">
-            {assets.map((a) => {
-              const w = warrantyState(ds, a);
-              const r = nextReminder(a);
-              return (
-                <li key={a.id}>
-                  <Link href={assetHref(a.id)} className="flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2">
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[1.0625rem] font-semibold leading-snug">{assetName(a)}</span>
-                      <span className="block text-[0.875rem] text-muted">{a.brand} {a.modelNumber}{a.room && <>, {a.room}</>}</span>
-                      <span className="block text-[0.875rem] text-muted">
-                        {a.purchasedOn ? <>Bought {formatDate(a.purchasedOn)}{boughtAt(a, (id) => retailerName(ds, id)) && <> at {boughtAt(a, (id) => retailerName(ds, id))}</>}</> : "Purchase date not recorded"}
-                        {a.purchasePrice !== undefined && a.purchasePrice > 0 && <>, <span className="font-num text-text">{formatSGD(a.purchasePrice)}</span></>}
-                        {a.purchasePrice === 0 && <>, price on another record</>}
-                      </span>
-                      <span className="mt-1 block text-[0.875rem]"><span className="font-semibold">{w.text}</span></span>
-                      {a.freebies && !a.freebiesReceived && <span className="block text-[0.875rem] font-semibold text-warning">Freebie to collect: {a.freebies}</span>}
-                      <span className={`block text-[0.875rem] ${r && r.dueOn < ds.today ? "font-semibold text-warning" : "text-muted"}`}>{r ? `${r.title}: ${dueWords(r.dueOn, ds.today).toLowerCase()} (${formatDate(r.dueOn)})` : "No reminder set"}</span>
+        </div>
+      ) : (
+        // A card each: one column on a phone, two from iPad up, so a wide screen is not one long thin list.
+        <ul className="grid gap-4 md:grid-cols-2">
+          {assets.map((a) => {
+            const w = warrantyState(ds, a);
+            const badge = warrantyBadge(ds.today, w);
+            const r = nextReminder(a);
+            const shop = boughtAt(a, (id) => retailerName(ds, id));
+            return (
+              <li key={a.id} className="flex">
+                <Link href={assetHref(a.id)} className="sheet group flex w-full flex-col p-4 transition-colors hover:bg-surface-2">
+                  <span className="block text-[1.0625rem] font-semibold leading-snug">{assetName(a)}</span>
+                  <span className="block text-[0.875rem] text-muted">{a.brand} <span className="whitespace-nowrap">{a.modelNumber}</span>{a.room && <>, {a.room}</>}</span>
+                  <Badge tone={badge.tone} className="mt-2 self-start whitespace-nowrap">{badge.label}</Badge>
+                  <span className="mt-3 block text-[0.875rem] text-muted">
+                    {a.purchasedOn ? <>Bought {formatDate(a.purchasedOn)}{shop && <> at {shop}</>}</> : "Purchase date not recorded"}
+                    {a.purchasePrice !== undefined && a.purchasePrice > 0 && <>, <span className="font-num text-text">{formatSGD(a.purchasePrice)}</span></>}
+                    {a.purchasePrice === 0 && <>, price on another record</>}
+                  </span>
+                  {a.freebies && !a.freebiesReceived && <span className="block text-[0.875rem] font-semibold text-warning">Freebie to collect: {a.freebies}</span>}
+                  <span aria-hidden className="flex-1" />
+                  <span className="mt-3 flex items-center justify-between gap-3 border-t border-hairline pt-3">
+                    <span className={`text-[0.875rem] ${r && r.dueOn < ds.today ? "font-semibold text-warning" : "text-text"}`}>
+                      {r ? `${r.title}: ${dueWords(r.dueOn, ds.today).toLowerCase()} (${formatDate(r.dueOn)})` : <span className="text-muted">No reminder set</span>}
                     </span>
-                    <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+                    <ChevronRight className="size-5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <p className="mt-2.5 text-[0.8125rem] text-muted">Sorted by what is due next.</p>
     </>
   );

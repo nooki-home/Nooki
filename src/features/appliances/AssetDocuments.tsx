@@ -1,7 +1,7 @@
 "use client";
 
 import { Fold, Panel, Section } from "@/components/layout/Screen";
-import { RemoveButton } from "@/components/ui/RemoveButton";
+import { RemoveButton, ROW_WITH_REMOVE } from "@/components/ui/RemoveButton";
 import { primaryBtn } from "@/components/appliances/fields";
 import type { Asset, AssetDocumentRole } from "@/core/domain/types";
 import { formatDate } from "@/lib/format";
@@ -48,7 +48,7 @@ export function AssetDocuments({ asset }: { asset: Asset }) {
         ) : (
           <ul className="divide-y divide-hairline">
             {asset.documents.map((d) => (
-              <li key={d.documentId} className="px-4 py-3">
+              <li key={d.documentId} className={ROW_WITH_REMOVE}>
                 <p className="text-[1rem] font-semibold">{ROLE[d.role] ?? d.role}</p>
                 {d.document && (
                   <>

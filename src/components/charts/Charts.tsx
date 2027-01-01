@@ -39,8 +39,10 @@ const sgd2 = (v: number) => `S$${v.toFixed(2)}`;
 export type SpendSeries = { key: string; label: string; color: string };
 export type SpendRow = { month: string } & Record<string, number | string>;
 
-export function SpendByMonth({ data, series }: { data: SpendRow[]; series: SpendSeries[] }) {
+export function SpendByMonth({ data, series: all }: { data: SpendRow[]; series: SpendSeries[] }) {
   const last = data[data.length - 1];
+  // A group with no spending in any month shown has no bar to explain, so it gets no legend row ("Bags & fees S$0").
+  const series = all.filter((s) => data.some((row) => Number(row[s.key] ?? 0) > 0));
   return (
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="h-52 lg:h-60">

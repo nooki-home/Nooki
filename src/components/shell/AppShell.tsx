@@ -50,12 +50,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [ready]);
 
   return (
-    <div className="min-h-dvh md:pl-56">
+    <div className="min-h-dvh md:pl-[4.5rem] lg:pl-56">
       {/* Desktop rail: the ink price rail of the shelf. */}
-      <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r border-hairline bg-rail px-3 py-5 text-rail-text md:flex">
-        <Link href="/" className="mb-8 px-3">
-          <Wordmark />
-          <span className="mt-1.5 block text-[0.8125rem] font-medium leading-snug text-rail-muted">Your Home.<br />Your Intelligence.</span>
+      {/* iPad portrait (md) gets a slim icon rail so the page keeps its width; the labels return from lg. */}
+      <aside className="fixed inset-y-0 left-0 hidden w-[4.5rem] flex-col border-r border-hairline bg-rail px-2.5 py-5 text-rail-text md:flex lg:w-56 lg:px-3">
+        <Link href="/" aria-label="Nooki home" className="mb-8 px-1 lg:px-3">
+          <span aria-hidden className="font-display block text-center text-[1.625rem] leading-none text-text lg:hidden">N</span>
+          <Wordmark className="hidden lg:inline" />
+          <span className="mt-1.5 hidden text-[0.8125rem] font-medium leading-snug text-rail-muted lg:block">Your Home.<br />Your Intelligence.</span>
         </Link>
         <nav aria-label="Primary" className="flex flex-1 flex-col gap-0.5">
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
@@ -65,35 +67,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
+                aria-label={label}
+                title={label}
                 className={clsx(
-                  "relative flex items-center gap-3 rounded-control px-3 py-2.5 text-[0.9375rem] font-medium transition-colors",
+                  "relative flex items-center justify-center gap-3 rounded-control px-3 py-2.5 text-[0.9375rem] font-medium transition-colors lg:justify-start",
                   active ? "bg-surface font-semibold text-text" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
                 )}
               >
-                <Icon className="size-5" aria-hidden strokeWidth={1.75} />
-                {label}
+                <Icon className="size-5 shrink-0" aria-hidden strokeWidth={1.75} />
+                <span className="hidden lg:inline">{label}</span>
               </Link>
             );
           })}
           <Link
             href="/settings"
             aria-current={isActive(pathname, "/settings") ? "page" : undefined}
+            aria-label="Settings"
+            title="Settings"
             className={clsx(
-              "mt-auto flex items-center gap-3 rounded-control px-3 py-2.5 text-[0.9375rem] font-medium",
+              "mt-auto flex items-center justify-center gap-3 rounded-control px-3 py-2.5 text-[0.9375rem] font-medium lg:justify-start",
               isActive(pathname, "/settings") ? "bg-rail-2 text-rail-text" : "text-rail-muted hover:bg-rail-2 hover:text-rail-text",
             )}
           >
-            <Settings className="size-5" aria-hidden strokeWidth={1.75} />
-            Settings
+            <Settings className="size-5 shrink-0" aria-hidden strokeWidth={1.75} />
+            <span className="hidden lg:inline">Settings</span>
           </Link>
         </nav>
-        <SyncStatusLine className="mt-3 px-3" />
+        <SyncStatusLine className="mt-3 hidden px-3 lg:block" />
         <Link
           href="/capture"
+          aria-label="Add a receipt"
+          title="Add a receipt"
           className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-control bg-accent px-3 text-[0.9375rem] font-medium text-accent-contrast transition-colors duration-[var(--dur-micro)] hover:bg-accent-2"
         >
           <Camera className="size-5" aria-hidden strokeWidth={2} />
-          Add a receipt
+          <span className="hidden lg:inline">Add a receipt</span>
         </Link>
       </aside>
 
@@ -132,7 +140,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Phone: the sync line sits under the header and scrolls away with the page. */}
-      <SyncStatusLine className="border-b border-hairline bg-shelf px-4 md:hidden" />
+      <SyncStatusLine className="border-b border-hairline bg-shelf px-4 md:px-8 lg:hidden" />
 
       <main className="mx-auto w-full max-w-6xl px-4 pb-36 pt-5 md:px-8 md:pb-12 md:pt-8">
         {/* Keyed so switching sample data on or off starts every screen afresh. */}

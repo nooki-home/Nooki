@@ -168,7 +168,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
       ) : (
         <>
           {/* phone and tablet: rows */}
-          <ul className="sheet mt-4 divide-y divide-hairline lg:hidden">
+          <ul className="sheet mt-4 divide-y divide-hairline md:hidden">
             {items.map((c) => (
               <li key={c.row.id} className="flex items-start">
                 <Link href={productHref(c.row.id)} className="block min-w-0 flex-1 py-3.5 pl-4 pr-1 hover:bg-surface-2">
@@ -192,8 +192,8 @@ export function ProductDashboard({ data }: { data: DashData }) {
             ))}
           </ul>
 
-          {/* desktop: table */}
-          <div className="sheet mt-4 hidden overflow-x-auto lg:block">
+          {/* iPad and desktop: table (category gets its own column from lg) */}
+          <div className="sheet mt-4 hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-left text-[0.9375rem]">
               <caption className="sr-only">Products you have bought, with the prices you paid per unit</caption>
               <thead>
@@ -206,7 +206,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
                         key={col.label}
                         scope="col"
                         aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : col.key ? "none" : undefined}
-                        className={clsx("px-3 py-2 text-[0.875rem] font-medium text-muted", col.align === "right" && "text-right")}
+                        className={clsx("px-3 py-2 text-[0.875rem] font-medium text-muted first:pl-4 last:pr-4", col.align === "right" && "text-right", col.label === "Category" && "hidden lg:table-cell")}
                       >
                         {col.key ? (
                           <button type="button" onClick={() => toggle(col.key!)} className={clsx("inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap hover:text-text", active && "text-text")}>
@@ -222,18 +222,23 @@ export function ProductDashboard({ data }: { data: DashData }) {
               <tbody className="divide-y divide-hairline">
                 {items.map((c) => (
                   <tr key={c.row.id} className="hover:bg-surface-2">
-                    <td className="px-3 py-3 align-top">
-                      <StarButton productId={c.row.id} name={c.row.name} className="float-left -mt-2.5 mr-1" />
-                      <Link href={productHref(c.row.id)} className="hit-24 font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
-                        {c.row.name}
-                      </Link>
-                      <span className="block text-[0.8125rem] text-muted">{c.row.pack}, per {c.row.basis}</span>
-                      {c.row.rising && <span className="block text-[0.8125rem] font-semibold text-warning">Price rising, {pct(c.row.rising.pct)} lately</span>}
+                    <td className="py-1 pl-2 pr-3 align-top">
+                      {/* Star and name side by side, so a long name wraps under itself, not under the star. */}
+                      <div className="flex items-start gap-1">
+                        <StarButton productId={c.row.id} name={c.row.name} className="shrink-0" />
+                        <div className="min-w-0 pt-2">
+                          <Link href={productHref(c.row.id)} className="hit-24 font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
+                            {c.row.name}
+                          </Link>
+                          <span className="block text-[0.8125rem] text-muted">{c.row.pack}<span className="lg:hidden">, {c.row.category}</span></span>
+                          {c.row.rising && <span className="block text-[0.8125rem] font-semibold text-warning">Price rising, {pct(c.row.rising.pct)} lately</span>}
+                        </div>
+                      </div>
                     </td>
-                    <td className="px-3 py-3 align-top text-muted">{c.row.category}</td>
+                    <td className="hidden px-3 py-3 align-top text-muted lg:table-cell">{c.row.category}</td>
                     <td className="font-num px-3 py-3 text-right align-top">{c.count}</td>
-                    <td className="px-3 py-3 align-top">{formatDate(c.last)}</td>
-                    <td className="font-num px-3 py-3 text-right align-top">{formatSGD(c.avg)}</td>
+                    <td className="whitespace-nowrap px-3 py-3 align-top">{formatDate(c.last)}</td>
+                    <td className="font-num whitespace-nowrap py-3 pl-3 pr-4 text-right align-top">{formatSGD(c.avg)}<span className="block text-[0.8125rem] font-sans text-muted">per {c.row.basis}</span></td>
                   </tr>
                 ))}
               </tbody>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fold, Panel, Section } from "@/components/layout/Screen";
-import { RemoveButton } from "@/components/ui/RemoveButton";
+import { RemoveButton, ROW_WITH_REMOVE } from "@/components/ui/RemoveButton";
 import { useDataset } from "@/components/data/StoreProvider";
 import { areaCls, labelCls, primaryBtn, secondaryBtn } from "@/components/appliances/fields";
 import type { Asset } from "@/core/domain/types";
@@ -64,7 +64,7 @@ export function Warranties({ asset }: { asset: Asset }) {
         ) : (
           <ul className="divide-y divide-hairline">
             {asset.warranties.map((x) => (
-              <li key={x.id} className="px-4 py-3">
+              <li key={x.id} className={ROW_WITH_REMOVE}>
                 <p className="text-[1rem] font-semibold">{x.provider}, {x.kind}</p>
                 <p className="text-[0.875rem] text-muted">{formatDate(x.startsOn)} to {formatDate(x.endsOn)}: <span className="font-semibold text-text">{x.endsOn < ds.today ? "expired" : "active"}</span></p>
                 {x.coverage && <p className="text-[0.875rem] text-muted">Covers: {x.coverage}</p>}
@@ -108,7 +108,7 @@ export function AssetUpkeep({ asset, part }: { asset: Asset; part?: "reminders" 
   const off = (w: ReturnType<typeof useWrite>) => w.readOnly || w.busy;
 
   const serviceRow = (r: (typeof records)[number]) => (
-                <li key={r.id} className="px-4 py-3">
+                <li key={r.id} className={ROW_WITH_REMOVE}>
                   <p className="text-[1rem] font-semibold">{cap(r.serviceType)}, {formatDate(r.performedOn)}</p>
                   <p className="text-[0.9375rem]">{r.description}</p>
                   <p className="text-[0.875rem] text-muted">
@@ -141,7 +141,7 @@ export function AssetUpkeep({ asset, part }: { asset: Asset; part?: "reminders" 
                   <span className="flex items-center gap-4">
                     <button type="button" disabled={off(reminders.w)} className={secondaryBtn} aria-label={`Mark done: ${r.title}`}
                       onClick={() => void reminders.save((a) => completeReminder(a, r.id, today), `${r.title} marked done.`)}>Mark done</button>
-                    <RemoveButton disabled={off(reminders.w)} what={`reminder: ${r.title}`} onRemove={() => void reminders.save((a) => ({ ...a, reminders: a.reminders.filter((x) => x.id !== r.id) }))} />
+                    <RemoveButton placement="inline" disabled={off(reminders.w)} what={`reminder: ${r.title}`} onRemove={() => void reminders.save((a) => ({ ...a, reminders: a.reminders.filter((x) => x.id !== r.id) }))} />
                   </span>
                 </li>
               ))}

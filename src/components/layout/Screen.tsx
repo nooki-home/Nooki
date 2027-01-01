@@ -26,7 +26,7 @@ export function ScreenHeader({
   return (
     <header
       className={clsx(
-        "proof -mx-4 -mt-5 mb-6 px-4 pb-2 pt-6 md:-mx-8 md:-mt-8 md:mb-8 md:px-8 md:pt-10 lg:col-span-2",
+        "screen-header proof -mx-4 -mt-5 mb-9 px-4 pb-2 pt-6 md:-mx-8 md:-mt-8 md:mb-10 md:px-8 md:pt-10 lg:col-span-2",
         className,
       )}
     >
@@ -46,12 +46,12 @@ export function ScreenHeader({
 
 /** Two-up grid on desktop, tops aligned, each card its own height; single column on phone. */
 export function ScreenGrid({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={clsx("lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-12 lg:[&>header]:mb-0", className)}>{children}</div>;
+  return <div className={clsx("lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-10 lg:[&>header]:mb-0", className)}>{children}</div>;
 }
 
 /** One column of a ScreenGrid holding several sections, so a short card is not left above a gap set by a tall one beside it. */
 export function Column({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-w-0 flex-col lg:gap-12">{children}</div>;
+  return <div className="screen-column flex min-w-0 flex-col lg:gap-10">{children}</div>;
 }
 
 /** A titled section: Hedvig h2, optional underlined action link, then its content (usually a Panel). */
@@ -95,7 +95,8 @@ export function Panel({ children, flush = false, className }: { children: React.
 export function Fold({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
   return (
     <details open={open}>
-      <summary className="flex min-h-11 cursor-pointer items-center gap-2 border-b border-hairline text-[1rem] font-medium text-text before:content-['+'] [details[open]>&]:before:content-['−']">{title}</summary>
+      {/* A real button shape (it was a faint underlined line that read as a divider). */}
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border border-hairline bg-surface px-4 text-[0.9375rem] font-medium text-text shadow-[0_1px_1px_color-mix(in_oklab,var(--color-ink)_5%,transparent)] transition-colors hover:border-muted hover:bg-surface-2 before:w-3 before:text-center before:text-[1.125rem] before:leading-none before:content-['+'] [details[open]>&]:before:content-['−'] [&::-webkit-details-marker]:hidden">{title}</summary>
       <div className="pt-3">{children}</div>
     </details>
   );

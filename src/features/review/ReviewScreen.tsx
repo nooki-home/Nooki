@@ -47,7 +47,7 @@ function ReceiptReview({ id }: { id: string }) {
     const p = ds.products.find((x) => x.id === pid);
     return p ? productLabel(p) : undefined;
   };
-  const store_ = receipt.storeLabel ?? retailerName(receipt.retailerId) ?? receipt.retailerNameRaw ?? (processing ? "Receipt being read" : "Store not read yet");
+  const store_ = receipt.storeLabel ?? retailerName(receipt.retailerId) ?? receipt.retailerNameRaw ?? (processing ? undefined : "Store not read yet");
   const dup = receipt.duplicateOfReceiptId ? ds.receipts.find((r) => r.id === receipt.duplicateOfReceiptId) : undefined;
   const original = dup ? { href: receiptHref(dup.id), label: `${dup.storeLabel ?? retailerName(dup.retailerId) ?? "receipt"}, ${dup.receiptNumber ?? formatDateTime(dup.createdAt)}` } : undefined;
   const history: AuditNote[] = ds.audit
@@ -68,16 +68,17 @@ function ReceiptReview({ id }: { id: string }) {
 
   return (
     <>
+      <ScreenGrid>
       <ScreenHeader
         title="Check a receipt"
         subline={
           <>
-            {store_}{receipt.receiptNumber ? `, ${receipt.receiptNumber}` : ""}, {STATUS_LABEL[receipt.status].toLowerCase()},{" "}
+            {/* Each part once: the store (when known), the receipt number, then where it stands. */}
+            {[store_, receipt.receiptNumber, store_ ? STATUS_LABEL[receipt.status].toLowerCase() : STATUS_LABEL[receipt.status]].filter(Boolean).join(", ")}.{" "}
             <Link href="/capture" className={linkCls}>All receipts</Link>
           </>
         }
       />
-      <ScreenGrid>
         <Section title={receipt.captureChannel === "manual_entry" ? "Entered by hand" : "What Nooki read"}>
           <AsExtractedPanel receipt={receipt} original={original} photos={<ReceiptPhotos pages={receipt.pages ?? []} store={store} />} />
         </Section>
