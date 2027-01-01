@@ -137,7 +137,7 @@ function ConnectForm({ initialRepo, onDone, onCancel }: { initialRepo?: string; 
         className={inputClass}
       />
       {problem && (
-        <p role="alert" className="mt-3 border-l-2 border-negative pl-2 text-[0.9375rem] text-text">
+        <p role="alert" className="mt-3 text-[0.9375rem] font-medium text-negative">
           {problem.text}
         </p>
       )}
@@ -220,47 +220,22 @@ export function SyncSection() {
                 {syncLine(status, online, statusAt).text}
               </p>
             )}
-            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.9375rem]">
-              <dt className="text-muted">Repo</dt>
-              <dd className="min-w-0 break-all text-text">{status?.repo}</dd>
-              {status?.tokenHint && (
-                <>
-                  <dt className="text-muted">Key</dt>
-                  <dd className="text-text">ending in {status.tokenHint}</dd>
-                </>
-              )}
-              <dt className="text-muted">Key expires</dt>
-              <dd className="text-text">{status?.tokenExpiresAt !== undefined ? formatDate(status.tokenExpiresAt) : "not known; GitHub shows the date on the key's page"}</dd>
-              {status?.pending ? (
-                <>
-                  <dt className="text-muted">Waiting to upload</dt>
-                  <dd className="text-text">{status.pending} {status.pending === 1 ? "change" : "changes"}</dd>
-                </>
-              ) : null}
-            </dl>
             {status && syncNotices(status).map((n) => (
-              <p key={n} className="mt-2 border-l-2 border-accent-text pl-2 text-[0.9375rem] text-text">
+              <p key={n} className="mt-2 text-[0.9375rem] font-medium text-warning">
                 {n}
               </p>
             ))}
             {needsFix && status?.error && (
-              <p role="alert" className="mt-3 border-l-2 border-negative pl-2 text-[0.9375rem] text-text">
+              <p role="alert" className="mt-3 text-[0.9375rem] font-medium text-negative">
                 {setupRefusal(status.error, "")} Paste a new key below.
               </p>
             )}
             {status?.state === "error" && status.error && (
-              <p className="mt-3 border-l-2 border-accent-text pl-2 text-[0.9375rem] text-text">{setupRefusal(status.error, "")}</p>
+              <p className="mt-3 text-[0.9375rem] font-medium text-warning">{setupRefusal(status.error, "")}</p>
             )}
             {message && (
               <p role="status" className="mt-3 text-[0.9375rem] text-text">
                 {message}
-              </p>
-            )}
-            {status?.repo && (
-              <p className="mt-3 text-[0.9375rem]">
-                <a href={`https://github.com/${status.repo}/commits`} target="_blank" rel="noopener noreferrer" className={textLink}>
-                  History on GitHub
-                </a>
               </p>
             )}
             {replacing || needsFix ? (
@@ -278,7 +253,39 @@ export function SyncSection() {
                 </button>
               </div>
             )}
-            <div className="mt-5 border-t border-hairline pt-3">
+            {/* Once connected, the key and repo details are reference only: folded, so Settings opens on what matters. */}
+            <details className="mt-4 rounded-control border border-hairline" open={needsFix || confirmDisconnect || undefined}>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[0.9375rem] font-medium text-text [&::-webkit-details-marker]:hidden">
+                Connection details
+                <span aria-hidden className="text-muted">+</span>
+              </summary>
+              <div className="border-t border-hairline px-3 pb-3">
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.9375rem]">
+              <dt className="text-muted">Repo</dt>
+              <dd className="min-w-0 break-all text-text">{status?.repo}</dd>
+              {status?.tokenHint && (
+                <>
+                  <dt className="text-muted">Key</dt>
+                  <dd className="text-text">ending in {status.tokenHint}</dd>
+                </>
+              )}
+              <dt className="text-muted">Key expires</dt>
+              <dd className="text-text">{status?.tokenExpiresAt !== undefined ? formatDate(status.tokenExpiresAt) : "not known; GitHub shows the date on the key's page"}</dd>
+              {status?.pending ? (
+                <>
+                  <dt className="text-muted">Waiting to upload</dt>
+                  <dd className="text-text">{status.pending} {status.pending === 1 ? "change" : "changes"}</dd>
+                </>
+              ) : null}
+            </dl>
+            {status?.repo && (
+              <p className="mt-3 text-[0.9375rem]">
+                <a href={`https://github.com/${status.repo}/commits`} target="_blank" rel="noopener noreferrer" className={textLink}>
+                  History on GitHub
+                </a>
+              </p>
+            )}
+            <div className="mt-4">
               {!confirmDisconnect ? (
                 <button type="button" onClick={() => setConfirmDisconnect(true)} className={secondaryButton}>
                   Disconnect this device
@@ -300,6 +307,8 @@ export function SyncSection() {
                 </div>
               )}
             </div>
+              </div>
+            </details>
           </>
         )}
       </Panel>

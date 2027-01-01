@@ -4,7 +4,7 @@ import { productHref } from "@/lib/view/routes";
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { Check, Minus, Plus, Trash2, Undo2, X } from "lucide-react";
+import { Check, Minus, Plus, Undo2, X } from "lucide-react";
 import { useAppData, useDataset } from "@/components/data/StoreProvider";
 import { useWrite, type Store } from "@/components/groceries/useWrite";
 import { formatRelative, formatSGD } from "@/lib/format";
@@ -63,7 +63,23 @@ export function ShoppingList() {
     write(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", status === "open" ? reopen(s.dataset(), item, Date.now()) : withStatus(item, status, Date.now())); }, done);
   const setQuantity = (id: string, quantity: number) =>
     write(async (s) => { const item = saved(id); if (item) await s.put("shopping.item", withQuantity(item, quantity)); }, "Quantity changed.");
-  const remove = (id: string, title: string) => write((s) => s.remove("shopping.item", id), `${title} removed.`);
+  // A removal can be taken back: the removed item is kept until the next removal or undo.
+  const [removed, setRemoved] = useState<{ item: NonNullable<ReturnType<typeof saved>>; title: string } | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const remove = async (id: string, title: string) => {
+    const item = saved(id);
+    setAsking(null);
+    if (await run((s) => s.remove("shopping.item", id))) {
+      announce(`${title} removed.`);
+      if (item) setRemoved({ item, title });
+    }
+  };
+  const undoRemove = () => {
+    if (!removed) return;
+    const { item, title } = removed;
+    setRemoved(null);
+    void write((s) => s.put("shopping.item", withQuantity(item, item.quantity)), `${title} is back on the list.`);
+  };
   // Each add reads the list as it is now, so adding the same thing twice raises its quantity.
   const addAll = (what: ReadonlyArray<{ productId: string } | { freeText: string }>, source: "manual" | "replenishment", done: string) =>
     write(async (s) => {
@@ -265,7 +281,14 @@ export function ShoppingList() {
                   Add &ldquo;{query.trim()}&rdquo; as written
                 </button>
               )}
-              <p role="status" aria-live="polite" className="mt-2 min-h-5 text-[0.8125rem] text-muted">{note || notice}</p>
+              <p role="status" aria-live="polite" className="mt-2 flex min-h-5 flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted">
+                {note || notice}
+                {removed && !note && (
+                  <button type="button" onClick={undoRemove} disabled={disabled} className="min-h-11 font-semibold text-accent-text hover:underline">
+                    Undo
+                  </button>
+                )}
+              </p>
               {error && <p role="alert" className="text-[0.875rem] font-semibold">{error}</p>}
             </div>
 
@@ -305,19 +328,32 @@ export function ShoppingList() {
                             <span className="block text-[0.8125rem] text-muted">{i.productId ? packLabel(i.productId, ds) : "Not priced"}</span>
                           </div>
                           <div className="flex shrink-0 items-center">
-                            {i.quantity > 1 ? (
-                              <button type="button" aria-label={`Fewer ${itemTitle(i, ds)}`} disabled={disabled} onClick={() => setQuantity(i.id, i.quantity - 1)} className={plainBtn}>
+                            {/* Minus at 1 asks before removing (a bin beside the tick was easy to hit by mistake). */}
+                            {asking === i.id ? (
+                              <span className="flex items-center gap-1 pr-1 text-[0.875rem]">
+                                <span className="text-text">Remove?</span>
+                                <button type="button" aria-label={`Remove ${itemTitle(i, ds)} from the list`} disabled={disabled} onClick={() => remove(i.id, itemTitle(i, ds))} className="min-h-11 rounded-control px-2 font-semibold text-negative hover:bg-surface-2">Remove</button>
+                                <button type="button" onClick={() => setAsking(null)} className="min-h-11 rounded-control px-2 font-medium text-text hover:bg-surface-2">Keep</button>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                aria-label={i.quantity > 1 ? `Fewer ${itemTitle(i, ds)}` : `Remove ${itemTitle(i, ds)} from the list`}
+                                disabled={disabled}
+                                onClick={() => (i.quantity > 1 ? setQuantity(i.id, i.quantity - 1) : setAsking(i.id))}
+                                className={plainBtn}
+                              >
                                 <Minus className="size-4" aria-hidden />
                               </button>
-                            ) : (
-                              <button type="button" aria-label={`Remove ${itemTitle(i, ds)} from the list`} disabled={disabled} onClick={() => remove(i.id, itemTitle(i, ds))} className={plainBtn}>
-                                <Trash2 className="size-4" aria-hidden />
-                              </button>
                             )}
-                            <span className="font-num w-6 text-center text-[1rem]" aria-label={`Quantity ${i.quantity}`}>{i.quantity}</span>
-                            <button type="button" aria-label={`More ${itemTitle(i, ds)}`} disabled={disabled} onClick={() => setQuantity(i.id, i.quantity + 1)} className={plainBtn}>
-                              <Plus className="size-4" aria-hidden />
-                            </button>
+                            {asking !== i.id && (
+                              <>
+                                <span className="font-num w-6 text-center text-[1rem]" aria-label={`Quantity ${i.quantity}`}>{i.quantity}</span>
+                                <button type="button" aria-label={`More ${itemTitle(i, ds)}`} disabled={disabled} onClick={() => setQuantity(i.id, i.quantity + 1)} className={plainBtn}>
+                                  <Plus className="size-4" aria-hidden />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </li>
                       ))}

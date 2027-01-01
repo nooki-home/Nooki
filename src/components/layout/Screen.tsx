@@ -92,9 +92,9 @@ export function Panel({ children, flush = false, className }: { children: React.
 }
 
 /** Something seldom needed, closed until asked for. The content brings its own Panel. */
-export function Fold({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
+export function Fold({ id, title, open, children }: { id?: string; title: string; open?: boolean; children: React.ReactNode }) {
   return (
-    <details open={open}>
+    <details id={id} open={open} className="scroll-mt-20">
       {/* A real button shape (it was a faint underlined line that read as a divider). */}
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border border-hairline bg-surface px-4 text-[0.9375rem] font-medium text-text shadow-[0_1px_1px_color-mix(in_oklab,var(--color-ink)_5%,transparent)] transition-colors hover:border-muted hover:bg-surface-2 before:w-3 before:text-center before:text-[1.125rem] before:leading-none before:content-['+'] [details[open]>&]:before:content-['−'] [&::-webkit-details-marker]:hidden">{title}</summary>
       <div className="pt-3">{children}</div>

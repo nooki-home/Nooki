@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect } from "react";
 import clsx from "clsx";
-import { Camera, Refrigerator, Settings } from "lucide-react";
+import { Camera, ChevronLeft, Refrigerator, Settings } from "lucide-react";
 import { useAppData } from "@/components/data/StoreProvider";
 import { SyncStatusLine } from "./SyncStatusLine";
 import { isActive } from "./isActive";
@@ -34,6 +34,21 @@ function PhoneTab({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
+/** Detail screens get a back link in the phone top bar, to the list they came from. */
+const BACK: [prefix: string, href: string, label: string][] = [
+  ["/groceries/product", "/groceries", "Groceries"],
+  ["/groceries/scan", "/groceries", "Groceries"],
+  ["/capture/review", "/capture", "Receipts"],
+  ["/appliances/assets/item", "/appliances", "Appliances"],
+  ["/appliances/item", "/appliances", "Appliances"],
+  ["/appliances/compare", "/appliances", "Appliances"],
+];
+export function backFor(pathname: string) {
+  const p = pathname.replace(/^\/Nooki/, "");
+  const hit = BACK.find(([prefix]) => p.startsWith(prefix));
+  return hit ? { href: hit[1], label: hit[2] } : undefined;
+}
+
 function Wordmark({ className }: { className?: string }) {
   return (
     <span className={clsx("font-display text-[1.625rem] leading-none tracking-[-0.03em] text-text", className)}>Nooki</span>
@@ -43,6 +58,7 @@ function Wordmark({ className }: { className?: string }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { ready, mode } = useAppData();
+  const back = backFor(pathname);
 
   // Screens appear after the store opens, so a link to a section (/settings/#sync) scrolls once they do.
   useEffect(() => {
@@ -108,10 +124,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Phone header */}
       <header className="sticky top-0 z-30 bg-band pt-[env(safe-area-inset-top)] text-text md:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-          <Link href="/" aria-label="Nooki home" className="flex items-baseline gap-2.5">
-            <Wordmark />
-            <span className="text-[0.8125rem] font-medium text-ink-2">Your Home. Your Intelligence.</span>
-          </Link>
+          {back ? (
+            <Link href={back.href} className="-ml-2 flex min-h-11 items-center gap-1 pr-3 text-[1.0625rem] font-semibold text-accent-text">
+              <ChevronLeft className="size-6" aria-hidden strokeWidth={2.25} />
+              {back.label}
+            </Link>
+          ) : (
+            <Link href="/" aria-label="Nooki home" className="flex items-baseline gap-2.5">
+              <Wordmark />
+              <span className="text-[0.8125rem] font-medium text-ink-2">Your Home. Your Intelligence.</span>
+            </Link>
+          )}
           <div className="-mr-2 flex items-center">
             <Link
               href="/appliances"

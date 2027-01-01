@@ -29,7 +29,7 @@ export function HomeScreen() {
         <Panel flush className="max-w-xl">
           <EmptyNote
             title="Nothing here yet"
-            body="Your receipts, prices and appliances will show here once you add them. To look around first, switch on Try sample data."
+            body="Your receipts, prices and appliances will show here once you add them. To look around first, tap Try sample data at the top."
             action={{ href: "/capture", label: "Add a receipt" }}
           />
         </Panel>

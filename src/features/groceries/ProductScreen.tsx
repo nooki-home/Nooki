@@ -66,7 +66,7 @@ export function ProductScreen({ productId }: { productId: string }) {
     <div>
       <ScreenHeader title={title} subline={`${p.packSize.label}, ${categoryName(ds, p.categoryId)}`}>
         <div className="flex items-center justify-between gap-3">
-          <Link href="/groceries" className="inline-flex min-h-11 items-center gap-2 text-[0.9375rem] font-medium underline decoration-accent decoration-2 underline-offset-[0.2em]">
+          <Link href="/groceries" className="hidden min-h-11 items-center gap-2 text-[0.9375rem] font-medium text-accent-text hover:underline md:inline-flex">
             <ArrowLeft className="size-4" aria-hidden /> All products
           </Link>
           <span className="flex items-center gap-1">
@@ -77,40 +77,26 @@ export function ProductScreen({ productId }: { productId: string }) {
       </ScreenHeader>
 
       <ScreenGrid>
-        <div className="flex flex-col lg:order-1 lg:gap-10">
-          <Section title="Best price right now">
+        {/* The answer first: the verdict and today's best price in one container, then the reasons. */}
+        <Section title="Should I buy now?" className="lg:order-1">
+          <div className="sheet">
+            <div className="px-4 pb-3 pt-4">
+              <p className="text-[1.5rem] font-bold leading-tight">
+                <Verdict verdict={rec.verdict} className="!text-[1.5rem] !font-bold" />
+              </p>
+              <p className="mt-1 text-[0.9375rem] text-muted">{CONFIDENCE_WORDS[rec.confidence]}.</p>
+            </div>
             {tag ? (
-              <div className="sheet">
+              <div className="border-b border-hairline">
                 <ShelfTag {...tag} verdict={undefined} />
               </div>
             ) : (
-              <Panel>
+              <div className="border-b border-hairline px-4 py-4">
                 <p className="text-[1rem] font-semibold">No shelf price tracked</p>
                 <p className="mt-1 text-[0.9375rem] text-muted">There is no recent price for this product. Under Manage this product, save a store link or enter a price you saw.</p>
-              </Panel>
+              </div>
             )}
-          </Section>
-
-          <Section title="When you will need it again" className="lg:flex-1">
-            <Panel>
-              <p className="text-[1rem]">{replText}</p>
-              {stats && (
-                <p className="mt-2 text-[0.9375rem] text-muted">
-                  Bought {stats.purchaseCount} {stats.purchaseCount === 1 ? "time" : "times"}, {stats.totalQuantity} in all, most recently on {formatDate(stats.lastPurchasedAt)}. Lowest paid{" "}
-                  <span className="font-num text-text">{formatSGD(stats.lowestPaid.unitPrice.displayValue)}</span> at {retailerName(ds, stats.lowestPaid.retailerId)}, highest{" "}
-                  <span className="font-num text-text">{formatSGD(stats.highestPaid.unitPrice.displayValue)}</span> at {retailerName(ds, stats.highestPaid.retailerId)}, per {basis}.
-                </p>
-              )}
-            </Panel>
-          </Section>
-        </div>
-
-        <Section title="Should I buy now?" className="lg:order-2">
-          <Panel>
-            <p className="font-display text-[1.75rem] leading-tight">
-              <Verdict verdict={rec.verdict} className="!text-[1.75rem] !font-normal font-display" />
-            </p>
-            <p className="mt-1 text-[0.9375rem] text-muted">{CONFIDENCE_WORDS[rec.confidence]}.</p>
+          <div className="p-4 [&>h3:first-child]:mt-0">
 
             {rec.reasons.length > 0 && (
               <>
@@ -140,8 +126,23 @@ export function ProductScreen({ productId }: { productId: string }) {
             <p className="mt-3 text-[0.8125rem] text-muted">Shelf prices come from store websites or from you. What you paid comes from your receipts.</p>
               </Fold>
             </div>
-          </Panel>
+          </div>
+          </div>
         </Section>
+
+          <Section title="When you will need it again" className="lg:order-2">
+            <Panel>
+              <p className="text-[1rem]">{replText}</p>
+              {stats && (
+                <p className="mt-2 text-[0.9375rem] text-muted">
+                  Bought {stats.purchaseCount} {stats.purchaseCount === 1 ? "time" : "times"}, {stats.totalQuantity} in all, most recently on {formatDate(stats.lastPurchasedAt)}. Lowest paid{" "}
+                  <span className="font-num text-text">{formatSGD(stats.lowestPaid.unitPrice.displayValue)}</span> at {retailerName(ds, stats.lowestPaid.retailerId)}, highest{" "}
+                  <span className="font-num text-text">{formatSGD(stats.highestPaid.unitPrice.displayValue)}</span> at {retailerName(ds, stats.highestPaid.retailerId)}, per {basis}.
+                </p>
+              )}
+            </Panel>
+          </Section>
+
 
         <Section title="Price history" className="lg:order-3 lg:col-span-2">
           <Panel>

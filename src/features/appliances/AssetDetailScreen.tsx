@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Pencil } from "lucide-react";
 import { useDataset } from "@/components/data/StoreProvider";
 import { formatDate, formatSGD } from "@/lib/format";
 import { assetName, warrantyState } from "@/lib/appliances";
@@ -42,18 +43,25 @@ export function AssetDetailScreen({ id }: { id: string }) {
   return (
     <ScreenGrid>
       <ScreenHeader title={assetName(a)} subline={<>{a.brand} {a.modelNumber}. <span className="text-text">{w.text}</span></>}>
-        <p className="text-[0.9375rem]"><Link href="/appliances" className="hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em]">All appliances</Link></p>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              const d = document.getElementById("edit") as HTMLDetailsElement | null;
+              if (!d) return;
+              d.open = true;
+              d.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-muted bg-surface px-4 text-[0.9375rem] font-medium text-text hover:bg-surface-2"
+          >
+            <Pencil className="size-4" aria-hidden /> Edit
+          </button>
+          <Link href="/appliances" className="hit-24 hidden text-[0.9375rem] font-medium text-accent-text hover:underline md:inline-block">All appliances</Link>
+        </div>
       </ScreenHeader>
 
-      {/* What needs doing and who to call come before the reference facts. Two columns that stack on a phone. */}
+      {/* The facts you look up (model, serial, where bought) first, then what needs doing. Two columns that stack on a phone. */}
       <Column>
-        <AssetUpkeep asset={a} part="reminders" />
-        <Warranties asset={a} />
-        <AssetDocuments asset={a} />
-      </Column>
-
-      <Column>
-      <AssetUpkeep asset={a} part="service" />
       <Section title="Details">
         <Panel flush>
           <dl className="divide-y divide-hairline">
@@ -67,10 +75,17 @@ export function AssetDetailScreen({ id }: { id: string }) {
         </Panel>
         {a.notes && <p className="mt-2 text-[0.9375rem] text-muted">{a.notes}</p>}
       </Section>
+        <AssetUpkeep asset={a} part="reminders" />
+        <Warranties asset={a} />
+      </Column>
+
+      <Column>
+        <AssetUpkeep asset={a} part="service" />
+        <AssetDocuments asset={a} />
       </Column>
 
       <div className="mt-9 lg:col-span-2 lg:mt-0">
-        <Fold title="Edit or delete this appliance">
+        <Fold id="edit" title="Edit or delete this appliance">
         {/* Keyed: a change from another device redraws the fields. */}
         <AssetForm key={JSON.stringify([a.nickname, a.brand, a.modelNumber, a.room, a.serialNumber, a.status, a.purchasePrice, a.retailerId, a.retailerName, a.freebies, a.freebiesReceived, a.documents.length])} asset={a} />
         <DeleteAsset id={a.id} />

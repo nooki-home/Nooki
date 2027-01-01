@@ -43,7 +43,7 @@ export function StoresSection() {
         </p>
         {w.readOnly && <ReadOnlyNote className="px-4 pb-3" />}
         {unsaved && !w.readOnly && (
-          <div className="mx-4 mb-3 border-l-2 border-accent-text pl-2">
+          <div className="mx-4 mb-3 rounded-control bg-surface-2 p-3">
             <p className="text-[0.9375rem] text-text">These are the starting settings and are not saved yet; the price checker does nothing until they are.</p>
             <button type="button" disabled={w.busy} onClick={() => save(DEFAULT_SCRAPERS, "Store settings.")} className={`${primaryButton} mt-2`}>
               Save store settings
@@ -64,7 +64,8 @@ export function StoresSection() {
                   onChange={(on) => toggle(s.retailerId, s.name, on)}
                   description={
                     <>
-                      {s.outcome && <p className={s.outcomeCode && s.outcomeCode !== "ok" ? "font-medium text-text" : undefined}>Last night: {s.outcome}.</p>}
+                      {/* A store that ran fine says nothing; only a problem gets a line. */}
+                      {s.outcome && s.outcomeCode && s.outcomeCode !== "ok" && <p className="font-medium text-warning">Last night: {s.outcome}.</p>}
                       {s.robots && <p>{s.robots}</p>}
                       {s.failures && <p>{s.failures}</p>}
                       {s.disabledReason && <p>{s.disabledReason}</p>}
@@ -72,15 +73,8 @@ export function StoresSection() {
                     </>
                   }
                 >
-                  {(s.termsReviewed || s.termsNotes) && (
-                    <details className="text-[0.875rem] text-muted">
-                      <summary className="flex min-h-11 cursor-pointer items-center underline underline-offset-2 sm:min-h-8">Terms and limits</summary>
-                      {s.termsReviewed && <p>{s.termsReviewed}</p>}
-                      {s.termsNotes && <p>{s.termsNotes}</p>}
-                    </details>
-                  )}
                   {askTerms === s.retailerId && (
-                    <div role="group" aria-label={`Confirm ${s.name} terms`} className="mt-2 border-l-2 border-accent-text pl-2">
+                    <div role="group" aria-label={`Confirm ${s.name} terms`} className="mt-2 rounded-control bg-surface-2 p-3">
                       <p className="text-[0.9375rem] text-text">
                         Nooki only checks a store after you have read its terms of use and robots.txt and are content for it to read public product pages, one every few seconds.
                       </p>
@@ -98,6 +92,23 @@ export function StoresSection() {
               </li>
             ))}
           </ul>
+        )}
+        {rows.some((s) => s.termsReviewed || s.termsNotes) && (
+          <details className="border-t border-hairline text-[0.875rem] text-muted">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 font-medium text-text [&::-webkit-details-marker]:hidden">
+              Terms and limits for each store
+              <span aria-hidden>+</span>
+            </summary>
+            <dl className="space-y-3 px-4 pb-4">
+              {rows.filter((s) => s.termsReviewed || s.termsNotes).map((s) => (
+                <div key={s.retailerId}>
+                  <dt className="font-semibold text-text">{s.name}</dt>
+                  {s.termsReviewed && <dd>{s.termsReviewed}</dd>}
+                  {s.termsNotes && <dd>{s.termsNotes}</dd>}
+                </div>
+              ))}
+            </dl>
+          </details>
         )}
       </Panel>
     </Section>

@@ -14,16 +14,16 @@ export function SyncStatusLine({ className }: { className?: string }) {
   const line = failed
     ? { text: "This browser will not let Nooki save data", tone: "warning" as const, fix: false }
     : mode === "sample"
-      ? { text: "Showing sample data", tone: "quiet" as const, fix: false }
+      ? { text: "Sample data, read-only.", tone: "quiet" as const, fix: false }
       : status
         ? syncLine(status, online, statusAt)
         : null;
   if (!line) return null;
   const notices = status && mode === "connected" ? syncNotices(status) : [];
   return (
-    <div className={clsx("text-[0.8125rem] leading-snug", className)}>
+    <div className={clsx("text-[0.875rem] leading-snug", className)}>
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 lg:flex-col lg:items-start">
-        <p role="status" className={clsx("py-1", line.tone === "quiet" ? "text-muted" : "border-l-2 pl-2 font-medium text-text", line.tone === "warning" && "border-accent-text", line.tone === "problem" && "border-negative")}>
+        <p role="status" className={clsx("py-1", line.tone === "quiet" ? "text-ink-2" : "font-semibold", line.tone === "warning" && "text-warning", line.tone === "problem" && "text-negative")}>
           {line.text}
           {line.fix && (
             <>
@@ -35,7 +35,7 @@ export function SyncStatusLine({ className }: { className?: string }) {
         <SampleSwitch />
       </div>
       {notices.map((n) => (
-        <p key={n} className="border-l-2 border-accent-text py-0.5 pl-2 text-text">
+        <p key={n} className="py-0.5 font-medium text-warning">
           {n}{" "}
           <Link href="/settings#sync" className="hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em]">Settings</Link>
         </p>
