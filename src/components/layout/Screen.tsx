@@ -12,35 +12,46 @@ export function ScreenHeader({
   title,
   subline,
   children,
+  wide = false,
   className,
 }: {
   title: string;
   subline?: React.ReactNode;
+  /** Actions (buttons, a back link) sit to the right of the title and drop below it when there is no room. */
   children?: React.ReactNode;
+  /** The slot holds figures (stat tiles) that should grow to fill the row rather than keep their own width. */
+  wide?: boolean;
   className?: string;
 }) {
   return (
     <header
       className={clsx(
-        "proof -mx-4 -mt-5 mb-6 px-4 pb-2 pt-6 md:-mx-8 md:-mt-8 md:px-8 md:pt-10 lg:col-span-2 lg:mb-0",
+        "proof -mx-4 -mt-5 mb-6 px-4 pb-2 pt-6 md:-mx-8 md:-mt-8 md:mb-8 md:px-8 md:pt-10 lg:col-span-2",
         className,
       )}
     >
-      <div className={clsx(children && "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)] lg:items-end lg:gap-10")}>
-        <div>
-          <h1 className="text-[2.75rem] leading-[0.98] md:text-[3.5rem]">{title}</h1>
-          {subline && <div className="mt-2 text-[1rem] text-muted">{subline}</div>}
+      {/* Flex, not a fixed grid: the title keeps the width it needs (a narrow column split "Appliances"
+          mid-word on iPad), and the slot wraps under it when the row runs out. */}
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+        <div className="max-w-[42rem]">
+          <h1 className="text-balance text-[2.5rem] leading-[1.02] md:text-[3.25rem]">{title}</h1>
+          {subline && <div className="mt-2 text-pretty text-[1rem] text-muted">{subline}</div>}
           <SampleNote />
         </div>
-        {children && <div className="mt-5 lg:mt-0">{children}</div>}
+        {children && <div className={wide ? "min-w-0 grow basis-[24rem] lg:max-w-[44rem]" : "shrink-0"}>{children}</div>}
       </div>
     </header>
   );
 }
 
-/** Two-up grid on desktop with equal-height rows; single column on phone. */
+/** Two-up grid on desktop, tops aligned, each card its own height; single column on phone. */
 export function ScreenGrid({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={clsx("lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-x-10 lg:gap-y-10", className)}>{children}</div>;
+  return <div className={clsx("lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-12 lg:[&>header]:mb-0", className)}>{children}</div>;
+}
+
+/** One column of a ScreenGrid holding several sections, so a short card is not left above a gap set by a tall one beside it. */
+export function Column({ children }: { children: React.ReactNode }) {
+  return <div className="flex min-w-0 flex-col lg:gap-12">{children}</div>;
 }
 
 /** A titled section: Hedvig h2, optional underlined action link, then its content (usually a Panel). */
@@ -70,7 +81,7 @@ export function Section({
           </Link>
         )}
       </div>
-      <div className="flex flex-1 flex-col [&>*:first-child]:flex-1">{children}</div>
+      <div className="flex flex-col">{children}</div>
     </section>
   );
 }

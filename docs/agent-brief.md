@@ -9,6 +9,6 @@ Rules:
 - Every figure comes from the dataset via selectors or your own pure helpers; never type a number. Money via formatSGD; comparing figures use `.font-num`. Every market price shows store and freshness. Potential savings never shown as realised.
 - Server components by default; `"use client"` only for interactive parts. Interactions are prototype-local state (no persistence), with realistic states: empty, loading where something "processes", error, success confirmation inline (no modals unless essential).
 - Accessibility: real labels on inputs, buttons that say what they do, 44px targets, keyboard focus works, charts not colour-only.
-- Phone first (390px) then desktop (1280–1440, two-up equal-height rows via ScreenGrid). No horizontal scroll at 390px.
+- Phone first (390px) then desktop (1280–1440, two-up rows via ScreenGrid, tops aligned). No horizontal scroll at 390px.
 - Never run `next build`, `next dev` or `next start` (a shared server is running). Verify with `npx tsc --noEmit` (fix errors in YOUR files only; ignore other agents' in-progress files) and `npx eslint <your folders>`.
 - Do not commit. Final reply ≤120 words: routes and files created, function IDs covered, anything stubbed, any shared-file change you need.

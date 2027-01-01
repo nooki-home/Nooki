@@ -62,7 +62,6 @@ export async function saveDocument(store: Store, file: File, kind: DocumentKind)
 export function WriteStatus({ w }: { w: Write }) {
   return (
     <>
-      {w.readOnly && <p className="text-[0.8125rem] text-muted">Sample data is read-only.</p>}
       {w.error && <p role="alert" className="text-[0.9375rem] font-medium text-text">{w.error}</p>}
       {w.saved && <p role="status" className="text-[0.9375rem] text-text">{w.saved}</p>}
     </>

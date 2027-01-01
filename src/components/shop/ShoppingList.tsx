@@ -196,7 +196,7 @@ export function ShoppingList() {
 
   return (
     <>
-      <ScreenHeader title="Shopping list" subline="What to buy, and where it costs least.">
+      <ScreenHeader wide title="Shopping list" subline="What to buy, and where it costs least.">
         <dl className={clsx("sheet grid divide-x divide-hairline", tiles.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
           {tiles.map((s) => (
             <div key={s.label} className="px-3 py-3 sm:px-5 sm:py-4">

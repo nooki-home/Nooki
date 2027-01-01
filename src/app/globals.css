@@ -1,5 +1,5 @@
 /* Hallmark · shape: app screen · genre: editorial · theme: Studio (by request) · accent: periwinkle (by request, replaces cadmium orange) · redesign: restyle
- * nav: kept (phone glass tab bar with centre capture, owner-pinned; desktop side rail) · signature: the price tag on a crop-marked sheet, the price set in Hedvig against what you usually pay · states: full, empty, processing, duplicate
+ * nav: kept (phone glass tab bar with centre capture, owner-pinned; desktop side rail) · signature: the price tag on a paper sheet, the price set in Hedvig against what you usually pay · states: full, empty, processing, duplicate
  * axes: light/serif-display/cool · posture: restrained · contrast: pass · data: sample · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V4 · weakest: E, the theme was swapped on a kept layout; the header was rebuilt as one row of figures so the desktop's width carries data instead of air */
 /* Hallmark · translated accent type · the owner approved deep periwinkle for the saving and the verdict in the preview round; Studio keeps accent off type, so it is held to those two short labels and the figures stay ink */
@@ -18,7 +18,7 @@
 
 /*
  * Nooki on Studio: cool studio-white proof paper, blue-black ink, Hedvig Letters
- * Serif for heads and figures, Geist for everything else, crop-marked sheets
+ * Serif for heads and figures, Geist for everything else, paper sheets
  * lit from the top left, and one periwinkle that fills the action and draws
  * the one series each chart argues from.
  */
@@ -196,7 +196,7 @@ h3 {
   font-variant-numeric: lining-nums;
 }
 
-/* A printed sheet: paper-hi, an ink rule opening the set, lit from the top left, crop-marked. */
+/* A printed sheet: paper-hi, an ink rule opening the set, lit from the top left. (Crop marks removed Jan 2027: they stuck out past the card edges and read as misalignment.) */
 /* Tap target: a text link keeps its look and its line, but its hit box grows to 24px (WCAG 2.5.8).
    The padding is cancelled by an equal negative margin, so nothing around it moves. */
 @utility hit-24 {
@@ -217,31 +217,6 @@ h3 {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-sheet);
 }
-.sheet::before {
-  --m: 9px;
-  --g: 5px;
-  --o: calc(var(--m) + var(--g));
-  content: "";
-  opacity: 0.45;
-  position: absolute;
-  inset: calc(-1 * var(--o));
-  pointer-events: none;
-  background:
-    linear-gradient(var(--color-mark), var(--color-mark)) left 0 top var(--o) / var(--m) 1px no-repeat,
-    linear-gradient(var(--color-mark), var(--color-mark)) left var(--o) top 0 / 1px var(--m) no-repeat,
-    linear-gradient(var(--color-mark), var(--color-mark)) right 0 top var(--o) / var(--m) 1px no-repeat,
-    linear-gradient(var(--color-mark), var(--color-mark)) right var(--o) top 0 / 1px var(--m) no-repeat,
-    linear-gradient(var(--color-mark), var(--color-mark)) left 0 bottom var(--o) / var(--m) 1px no-repeat,
-    linear-gradient(var(--color-mark), var(--color-mark)) left var(--o) bottom 0 / 1px var(--m) no-repeat,
-    linear-gradient(var(--color-mark), var(--color-mark)) right 0 bottom var(--o) / var(--m) 1px no-repeat,
-    linear-gradient(var(--color-mark), var(--color-mark)) right var(--o) bottom 0 / 1px var(--m) no-repeat;
-}
-@media (max-width: 40rem) {
-  .sheet::before {
-    display: none;
-  }
-}
-
 /* The proof ground: a 24px ink dot grid on the header only, fading before the work. */
 .proof {
   position: relative;

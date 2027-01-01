@@ -712,8 +712,13 @@ export const assetRecord = defineKind(
     purchaseLineId: anyId.optional(),
     purchasePrice: moneyNonNeg.optional(),
     retailerId: retailerSlug.optional(),
+    /** Where it was bought when that shop is not in the store list ("Other"). */
+    retailerName: str().optional(),
     purchasedOn: isoDate.optional(),
     installedOn: isoDate.optional(),
+    /** Free gifts that come with the purchase (vouchers, add-ons) and whether they have arrived. */
+    freebies: str(MAX.text).optional(),
+    freebiesReceived: z.boolean().optional(),
     status: z.enum(["active", "disposed", "sold"]),
     ...assetStatusDates,
     notes: str(MAX.text).optional(),

@@ -280,6 +280,8 @@ type ShortlistFile = Stored<'shortlist', D.Shortlist>;              // items[] e
 type AssetFile     = Stored<'asset', Omit<D.Asset, 'documents'> & { documents: Array<Omit<D.AssetDocument, 'document'>> }>;
 type DocumentFile  = Stored<'document', Omit<D.StoredDocument, 'previewUrl'>>;   // storagePath = files/YYYY-MM/<id>.jpg
 ```
+An asset may carry `retailerName` (shop typed under "Bought at: Other", used only when `retailerId` is absent), `freebies` (free text, up to 2,000 characters) and `freebiesReceived` (set only with `freebies`). A purchase receipt added on the appliance form is an ordinary document with role `receipt` (added Jan 2027, D42).
+
 Warranties, service records and reminders live inside the asset file (one owner edits one asset at a time; whole-record merge is fine).
 
 ### 4.8 Barcode lookups (Open Food Facts via Action, see architecture §6.1)

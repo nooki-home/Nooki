@@ -8,7 +8,7 @@ import { upcomingAssetEvents } from "../../core/selectors/selectors.ts";
 import { newId } from "../../core/ids.ts";
 import {
   assetFromInput, completeReminder, documentKind, memberId, newAppliance, newDocument, newQuote, newShortlist, parseMoney, quoteAudit, storedAsset,
-  withItem, withoutItem, withReminder, withServiceRecord, withWarranty, type AssetInput,
+  withItem, withoutItem, withReminder, withServiceRecord, withWarranty, boughtAt, OTHER_STORE, type AssetInput,
 } from "./model.ts";
 
 const NOW = Date.parse("2026-12-21T09:00:00+08:00");
@@ -66,4 +66,24 @@ test("bad input is refused", () => {
   assert.equal(parseMoney("12.345", "Price"), 12.35);
   assert.throws(() => assetFromInput({ ...input, brand: " " }, NOW));
   assert.throws(() => withWarranty(assetFromInput(input, NOW), { kind: "retailer", provider: "x", startsOn: "2026-02-01", endsOn: "2026-01-01" }, NOW));
+});
+
+test("Bought at: Other with a typed shop name, freebies, and a receipt saved with the appliance", () => {
+  const a = assetFromInput({ ...input, retailerId: OTHER_STORE, retailerName: "  Gain City Sim Lim  ", freebies: " Free vacuum, redeem online ", freebiesReceived: false }, NOW);
+  assert.equal(a.retailerId, undefined);
+  assert.equal(a.retailerName, "Gain City Sim Lim");
+  assert.equal(a.freebies, "Free vacuum, redeem online");
+  assert.equal(a.freebiesReceived, false);
+  assert.equal(boughtAt(a, (id) => id.toUpperCase()), "Gain City Sim Lim");
+  const withReceipt = { ...a, documents: [{ assetId: a.id, documentId: "dc_01kd5s1kzd0000000000000000", role: "receipt" as const }] };
+  const path = buildPath("asset", { id: a.id });
+  valid("asset", path, storedAsset(withReceipt));
+  // Choosing a listed store again drops the typed name; clearing freebies drops the received flag.
+  const back = assetFromInput({ ...input, retailerId: "courts", retailerName: "Gain City Sim Lim", freebies: "", freebiesReceived: true }, NOW, a);
+  assert.equal(back.retailerId, "courts");
+  assert.equal(back.retailerName, undefined);
+  assert.equal(back.freebies, undefined);
+  assert.equal(back.freebiesReceived, undefined);
+  assert.equal(boughtAt(back, (id) => id.toUpperCase()), "COURTS");
+  assert.throws(() => assetFromInput({ ...input, retailerId: OTHER_STORE, retailerName: " " }, NOW), /where you bought it/);
 });

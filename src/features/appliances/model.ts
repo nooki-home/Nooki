@@ -185,12 +185,24 @@ export interface AssetInput {
   categoryId: string;
   room: string;
   serialNumber: string;
+  /** A store id, or OTHER_STORE with the shop typed into retailerName. */
   retailerId: string;
+  retailerName?: string;
   purchasedOn: string;
   installedOn: string;
   purchasePrice?: number;
+  freebies?: string;
+  freebiesReceived?: boolean;
   status: Asset["status"];
   notes: string;
+}
+
+/** The "Other" choice under Bought at: the shop name is typed in instead. */
+export const OTHER_STORE = "other";
+
+/** Where an asset was bought, in words, or undefined when not recorded. */
+export function boughtAt(a: Pick<Asset, "retailerId" | "retailerName">, nameOf: (id: string) => string): string | undefined {
+  return a.retailerId ? nameOf(a.retailerId) : a.retailerName;
 }
 
 /** Stored shape of an asset: the loader attaches each document record; the file holds only the reference. */
@@ -199,6 +211,10 @@ export const storedAsset = (a: Asset) => ({ ...a, documents: a.documents.map(({ 
 /** A new asset, or `prev` with the form's fields replaced (warranties, documents and history are kept). */
 export function assetFromInput(i: AssetInput, nowMs: number, prev?: Asset): Asset {
   if (!i.brand.trim() || !i.modelNumber.trim()) throw new Error("Enter the brand and model number.");
+  const other = i.retailerId === OTHER_STORE;
+  const shop = other ? (i.retailerName ?? "").trim() : "";
+  if (other && !shop) throw new Error("Type where you bought it, or choose a store.");
+  const freebies = (i.freebies ?? "").trim() || undefined;
   const base: Asset = prev ?? {
     id: newId("as", nowMs), householdId: HOUSEHOLD, categoryId: i.categoryId, brand: "", modelNumber: "", status: "active",
     warranties: [], documents: [], serviceRecords: [], reminders: [], createdAt: toSgtIso(nowMs),
@@ -212,10 +228,13 @@ export function assetFromInput(i: AssetInput, nowMs: number, prev?: Asset): Asse
     categoryId: i.categoryId,
     room: i.room.trim() || undefined,
     serialNumber: i.serialNumber.trim() || undefined,
-    retailerId: i.retailerId || undefined,
+    retailerId: (!other && i.retailerId) || undefined,
+    retailerName: shop || undefined,
     purchasedOn: i.purchasedOn || undefined,
     installedOn: i.installedOn || undefined,
     purchasePrice: i.purchasePrice,
+    freebies,
+    freebiesReceived: freebies ? Boolean(i.freebiesReceived) : undefined,
     status: i.status,
     disposedOn,
     notes: i.notes.trim() || undefined,

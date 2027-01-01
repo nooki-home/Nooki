@@ -12,6 +12,7 @@ import { dueWords } from "@/lib/view/dates";
 import { retailerName } from "@/lib/view/names";
 import { EmptyNote, ScreenHeader } from "@/components/layout/Screen";
 import { AssetForm } from "./AssetForm";
+import { boughtAt } from "./model";
 
 export function AssetsScreen() {
   const ds = useDataset();
@@ -27,7 +28,7 @@ export function AssetsScreen() {
         </button>
       </ScreenHeader>
       {adding && (
-        <section className="mb-9 max-w-2xl">
+        <section className="mb-10">
           <h2 className="mb-3 text-[1.5rem] leading-tight">New appliance</h2>
           <AssetForm />
         </section>
@@ -47,11 +48,12 @@ export function AssetsScreen() {
                       <span className="block text-[1.0625rem] font-semibold leading-snug">{assetName(a)}</span>
                       <span className="block text-[0.875rem] text-muted">{a.brand} {a.modelNumber}{a.room && <>, {a.room}</>}</span>
                       <span className="block text-[0.875rem] text-muted">
-                        {a.purchasedOn ? <>Bought {formatDate(a.purchasedOn)}{a.retailerId && <> at {retailerName(ds, a.retailerId)}</>}</> : "Purchase date not recorded"}
+                        {a.purchasedOn ? <>Bought {formatDate(a.purchasedOn)}{boughtAt(a, (id) => retailerName(ds, id)) && <> at {boughtAt(a, (id) => retailerName(ds, id))}</>}</> : "Purchase date not recorded"}
                         {a.purchasePrice !== undefined && a.purchasePrice > 0 && <>, <span className="font-num text-text">{formatSGD(a.purchasePrice)}</span></>}
                         {a.purchasePrice === 0 && <>, price on another record</>}
                       </span>
                       <span className="mt-1 block text-[0.875rem]"><span className="font-semibold">{w.text}</span></span>
+                      {a.freebies && !a.freebiesReceived && <span className="block text-[0.875rem] font-semibold text-warning">Freebie to collect: {a.freebies}</span>}
                       <span className={`block text-[0.875rem] ${r && r.dueOn < ds.today ? "font-semibold text-warning" : "text-muted"}`}>{r ? `${r.title}: ${dueWords(r.dueOn, ds.today).toLowerCase()} (${formatDate(r.dueOn)})` : "No reminder set"}</span>
                     </span>
                     <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppData, useDataset } from "@/components/data/StoreProvider";
-import { Fold, ScreenGrid, ScreenHeader } from "@/components/layout/Screen";
+import { Column, Fold, ScreenGrid, ScreenHeader } from "@/components/layout/Screen";
 import { settingsFilesOf } from "@/lib/sampleStore";
 import { jobRows } from "@/lib/view/settings";
 import { AlertsSection } from "./AlertsSection";
@@ -21,9 +21,13 @@ export function SettingsScreen() {
     <ScreenGrid>
       <ScreenHeader title="Settings" subline={subline} />
       <SyncSection />
-      <StoresSection />
-      <AlertsSection />
-      <ProfileSection />
+      <Column>
+        <StoresSection />
+        <ProfileSection />
+      </Column>
+      <Column>
+        <AlertsSection />
+      </Column>
       <div className="mt-9 lg:col-span-2 lg:mt-0">
         {/* Opens by itself when something in it needs a look, so folding it hides no problem. */}
         <Fold key={String(trouble)} title={trouble ? "Advanced: something needs a look" : "Advanced"} open={trouble}>

@@ -98,7 +98,7 @@ export function Warranties({ asset }: { asset: Asset }) {
   );
 }
 
-export function AssetUpkeep({ asset }: { asset: Asset }) {
+export function AssetUpkeep({ asset, part }: { asset: Asset; part?: "reminders" | "service" }) {
   const ds = useDataset();
   const reminders = useAsset(asset.id);
   const service = useAsset(asset.id);
@@ -121,6 +121,7 @@ export function AssetUpkeep({ asset }: { asset: Asset }) {
 
   return (
     <>
+      {part !== "service" && (
       <Section title="Reminders">
         <Panel flush>
           {active.length === 0 ? (
@@ -128,17 +129,20 @@ export function AssetUpkeep({ asset }: { asset: Asset }) {
           ) : (
             <ul className="divide-y divide-hairline">
               {active.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <span className="min-w-0 flex-1">
+                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                  {/* The text keeps a readable width; the buttons drop under it on a phone instead of squeezing it. */}
+                  <span className="min-w-0 flex-1 basis-[15rem]">
                     <span className="block text-[1rem] font-semibold">{r.title}</span>
                     <span className="block text-[0.875rem] text-muted">
                       <span className={r.dueOn < today ? "font-semibold text-warning" : "text-text"}>{dueWords(r.dueOn, today)}</span>, {formatDate(r.dueOn)}
                       {r.intervalMonths && <>, repeats every {r.intervalMonths} months</>}
                     </span>
                   </span>
-                  <button type="button" disabled={off(reminders.w)} className={secondaryBtn} aria-label={`Mark done: ${r.title}`}
-                    onClick={() => void reminders.save((a) => completeReminder(a, r.id, today), `${r.title} marked done.`)}>Mark done</button>
-                  <RemoveButton disabled={off(reminders.w)} what={`reminder: ${r.title}`} onRemove={() => void reminders.save((a) => ({ ...a, reminders: a.reminders.filter((x) => x.id !== r.id) }))} />
+                  <span className="flex items-center gap-4">
+                    <button type="button" disabled={off(reminders.w)} className={secondaryBtn} aria-label={`Mark done: ${r.title}`}
+                      onClick={() => void reminders.save((a) => completeReminder(a, r.id, today), `${r.title} marked done.`)}>Mark done</button>
+                    <RemoveButton disabled={off(reminders.w)} what={`reminder: ${r.title}`} onRemove={() => void reminders.save((a) => ({ ...a, reminders: a.reminders.filter((x) => x.id !== r.id) }))} />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -161,7 +165,9 @@ export function AssetUpkeep({ asset }: { asset: Asset }) {
         </AddForm>
         <div className="mt-2"><WriteStatus w={reminders.w} /></div>
       </Section>
+      )}
 
+      {part !== "reminders" && (
       <Section title="Service history">
         <Panel flush>
           {records.length === 0 ? (
@@ -208,6 +214,7 @@ export function AssetUpkeep({ asset }: { asset: Asset }) {
         </AddForm>
         <div className="mt-2"><WriteStatus w={service.w} /></div>
       </Section>
+      )}
     </>
   );
 }

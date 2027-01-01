@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r border-hairline bg-rail px-3 py-5 text-rail-text md:flex">
         <Link href="/" className="mb-8 px-3">
           <Wordmark />
-          <span className="mt-1.5 block text-[0.8125rem] font-medium text-rail-muted">Your Home. Your Intelligence.</span>
+          <span className="mt-1.5 block text-[0.8125rem] font-medium leading-snug text-rail-muted">Your Home.<br />Your Intelligence.</span>
         </Link>
         <nav aria-label="Primary" className="flex flex-1 flex-col gap-0.5">
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {

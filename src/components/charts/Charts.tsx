@@ -206,7 +206,7 @@ export function PriceWatch({
   return (
     <div className="flex flex-1 flex-col">
       <p className="mb-1 text-[0.8125rem] text-muted">{caption}</p>
-      <div className="h-60 lg:h-auto lg:min-h-52 lg:flex-1">
+      <div className="h-60 lg:h-72">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 16, right: 104, left: 0, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />

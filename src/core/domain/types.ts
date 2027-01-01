@@ -896,8 +896,13 @@ export interface Asset {
   purchaseLineId?: Id;
   purchasePrice?: MoneySgd;
   retailerId?: Id;
+  /** Shop name typed in when it is not in the store list ("Other"). */
+  retailerName?: string;
   purchasedOn?: IsoDate;
   installedOn?: IsoDate;
+  /** Free gifts promised with the purchase, and whether they have arrived. */
+  freebies?: string;
+  freebiesReceived?: boolean;
   status: 'active' | 'disposed' | 'sold';
   disposedOn?: IsoDate;
   notes?: string;

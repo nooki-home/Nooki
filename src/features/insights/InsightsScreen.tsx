@@ -144,7 +144,7 @@ function Insights() {
   const period = `${formatDate(savings.periodStart)} to ${formatDate(savings.periodEnd)}`;
   return (
     <ScreenGrid>
-      <ScreenHeader title="Insights" subline={`Spending, savings and alerts, up to ${formatDate(ds.today)}.`}>
+      <ScreenHeader wide title="Insights" subline={`Spending, savings and alerts, up to ${formatDate(ds.today)}.`}>
         <div className="sheet grid grid-cols-3 divide-x divide-hairline">
           <Figure n={formatSGD(spend.spend)} label={`Groceries in ${monthName(spend.month)}`} note="month so far" />
           <Figure
