@@ -46,7 +46,7 @@ export function syncLine(s: SyncStatus, online: boolean, now: number): SyncText 
   if (s.state === "error") return { text: ERROR_WORDS[s.error ?? "server"], tone: "warning", fix: true };
   if (s.state === "syncing") return { text: "Saving to GitHub…", tone: "quiet" };
   if (s.state === "waiting") {
-    const at = s.resumesAt === undefined ? "" : `, resumes at ${sg({ hour: "2-digit", minute: "2-digit", hour12: false }, s.resumesAt)}`;
+    const at = s.resumesAt === undefined ? "" : `, resumes at ${sg({ hour: "numeric", minute: "2-digit", hour12: true }, s.resumesAt).toLowerCase()}`;
     return { text: `Waiting for GitHub${at}`, tone: "quiet" };
   }
   if (s.pending > 0) return { text: `Saved on this phone, ${changes(s.pending)} to upload`, tone: "quiet" };

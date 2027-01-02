@@ -5,7 +5,7 @@ import type { NotificationEventType } from "../../core/domain/types.ts";
 import { ALERT_CONFIG } from "../../core/alerts/rules.ts";
 import { sgtMonthKey } from "../../core/dates.ts";
 import { retailerById } from "../../core/reference/retailers.ts";
-import { formatDate, formatRelative } from "../format.ts";
+import { formatDate, formatRelative, formatTime } from "../format.ts";
 
 import type { AlertsData, ProfileData, RunData, ScrapersData, SettingsFiles, StoreOutcome, StoreSetting, Workflow } from "./settingsFiles.ts";
 
@@ -256,7 +256,8 @@ export interface JobRow {
   error?: string;
 }
 
-const atClock = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Singapore" }).format(Date.parse(iso));
+/** "9:53 pm": the one clock style the app shows (alerts use it too). */
+const atClock = (iso: string) => formatTime(iso);
 
 /** Latest run per job. From the run files when there are any, else (sample data) the scraper runs in the Dataset. */
 export function jobRows(ds: Dataset, files: SettingsFiles | undefined): JobRow[] {
@@ -530,12 +531,12 @@ export function isQuietAt(start: string, end: string, minute: number): boolean {
 export function quietHoursWarning(start: string, end: string): string | null {
   if (!isQuietAt(start, end, DAILY_RUN_MIN)) return null;
   return isQuietAt(start, end, 18 * 60 + 43)
-    ? "These quiet hours cover both times alerts are checked (08:17 daily and 18:43 on Sundays), so no alerts will be sent at all."
-    : "These quiet hours cover 08:17, when alerts are checked each day. Daily alerts will wait until Sunday 18:43, the only other check.";
+    ? "These quiet hours cover both times alerts are checked (8:17 am daily and 6:43 pm on Sundays), so no alerts will be sent at all."
+    : "These quiet hours cover 8:17 am, when alerts are checked each day. Daily alerts will wait until Sunday 6:43 pm, the only other check.";
 }
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const hhmm = (m: number) => formatTime(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`);
 
 /** When a digest set for `dow` at `hour`:00 actually goes out: the first alerts run at or after it. */
 export function digestSendWords(dow: number, hour: number): string {
@@ -552,7 +553,7 @@ export function digestSendWords(dow: number, hour: number): string {
   }
   const at = best!;
   const day = Math.floor(at / (24 * 60));
-  return `Sent ${DAYS[day]} at ${hhmm(at % (24 * 60))}: alerts are only checked daily at 08:17 and on Sundays at 18:43.`;
+  return `Sent ${DAYS[day]} at ${hhmm(at % (24 * 60))}: alerts are only checked daily at 8:17 am and on Sundays at 6:43 pm.`;
 }
 
 // ---------------------------------------------------------------- profile ("me")

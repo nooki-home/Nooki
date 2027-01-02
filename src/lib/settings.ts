@@ -1,11 +1,10 @@
 import type { Dataset } from "@/core/domain/dataset";
 import type { HouseholdInvite, Member, NotificationEventType, NotificationPreference, ScrapeRun, ScraperAdapterConfig } from "@/core/domain/types";
-import { formatDate, formatRelative } from "@/lib/format";
+import { formatDate, formatRelative, formatTime } from "@/lib/format";
 
 /** Pure helpers for the household settings screen (src/app/settings). Figures come from the dataset only. */
 
-const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Singapore" });
-export const clockTime = (iso: string) => clock.format(new Date(iso));
+export const clockTime = (iso: string) => formatTime(iso);
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 

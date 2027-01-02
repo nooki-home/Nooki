@@ -7,7 +7,7 @@ import Link from "next/link";
 import { CheckCircle2, XCircle, Info, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Fold, Panel } from "@/components/layout/Screen";
-import { formatSGD } from "@/lib/format";
+import { formatDate, formatSGD, formatTime, plural, sgtDay } from "@/lib/format";
 import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, formatDateTime, isLowConfidence, plainDetail } from "@/lib/capture";
 import type { ApprovalCheck, Receipt, ReceiptAdjustment } from "@/core/domain/types";
 import { linkCls } from "./styles";
@@ -20,17 +20,44 @@ export interface AuditNote {
 
 const KIND_WORD: Record<string, string> = { product: "No product", fee: "Fee", deposit: "Deposit", other: "Other" };
 
+/** One header fact: what was read, or the receipt's value now, marked when someone changed what was read. */
+export function headerValue(read: string | undefined, now: string | undefined): string {
+  if (now === undefined) return read ?? "Not read";
+  if (read === undefined || read === now) return now;
+  return `${now} (corrected from ${read})`;
+}
+
+/** The header facts as the receipt holds them now (after any correction), for the "Text on the receipt" list. */
+export function headerFacts(receipt: Receipt, storeName?: string) {
+  const read = receipt.latestExtraction?.parsed;
+  const dateText = (day?: string, time?: string) => (day ? [formatDate(day), time && formatTime(time)].filter(Boolean).join(", ") : undefined);
+  const readDay = read?.transaction.date ?? undefined;
+  const readText = dateText(readDay, read?.transaction.time ?? undefined);
+  const nowDay = receipt.purchasedAt ? sgtDay(receipt.purchasedAt) : undefined;
+  const nowText = nowDay === undefined ? undefined : nowDay === readDay ? readText : dateText(nowDay, receipt.purchasedAt);
+  const readTotal = read && read.totals.total !== null ? formatSGD(read.totals.total) : undefined;
+  return {
+    store: [read?.retailer.name ?? receipt.retailerNameRaw ?? storeName ?? "Not read", read?.retailer.branch ? ` (${read.retailer.branch})` : ""].join(""),
+    date: headerValue(readText, nowText),
+    receiptNumber: headerValue(read?.transaction.receiptNumber ?? undefined, receipt.receiptNumber ?? undefined),
+    total: headerValue(readTotal, receipt.printedTotal !== undefined ? formatSGD(receipt.printedTotal) : undefined),
+  };
+}
+
 /** What the reader saw: status, header as read, and the lines as printed (with the reader's confidence). */
 export function AsExtractedPanel({
   receipt,
   original,
   photos,
+  storeName,
 }: {
   receipt: Receipt;
   original?: { href: string; label: string };
   photos?: React.ReactNode;
+  /** The store the receipt is filed under, when the reader gave no name. */
+  storeName?: string;
 }) {
-  const read = receipt.latestExtraction?.parsed;
+  const facts = headerFacts(receipt, storeName);
   const printed = receipt.extractedLines;
   // Beside the form on a computer; folded on a phone, where it would push the form two screens down.
   const [wide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
@@ -55,13 +82,13 @@ export function AsExtractedPanel({
           <Fold title="Text on the receipt" open={wide}>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.9375rem]">
           <dt className="text-muted">Store</dt>
-          <dd className="font-medium text-text">{read?.retailer.name ?? receipt.retailerNameRaw ?? "Not read"}{read?.retailer.branch ? ` (${read.retailer.branch})` : ""}</dd>
+          <dd className="font-medium text-text">{facts.store}</dd>
           <dt className="text-muted">Date</dt>
-          <dd className="font-medium text-text">{[read?.transaction.date, read?.transaction.time].filter(Boolean).join(" ") || "Not read"}</dd>
+          <dd className="font-medium text-text">{facts.date}</dd>
           <dt className="text-muted">Receipt no.</dt>
-          <dd className="font-num font-medium text-text">{read?.transaction.receiptNumber ?? "Not read"}</dd>
+          <dd className="font-num font-medium text-text">{facts.receiptNumber}</dd>
           <dt className="text-muted">Total</dt>
-          <dd className="font-num font-medium text-text">{read && read.totals.total !== null ? formatSGD(read.totals.total) : "Not read"}</dd>
+          <dd className="font-num font-medium text-text">{facts.total}</dd>
         </dl>
           {printed.length === 0 ? (
             <p className="mt-2 text-[0.9375rem] text-muted">Nothing has been read from this receipt yet.</p>
@@ -105,9 +132,11 @@ const PASSED_WORDS: Record<ApprovalCheck["rule"], string> = {
 export function ChecksList({ checks, note, warnings }: { checks: ApprovalCheck[]; note?: string; warnings?: string[] }) {
   const failed = checks.filter((c) => !c.passed);
   const passed = checks.filter((c) => c.passed);
+  // The heading counts every row that asks for a look: the failed checks and the warnings under them.
+  const toLook = failed.length + (warnings?.length ?? 0);
   return (
     <Panel>
-      <h3 className="text-[1.125rem]">{failed.length === 0 ? "All checks passed" : failed.length === 1 ? "1 thing to look at" : `${failed.length} things to look at`}</h3>
+      <h3 className="text-[1.125rem]">{toLook === 0 ? "All checks passed" : `${plural(toLook, "thing")} to look at`}</h3>
       {failed.length > 0 && (
         <ul className="mt-2 divide-y divide-hairline" aria-label="Checks to look at">
           {failed.map((c) => (

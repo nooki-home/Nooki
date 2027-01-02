@@ -122,7 +122,7 @@ test("fixture out/*.json → exactly the expected files, in one commit through D
   // One new commit with exactly those files, pushed.
   assert.equal(g("rev-list", "--count", "HEAD").trim(), "2");
   assert.deepEqual(g("show", "--name-only", "--pretty=format:", "HEAD").trim().split("\n").sort(), expectedFiles);
-  assert.match(g("log", "-1", "--pretty=%s"), /^receipt-reader: 6 receipt\(s\)/);
+  assert.match(g("log", "-1", "--pretty=%s"), /^receipt-reader: 6 receipts/);
   assert.equal(g("rev-parse", "HEAD").trim(), execFileSync("git", ["rev-parse", "main"], { cwd: bare, encoding: "utf8" }).trim());
 
   assert.deepEqual(

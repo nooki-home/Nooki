@@ -13,7 +13,7 @@ test("sync line words for each state", () => {
   assert.equal(line({}), "Connected, not saved to GitHub yet");
   assert.equal(line({ pending: 1, lastSyncAt: NOW }), "Saved on this phone, 1 change to upload");
   assert.equal(line({ state: "syncing" }), "Saving to GitHub…");
-  assert.equal(line({ state: "waiting", resumesAt: NOW }), "Waiting for GitHub, resumes at 12:00");
+  assert.equal(line({ state: "waiting", resumesAt: NOW }), "Waiting for GitHub, resumes at 12:00 pm");
   assert.equal(line({ state: "offline" }), "Offline. Saved on this phone");
   assert.equal(line({ lastSyncAt: NOW }, false), "Offline. Saved on this phone");
   assert.equal(syncLine(status({ state: "auth", error: "token_expired" }), true, NOW).tone, "problem");

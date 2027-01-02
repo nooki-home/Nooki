@@ -2,6 +2,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { ChevronRight } from "lucide-react";
 import { Verdict, type VerdictKind } from "./Verdict";
+import { formatSGD } from "@/lib/format";
 
 export type ShelfTagProps = {
   /** Left out on the product's own page: the tag is then not a link and leads with the store. */
@@ -25,7 +26,7 @@ export type ShelfTagProps = {
   style?: React.CSSProperties;
 };
 
-const money = (n: number) => `S$${n.toFixed(2)}`;
+const money = formatSGD;
 
 /**
  * Nooki's signature: a price tag set on the sheet. The shelf price large in

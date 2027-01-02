@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { showSampleNotice } from "@/components/ui/SampleNotice";
 import { useAppData, useDataset } from "@/components/data/StoreProvider";
 import type { Dataset } from "@/core/domain/dataset";
 import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/components/layout/Screen";
@@ -145,7 +146,8 @@ function useCapture(ds: Dataset) {
 export function CaptureScreen() {
   const ds = useDataset();
   const { mode } = useAppData();
-  const readOnly = mode === "sample";
+  // Sample data: everything works up to the save, which shows the sample notice instead of saving.
+  const sample = mode === "sample";
   const router = useRouter();
   const cap = useCapture(ds);
   const [manual, setManual] = useState(false);
@@ -191,7 +193,7 @@ export function CaptureScreen() {
               />
             ) : (
               <CaptureFlow
-                readOnly={readOnly}
+                readOnly={false}
                 step={cap.step}
                 pages={cap.staged}
                 canAddPage={cap.canAddPage}
@@ -199,7 +201,7 @@ export function CaptureScreen() {
                 warnings={cap.warnings}
                 onPick={(f, s) => void cap.pick(f, s)}
                 onRemovePage={cap.remove}
-                onSave={() => void cap.save()}
+                onSave={() => (sample ? showSampleNotice() : void cap.save())}
                 onReset={cap.reset}
                 manualOpen={manual}
                 onManual={() => setManual((v) => !v)}
@@ -215,8 +217,9 @@ export function CaptureScreen() {
             <ManualEntry
               stores={stores}
               today={ds.today}
-              readOnly={readOnly}
+              readOnly={false}
               onStart={async (input) => {
+                if (sample) return showSampleNotice();
                 const id = await startManualReceipt(writable(cap.store), input);
                 router.push(receiptHref(id));
               }}

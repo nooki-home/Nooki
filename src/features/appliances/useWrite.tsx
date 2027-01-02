@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppData } from "@/components/data/StoreProvider";
+import { showSampleNotice } from "@/components/ui/SampleNotice";
 import type { NookiStore } from "@/lib/sampleStore";
 import type { Dataset } from "@/core/domain/dataset";
 import { newId } from "@/core/ids";
@@ -18,16 +19,24 @@ export function save<K extends Kind, T extends { id: string }>(store: Store, kin
   return store.put(kind, { id: data.id, data: data as unknown as RecordData<K> });
 }
 
-/** Every write on these screens: refused in sample mode, errors shown, one at a time. */
+/**
+ * Every write on these screens: errors shown, one at a time. In sample mode the controls stay enabled and a write
+ * shows the shared "Sample data is read-only." notice instead. `readOnly` only when this browser has no storage.
+ */
 export function useWrite() {
   const { mode, store } = useAppData();
-  const readOnly = mode === "sample" || !store;
+  const sample = mode === "sample";
+  const readOnly = !sample && !store;
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const [busy, setBusy] = useState(false);
 
   async function run(fn: (s: Store) => Promise<string | void>): Promise<boolean> {
-    if (readOnly || busy) return false;
+    if (sample) {
+      showSampleNotice();
+      return false;
+    }
+    if (readOnly || busy || !store) return false;
     setBusy(true);
     setError(undefined);
     setSaved(undefined);

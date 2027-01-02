@@ -423,7 +423,7 @@ function assemble(o: AssembleOpts): { receipt: Receipt; purchase?: Purchase } {
     { rule: 'R1_total_reconciles', passed: reconciles, detail: reconciles ? undefined : `Lines sum S$${(computed / 100).toFixed(2)} vs printed S$${(core.totalCents / 100).toFixed(2)} (diff S$${(Math.abs(diff) / 100).toFixed(2)})` },
     { rule: 'R2_retailer_and_date', passed: true },
     { rule: 'R3_not_duplicate', passed: true },
-    { rule: 'R4_all_lines_matched', passed: unmatchedCount === 0 && manualLines === 0, detail: unmatchedCount ? `${unmatchedCount} product lines have no matched product` : manualLines ? `${manualLines} line(s) needed member verification` : undefined },
+    { rule: 'R4_all_lines_matched', passed: unmatchedCount === 0 && manualLines === 0, detail: unmatchedCount ? `${unmatchedCount} product lines have no matched product` : manualLines ? `${manualLines} ${manualLines === 1 ? "line" : "lines"} needed member verification` : undefined },
   ];
 
   let status: ReceiptStatus;

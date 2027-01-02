@@ -9,9 +9,10 @@ import { newId, isId } from "@/core/ids";
 import { parseIsoTimestamp, toSgtIso } from "@/core/dates";
 import { Panel } from "@/components/layout/Screen";
 import { ChecksList } from "@/components/capture/ReviewScreen";
-import { inputCls, labelCls, primaryBtn, secondaryBtn, smallLabelCls, textBtn, SAMPLE_READ_ONLY } from "@/components/capture/styles";
+import { inputCls, labelCls, primaryBtn, secondaryBtn, smallLabelCls, textBtn } from "@/components/capture/styles";
+import { showSampleNotice } from "@/components/ui/SampleNotice";
 import { ProductForm } from "@/components/groceries/ProductForm";
-import { formatDate, formatSGD } from "@/lib/format";
+import { formatDate, formatSGD, formatTime } from "@/lib/format";
 import type { NookiStore } from "@/storage/store";
 import {
   draftFromReceipt,
@@ -44,9 +45,15 @@ const SOURCE_WORDS: Record<string, string> = {
 };
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const money = (c: number) => formatSGD(centsToNumber(c));
+/** A typed amount shown back as money ("2.8" reads "S$2.80"); text that is not an amount stays as typed. */
+const moneyText = (t: string) => {
+  const c = parseMoneyText(t);
+  return typeof c === "number" ? money(c) : `S$${t}`;
+};
 
 type Save = { state: "idle" | "saving" | "saved" | "blocked" | "error"; message?: string };
 
+/** `readOnly`: sample data. The form still works (nothing is saved); approving or rejecting shows the sample notice. */
 export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receipt; ds: Dataset; store: NookiStore<Dataset> | null; readOnly: boolean }) {
   const uid = useId();
   // The receipt as it was when the screen opened: the working copy is built against it, so the store's own
@@ -69,12 +76,13 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
   const products: ProductOption[] = useMemo(() => ds.products.map((p) => ({ id: p.id, label: productLabel(p) })), [ds.products]);
   const labelOf = (id?: string) => products.find((p) => p.id === id)?.label;
   const known = useMemo(() => new Set(ds.products.map((p) => p.id)), [ds.products]);
+  const knownRetailers = useMemo(() => new Set(ds.retailers.map((r) => r.id)), [ds.retailers]);
   const nowMs = parseIsoTimestamp(ds.now) ?? 0;
   const copy = useMemo(() => draftToCopy(draft, base), [draft, base]);
   const notDup = notDuplicateOf(receipt);
   const checks = useMemo(
-    () => liveChecks(base, copy, { receipts: ds.receipts, knownProductIds: known, nowMs, notDuplicateOf: notDup }),
-    [base, copy, ds.receipts, known, nowMs, notDup],
+    () => liveChecks(base, copy, { receipts: ds.receipts, knownProductIds: known, nowMs, notDuplicateOf: notDup, knownRetailerIds: knownRetailers }),
+    [base, copy, ds.receipts, known, nowMs, notDup, knownRetailers],
   );
   const failed = checks.d15.checks.filter((c) => !c.passed);
   const rec = checks.reconciliation;
@@ -109,7 +117,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
     // Only a change of the working copy saves; a dataset refresh does not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [copy, edited]);
-  const save: Save = !edited
+  const save: Save = !edited || readOnly
     ? { state: "idle" }
     : copy.problems.length
       ? { state: "blocked", message: "Not saved yet: fix the fields marked below." }
@@ -161,7 +169,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
     showLine(line.lineNo, true);
   };
 
-  const disabled = readOnly || busy || !store;
+  const disabled = busy || !store;
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -177,12 +185,14 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
   }
 
   function approve() {
+    if (readOnly) return showSampleNotice();
     if (!store) return;
     void run(async () => {
       // R3 again with the receipts as they are now: another copy may have arrived since the screen opened.
       const now = store.dataset();
       const fresh = liveChecks(base, copy, {
         receipts: now.receipts, knownProductIds: new Set(now.products.map((p) => p.id)), nowMs: parseIsoTimestamp(now.now) ?? nowMs, notDuplicateOf: notDup,
+        knownRetailerIds: new Set(now.retailers.map((r) => r.id)),
       });
       const shown = new Set(failed.map((c) => c.rule));
       const surprise = fresh.d15.checks.find((c) => !c.passed && !shown.has(c.rule));
@@ -199,6 +209,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
   }
 
   function decide(status: "rejected" | "not_duplicate", reason: string) {
+    if (readOnly) return showSampleNotice();
     if (!store) return;
     void run(async () => {
       const at = Date.now();
@@ -229,8 +240,6 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
 
   return (
     <div className="space-y-4">
-      {readOnly && <Panel><p className="text-[0.9375rem] text-muted">{SAMPLE_READ_ONLY}</p></Panel>}
-
       <ChecksList checks={checks.d15.checks} warnings={lineWarnings} note={checks.duplicateOverridden ? "You marked this receipt as not a duplicate of the receipt it matches; that match no longer counts against it." : undefined} />
 
       <Panel>
@@ -240,7 +249,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
         </div>
         {!headerOpen && (
           <p className="text-[0.9375rem] text-text">
-            {[draft.storeLabel || ds.retailers.find((r) => r.id === draft.retailerId)?.name, draft.date && formatDate(draft.date), draft.time].filter(Boolean).join(", ")}
+            {[draft.storeLabel || ds.retailers.find((r) => r.id === draft.retailerId)?.name, draft.date && formatDate(draft.date), draft.time && formatTime(draft.time)].filter(Boolean).join(", ")}
           </p>
         )}
         <div className="mt-3 grid gap-3 sm:grid-cols-2" hidden={!headerOpen}>
@@ -302,8 +311,8 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
                         <Trash2 aria-hidden className="size-4" />
                       </button>
                     </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                      <div className="col-span-2 sm:col-span-1">
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <div className="col-span-2 sm:col-span-4 sm:max-w-xs">
                         <label htmlFor={`${uid}-k${l.lineNo}`} className={smallLabelCls}>Kind</label>
                         <select id={`${uid}-k${l.lineNo}`} value={l.kind} disabled={disabled} onChange={(e) => setLine(l.lineNo, { kind: e.target.value as LineKind })} className={inputCls}>
                           {(Object.keys(KIND_LABEL) as LineKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
@@ -332,7 +341,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-[0.9375rem] font-medium text-text">{l.description}</p>
                       <p className="font-num text-[0.8125rem] text-muted">
-                        {l.qty}{l.unitPrice && ` × S$${l.unitPrice}`}{(parseMoneyText(l.discount) ?? 0) !== 0 && `, discount S$${l.discount}`}
+                        {l.qty}{l.unitPrice && ` × ${moneyText(l.unitPrice)}`}{(parseMoneyText(l.discount) ?? 0) !== 0 && `, discount ${moneyText(l.discount)}`}
                         {l.kind !== "product" && `, ${KIND_LABEL[l.kind]}`}
                       </p>
                     </div>

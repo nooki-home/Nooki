@@ -8,6 +8,7 @@ import { Check, Minus, Plus, Undo2, X } from "lucide-react";
 import { useAppData, useDataset } from "@/components/data/StoreProvider";
 import { useWrite, type Store } from "@/components/groceries/useWrite";
 import { formatRelative, formatSGD } from "@/lib/format";
+import { isFairCommon } from "@/lib/view/whereToShop";
 import { addToList, isRunningOut, reopen, snoozeItem, storedList, suggestionsFor, withQuantity, withStatus } from "@/lib/view/shoppingList";
 import {
   compareList,
@@ -139,8 +140,8 @@ export function ShoppingList() {
     </ul>
   );
 
-  // Comparing whole stores on one or two shared items misleads, so it needs at least half the list.
-  const fair = !cmp.cheapestComplete && cmp.commonCount > 0 && cmp.commonCount * 2 >= cmp.comparableCount;
+  // The same rule as Home's "Where to shop this week" (lib/view/whereToShop).
+  const fair = isFairCommon(cmp);
   const pricedSomewhere = cmp.comparableCount - cmp.unpriced.length;
   const nowhere = new Set(cmp.unpriced);
   const stores = [...cmp.stores].sort((a, b) => b.pricedCount - a.pricedCount || a.total - b.total);

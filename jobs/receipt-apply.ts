@@ -423,7 +423,7 @@ export async function runApply(opts: ApplyOptions): Promise<ApplyResult> {
   const runPath = buildPath("run", { id: runRecordId, month: monthKeyFromId(runRecordId) });
   await opts.repo.write(runPath, run);
 
-  const pushed = await opts.repo.commitAndPush(`receipt-reader: ${outcomes.length} receipt(s)`);
+  const pushed = await opts.repo.commitAndPush(`receipt-reader: ${outcomes.length} ${outcomes.length === 1 ? "receipt" : "receipts"}`);
   return { startedAt, outcomes, ignored, runPath, committed: pushed.committed };
 }
 

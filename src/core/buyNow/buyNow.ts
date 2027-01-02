@@ -38,6 +38,7 @@ import type {
 import type { Dataset } from '../domain/dataset.ts';
 import { addHours, daysBetween, hoursBetween } from '../domain/helpers.ts';
 import { makeUnitPrice } from '../domain/units.ts';
+import { formatCents } from '../money.ts';
 import { median, offerFor, paidLines, productById, replenishmentFor, typicalBaseQuantity } from '../selectors/selectors.ts';
 import type { Offer } from '../selectors/selectors.ts';
 
@@ -103,8 +104,9 @@ export interface GroceryBuyNowInput {
 // ───────────────────────── shared helpers ─────────────────────────
 
 const dayOf = (iso: IsoDateTime): IsoDate => iso.slice(0, 10);
-const fmtUnit = (u: UnitPrice): string => `S$${u.displayValue.toFixed(2)} ${u.displayBasis.label}`;
-const fmtMoney = (n: number): string => `S$${n.toFixed(2)}`;
+// Money in reasons reads like the rest of the app: "S$1,138.00".
+const fmtMoney = (n: number): string => formatCents(Math.round(n * 100));
+const fmtUnit = (u: UnitPrice): string => `${fmtMoney(u.displayValue)} ${u.displayBasis.label}`;
 const pct = (x: number): string => `${Math.round(Math.abs(x) * 100)}%`;
 
 function dailyMin(points: Array<{ day: IsoDate; value: number }>): Array<{ day: IsoDate; value: number }> {

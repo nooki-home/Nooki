@@ -298,7 +298,7 @@ export interface LiveChecks {
 export function liveChecks(
   receipt: Receipt,
   copy: Copy,
-  ctx: { receipts: readonly Receipt[]; knownProductIds: ReadonlySet<string>; nowMs: number; notDuplicateOf?: string },
+  ctx: { receipts: readonly Receipt[]; knownProductIds: ReadonlySet<string>; nowMs: number; notDuplicateOf?: string; knownRetailerIds?: ReadonlySet<string> },
 ): LiveChecks {
   const h = copy.header;
   const reconciliation = reconcileReview({ printedTotal: h.printedTotal, gstMode: h.gstMode, gstAmount: h.gstAmount }, copy.reviewLines, copy.adjustments);
@@ -308,6 +308,8 @@ export function liveChecks(
   const d15 = evaluateD15({
     reconciliation,
     retailerId: h.retailerId,
+    // The stores this dataset knows (the store picker offers exactly these), so a store picked there counts.
+    knownRetailerIds: ctx.knownRetailerIds,
     purchasedAt: h.purchasedAt,
     duplicate: duplicateOverridden ? { isDuplicate: false } : duplicate,
     lines: copy.reviewLines,

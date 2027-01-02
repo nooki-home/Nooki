@@ -18,6 +18,9 @@ function toMs(d: Date | string | number): number {
   return d instanceof Date ? d.getTime() : typeof d === "number" ? d : new Date(d).getTime();
 }
 
+/** The Singapore calendar day of a moment, "2026-11-16". */
+export const sgtDay = (d: Date | string | number): string => sgtDate(toMs(d));
+
 /** "17 Nov 2026" (Singapore time) */
 export function formatDate(d: Date | string | number): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -62,4 +65,26 @@ export function shortDate(d: string, today: string): string {
 /** formatUnitPrice(0.42, "100 g") -> "S$0.42 / 100 g" */
 export function formatUnitPrice(price: number, unit: string): string {
   return `${formatSGD(price)} / ${unit}`;
+}
+
+/** plural(1, "receipt") -> "1 receipt"; plural(3, "receipt") -> "3 receipts"; plural(2, "box", "boxes"). */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** "9:53 pm" (Singapore time): the one way a clock time is shown. Takes an ISO timestamp, ms, or "HH:MM". */
+export function formatTime(d: Date | string | number): string {
+  if (typeof d === "string") {
+    const hm = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(d);
+    if (hm) {
+      const h = Number(hm[1]);
+      return `${h % 12 === 0 ? 12 : h % 12}:${hm[2]} ${h < 12 ? "am" : "pm"}`;
+    }
+  }
+  const ms = toMs(d);
+  if (!Number.isFinite(ms)) return "time unknown";
+  return new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Singapore" })
+    .format(ms)
+    .toLowerCase()
+    .replace(/\u202f/g, " ");
 }

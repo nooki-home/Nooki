@@ -4,6 +4,7 @@ import { productHref, receiptHref } from "@/lib/view/routes";
 import Link from "next/link";
 import clsx from "clsx";
 import { useState } from "react";
+import { showSampleNotice } from "@/components/ui/SampleNotice";
 import { useAppData, useDataset } from "@/components/data/StoreProvider";
 import { toSgtIso } from "@/core/dates";
 import type { RecordData } from "@/core/schema/index";
@@ -89,6 +90,7 @@ function Insights() {
   const { mode, store } = useAppData();
   const [readError, setReadError] = useState<string>();
   const markRead = async (ids: string[]) => {
+    if (mode === "sample") return showSampleNotice();
     if (!store) return;
     setReadError(undefined);
     try {
@@ -246,7 +248,7 @@ function Insights() {
       </Section>
 
       <Section id="alerts" className="lg:col-span-2" title="Alerts" action={{ href: "/settings", label: "Alert settings" }}>
-        <AlertsInbox items={alerts} onRead={(ids) => void markRead(ids)} readOnly={mode === "sample" || !store} error={readError} />
+        <AlertsInbox items={alerts} onRead={(ids) => void markRead(ids)} readOnly={!store} error={readError} />
       </Section>
     </ScreenGrid>
   );

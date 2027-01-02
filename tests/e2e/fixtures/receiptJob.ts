@@ -23,7 +23,7 @@ export async function runReceiptJob(fake: FakeGitHub, answer: unknown): Promise<
     const result = JSON.parse(stdout) as { decisions: string[]; files: string[] };
     const files: Record<string, string> = {};
     for (const p of result.files) files[p] = await readFile(path.join(root, p), "utf8");
-    await fake.commitAsOther(files, "receipt-reader: 1 receipt(s)");
+    await fake.commitAsOther(files, "receipt-reader: 1 receipt");
     return result.decisions;
   } finally {
     await rm(dir, { recursive: true, force: true });

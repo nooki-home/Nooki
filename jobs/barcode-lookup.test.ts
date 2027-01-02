@@ -69,7 +69,7 @@ test("found: writes a valid result under the request id, then one commit", async
     gtin14: GTIN, status: "found", draft: { name: "Milk", brand: "Dutch Lady", quantityText: "1 L" },
     source: "barcode_off", fetchedAt: "2026-12-21T02:00:00.000Z",
   });
-  assert.deepEqual(commits, ["barcode-lookup: 1 result(s)"]);
+  assert.deepEqual(commits, ["barcode-lookup: 1 result"]);
   assert.equal(s.found, 1);
   assert.equal(s.written, 1);
   assert.equal(s.committed, true);
@@ -104,7 +104,7 @@ test("HTTP 500 writes nothing for that code, continues, and commits only what wa
   assert.equal(store.has(`lookups/${GTIN2}.result.json`), true);
   assert.equal(s.httpErrors, 1);
   assert.equal(s.notFound, 1);
-  assert.deepEqual(commits, ["barcode-lookup: 1 result(s)"]);
+  assert.deepEqual(commits, ["barcode-lookup: 1 result"]);
 });
 
 test("HTTP 500 alone: nothing written, no commit", async () => {

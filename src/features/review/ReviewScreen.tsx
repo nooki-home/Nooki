@@ -8,7 +8,8 @@ import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/component
 import { AsExtractedPanel, ChecksList, HistoryPanel, RecordedLines, type AuditNote } from "@/components/capture/ReviewScreen";
 import { CaptureResult } from "@/components/capture/CaptureResult";
 import { RetryControl } from "@/components/capture/RetryControl";
-import { linkCls, SAMPLE_READ_ONLY } from "@/components/capture/styles";
+import { linkCls } from "@/components/capture/styles";
+import { showSampleNotice } from "@/components/ui/SampleNotice";
 import { formatDateTime, STATUS_LABEL } from "@/lib/capture";
 import { receiptHref } from "@/lib/view/routes";
 import { parseIsoTimestamp } from "@/core/dates";
@@ -57,12 +58,15 @@ function ReceiptReview({ id }: { id: string }) {
   const created = parseIsoTimestamp(receipt.createdAt) ?? nowMs;
   const overdue = processing && nowMs - created > WATCH_MS;
   const readFailed = Boolean(receipt.latestExtraction && receipt.latestExtraction.status !== "succeeded");
-  const retry = canRetry(receipt, overdue) && !readOnly ? { onRetry: async (opus: boolean) => { await requestRetry(writable(store), receipt, opus); } } : undefined;
+  const retry = canRetry(receipt, overdue)
+    ? { onRetry: async (opus: boolean) => { if (readOnly) return showSampleNotice(); await requestRetry(writable(store), receipt, opus); } }
+    : undefined;
   const editable = receipt.status === "needs_review" || receipt.status === "duplicate";
   // A settled receipt's checks, run again on the copy as recorded (the extraction's own checks predate the review).
   const recorded = !editable && !processing
     ? liveChecks(receipt, draftToCopy(draftFromReceipt(receipt), receipt), {
         receipts: ds.receipts, knownProductIds: new Set(ds.products.map((p) => p.id)), nowMs, notDuplicateOf: notDuplicateOf(receipt),
+        knownRetailerIds: new Set(ds.retailers.map((r) => r.id)),
       }).d15.checks
     : [];
 
@@ -80,7 +84,7 @@ function ReceiptReview({ id }: { id: string }) {
         }
       />
         <Section title={receipt.captureChannel === "manual_entry" ? "Entered by hand" : "What Nooki read"}>
-          <AsExtractedPanel receipt={receipt} original={original} photos={<ReceiptPhotos pages={receipt.pages ?? []} store={store} />} />
+          <AsExtractedPanel receipt={receipt} original={original} storeName={retailerName(receipt.retailerId)} photos={<ReceiptPhotos pages={receipt.pages ?? []} store={store} />} />
         </Section>
 
         <Section title={editable ? "Check and correct" : "Result"} className="mt-12 lg:mt-0">
@@ -103,7 +107,7 @@ function ReceiptReview({ id }: { id: string }) {
                   <Panel>
                     <p className="text-[1rem] font-semibold text-text">Couldn&rsquo;t read this receipt.</p>
                     <p className="mt-1 text-[0.9375rem] text-muted">Read it again, or type the lines in below.</p>
-                    {retry ? <RetryControl onRetry={retry.onRetry} /> : readOnly ? <p className="mt-2 text-[0.875rem] text-muted">{SAMPLE_READ_ONLY}</p> : null}
+                    {retry && <RetryControl onRetry={retry.onRetry} />}
                   </Panel>
                 )}
                 <ReviewEditor key={receipt.id} receipt={receipt} ds={ds} store={store} readOnly={readOnly} />
