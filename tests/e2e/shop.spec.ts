@@ -61,6 +61,6 @@ test("typing finds known products, splits at commas, and shopping mode ticks the
   await expect(page.getByText(/^Bought \(/)).toHaveCount(0);
 
   await page.goto(`groceries/product/?id=${milk.id}`);
-  await page.getByRole("button", { name: "Add Meiji Fresh Milk to the list" }).click();
-  await expect(page.getByRole("link", { name: /is on your list/ })).toBeVisible();
+  await page.getByRole("button", { name: "Add to list: Meiji Fresh Milk" }).click();
+  await expect(page.getByRole("link", { name: /^On your list: Meiji Fresh Milk/ })).toBeVisible();
 });

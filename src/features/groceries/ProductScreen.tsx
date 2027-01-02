@@ -173,7 +173,7 @@ export function ProductScreen({ productId }: { productId: string }) {
                       <span className="block text-[1rem] font-semibold sm:font-normal">{formatDate(l.date)}</span>
                       <span className="block text-[0.9375rem] text-muted sm:text-text">
                         {l.purchase.receiptId ? (
-                          <Link href={receiptHref(l.purchase.receiptId)} className="hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em]">{retailerName(ds, l.purchase.retailerId)}</Link>
+                          <Link href={receiptHref(l.purchase.receiptId)} className="hit-24 text-accent-text underline-offset-[0.2em] hover:underline">{retailerName(ds, l.purchase.retailerId)}</Link>
                         ) : retailerName(ds, l.purchase.retailerId)}
                         <span className="font-num sm:hidden">, {l.line.quantity} {l.line.quantity === 1 ? "pack" : "packs"}</span>
                       </span>

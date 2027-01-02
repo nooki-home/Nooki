@@ -7,7 +7,7 @@ import { loadDataset } from "../../core/load.ts";
 import { upcomingAssetEvents } from "../../core/selectors/selectors.ts";
 import { newId } from "../../core/ids.ts";
 import {
-  assetFromInput, completeReminder, documentKind, memberId, newAppliance, newDocument, newQuote, newShortlist, parseMoney, quoteAudit, storedAsset,
+  assetFromInput, assetInputProblems, completeReminder, documentKind, memberId, newAppliance, newDocument, newQuote, newShortlist, parseMoney, quoteAudit, storedAsset,
   withItem, withoutItem, withReminder, withServiceRecord, withWarranty, boughtAt, OTHER_STORE, type AssetInput,
 } from "./model.ts";
 
@@ -86,4 +86,28 @@ test("Bought at: Other with a typed shop name, freebies, and a receipt saved wit
   assert.equal(back.freebiesReceived, undefined);
   assert.equal(boughtAt(back, (id) => id.toUpperCase()), "COURTS");
   assert.throws(() => assetFromInput({ ...input, retailerId: OTHER_STORE, retailerName: " " }, NOW), /where you bought it/);
+});
+
+test("appliance dates: not bought in the future, not installed before it was bought", () => {
+  // NOW is 21 Dec 2026 in Singapore.
+  assert.deepEqual(assetInputProblems(input, NOW), []);
+  assert.deepEqual(assetInputProblems({ ...input, purchasedOn: "2026-12-21", installedOn: "2026-12-21" }, NOW), []);
+  assert.deepEqual(
+    assetInputProblems({ ...input, purchasedOn: "2026-12-22" }, NOW).map((p) => p.field),
+    ["purchasedOn"],
+  );
+  assert.deepEqual(
+    assetInputProblems({ ...input, purchasedOn: "2026-03-01", installedOn: "2026-02-28" }, NOW),
+    [{ field: "installedOn", message: "The date installed cannot be before the date bought." }],
+  );
+  assert.deepEqual(assetInputProblems({ ...input, installedOn: "2027-01-05" }, NOW).map((p) => p.field), ["installedOn"]);
+  // An install date alone is fine.
+  assert.deepEqual(assetInputProblems({ ...input, purchasedOn: "", installedOn: "2026-02-01" }, NOW), []);
+  assert.throws(() => assetFromInput({ ...input, purchasedOn: "2027-01-01" }, NOW), /future/);
+  assert.throws(() => assetFromInput({ ...input, installedOn: "2026-01-09" }, NOW), /before the date bought/);
+});
+
+test("every missing field is named, in form order", () => {
+  const fields = assetInputProblems({ ...input, brand: " ", modelNumber: "", retailerId: OTHER_STORE, retailerName: "" }, NOW).map((p) => p.field);
+  assert.deepEqual(fields, ["brand", "model", "retailerName"]);
 });

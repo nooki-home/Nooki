@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { useAppData } from "@/components/data/StoreProvider";
 import { syncLine, syncNotices } from "@/components/shell/syncText";
 import { Panel, Section } from "@/components/layout/Screen";
-import { inputClass, primaryButton, secondaryButton, textLink } from "@/components/settings/controls";
+import { inlineLink, inputClass, primaryButton, secondaryButton, textLink } from "@/components/settings/controls";
 import { todaySgt } from "@/core/dates";
 import { formatDate } from "@/lib/format";
 import { checkExpiry, parseRepo, setupRefusal, tokenProblem } from "@/lib/view/settings";
@@ -21,7 +21,7 @@ function TokenSteps() {
       <ol className="mt-2 list-decimal space-y-2 pl-5 text-[0.9375rem] text-text marker:text-muted">
         <li>
           On GitHub, open{" "}
-          <a href={TOKEN_PAGE} target="_blank" rel="noopener noreferrer" className={textLink}>
+          <a href={TOKEN_PAGE} target="_blank" rel="noopener noreferrer" className={inlineLink}>
             new fine-grained personal access token
           </a>{" "}
           (Settings, Developer settings, Personal access tokens, Fine-grained tokens).

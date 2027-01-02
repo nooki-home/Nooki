@@ -17,19 +17,21 @@ function PhoneTab({ item, active }: { item: NavItem; active: boolean }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={clsx(
-        "flex min-h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-full text-[0.6875rem] font-semibold transition-colors",
+        // Icon-only mode (narrow phone or large text) is sized in px so the bar stays about 64px tall.
+        "flex min-h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-full text-[0.6875rem] font-semibold transition-colors @max-[20.5rem]/tabs:min-h-[56px]",
         active ? "text-accent-text" : "text-muted hover:text-text",
       )}
     >
       <span
         className={clsx(
-          "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+          "flex h-7 w-12 items-center justify-center rounded-full transition-colors @max-[20.5rem]/tabs:h-[40px] @max-[20.5rem]/tabs:w-[52px]",
           active && "bg-accent-soft text-accent-text",
         )}
       >
-        <Icon className="size-[1.375rem]" aria-hidden strokeWidth={active ? 2.25 : 1.75} />
+        <Icon className="size-[1.375rem] @max-[20.5rem]/tabs:size-[28px]" aria-hidden strokeWidth={active ? 2.25 : 1.75} />
       </span>
-      {item.label}
+      {/* When five labels no longer fit side by side, the words leave the screen but stay the link's name. */}
+      <span className="max-w-full truncate @max-[20.5rem]/tabs:sr-only">{item.label}</span>
     </Link>
   );
 }
@@ -67,6 +69,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh md:pl-[4.5rem] lg:pl-56">
+      <a
+        href="#main"
+        className="skip-link inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-[0.9375rem] font-semibold text-accent-contrast shadow-[var(--shadow-float)]"
+      >
+        Skip to content
+      </a>
       {/* Desktop rail: the sky enamel band, standing up. */}
       {/* iPad portrait (md) gets a slim icon rail so the page keeps its width; the labels return from lg. */}
       <aside className="fixed inset-y-0 left-0 hidden w-[4.5rem] flex-col bg-rail px-2.5 py-5 text-rail-text md:flex lg:w-56 lg:px-3">
@@ -122,20 +130,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Phone header */}
-      <header className="sticky top-0 z-30 bg-band pt-[env(safe-area-inset-top)] text-text md:hidden">
-        <div className="flex h-14 items-center justify-between px-4">
+      <header className="@container/hdr sticky top-0 z-30 bg-band pt-[env(safe-area-inset-top)] text-text md:hidden">
+        <div className="flex min-h-14 items-center justify-between gap-2 px-4">
           {back ? (
-            <Link href={back.href} className="-ml-2 flex min-h-11 items-center gap-1 pr-3 text-[1.0625rem] font-semibold text-accent-text">
-              <ChevronLeft className="size-6" aria-hidden strokeWidth={2.25} />
-              {back.label}
+            <Link href={back.href} className="-ml-2 flex min-h-11 min-w-0 items-center gap-1 pr-3 text-[1.0625rem] font-semibold text-accent-text">
+              <ChevronLeft className="size-6 shrink-0" aria-hidden strokeWidth={2.25} />
+              <span className="truncate">{back.label}</span>
             </Link>
           ) : (
-            <Link href="/" aria-label="Nooki home" className="flex items-baseline gap-2.5">
+            <Link href="/" aria-label="Nooki home" className="flex min-w-0 items-baseline gap-2.5">
               <Wordmark />
-              <span className="text-[0.8125rem] font-medium text-ink-2">Your Home. Your Intelligence.</span>
+              {/* The tagline steps aside on a narrow phone or with large text, so the icons on the right stay on screen. */}
+              <span className="truncate text-[0.8125rem] font-medium text-ink-2 @max-[22.5rem]/hdr:hidden">Your Home. Your Intelligence.</span>
             </Link>
           )}
-          <div className="-mr-2 flex items-center">
+          <div className="-mr-2 flex shrink-0 items-center">
             <Link
               href="/appliances"
               aria-label="Appliances and home assets"
@@ -165,7 +174,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Phone: the sync line sits under the header and scrolls away with the page. */}
       <SyncStatusLine className="bg-band px-4 md:bg-shelf md:px-8 lg:hidden" />
 
-      <main className="mx-auto w-full max-w-6xl px-4 pb-36 pt-5 md:px-8 md:pb-12 md:pt-8">
+      <main id="main" tabIndex={-1} className="mx-auto w-full outline-none max-w-6xl px-4 pb-36 pt-5 md:px-8 md:pb-12 md:pt-8">
         {/* Keyed so switching sample data on or off starts every screen afresh. */}
         {ready ? <Fragment key={mode === "sample" ? "sample" : "own"}>{children}</Fragment> : <p role="status" className="text-[0.9375rem] text-muted">Opening Nooki…</p>}
       </main>
@@ -173,7 +182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Phone: floating glass tab bar, Capture raised in the middle. */}
       <nav
         aria-label="Primary"
-        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 md:hidden"
+        className="@container/tabs fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 md:hidden"
       >
         <div className="glass-bar grid grid-cols-5 backdrop-blur-[28px] backdrop-saturate-[1.7] items-center rounded-full px-1.5 py-1">
           {PHONE_TABS_LEFT.map((item) => (
@@ -184,9 +193,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href="/capture"
               aria-label="Capture a receipt or barcode"
               aria-current={isActive(pathname, "/capture") ? "page" : undefined}
-              className="capture-btn -mt-7 flex size-[4.25rem] flex-col items-center justify-center rounded-full bg-accent text-accent-contrast transition-transform duration-[var(--dur-micro)] active:scale-95"
+              className="capture-btn -mt-7 flex size-[4.25rem] flex-col items-center justify-center rounded-full bg-accent text-accent-contrast transition-transform duration-[var(--dur-micro)] active:scale-95 @max-[20.5rem]/tabs:-mt-[24px] @max-[20.5rem]/tabs:size-[64px]"
             >
-              <Camera className="size-7" aria-hidden strokeWidth={2} />
+              <Camera className="size-7 @max-[20.5rem]/tabs:size-[28px]" aria-hidden strokeWidth={2} />
               <span className="sr-only">Capture</span>
             </Link>
           </div>

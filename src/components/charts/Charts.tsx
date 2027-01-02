@@ -1,5 +1,6 @@
 "use client";
 
+import { useId, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -14,11 +15,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { monthWords, niceTicks, priceSummary, rowTotal, sgdWhole, spendSummary } from "@/lib/chartText";
 
 /*
- * Chart rules (Almanac): one series argues in magenta, everything else is an
- * ink tint; 1px solid gridlines, few of them; figures in mono; series named
- * in words beside the marks, never by colour alone.
+ * Chart rules (DESIGN.md): one series argues in cobalt, the others are navy
+ * tints or lighter cobalt; 1px gridlines, few of them; series named in words
+ * beside the marks, never by colour alone; every chart has a text equivalent.
  */
 
 const mono = "var(--font-outlier)";
@@ -26,12 +28,11 @@ const axis = { fontSize: 12, fill: "var(--chart-axis)", fontFamily: mono };
 const tooltipStyle = {
   background: "var(--color-sheet)",
   border: "1px solid var(--color-rule)",
-  borderRadius: 0,
+  borderRadius: 10,
   color: "var(--color-ink)",
   fontSize: 13,
   fontFamily: mono,
 };
-const sgd0 = (v: number) => `S$${Math.round(v)}`;
 const sgd2 = (v: number) => `S$${v.toFixed(2)}`;
 
 /* ---------- Spending by category per month ---------- */
@@ -39,46 +40,119 @@ const sgd2 = (v: number) => `S$${v.toFixed(2)}`;
 export type SpendSeries = { key: string; label: string; color: string };
 export type SpendRow = { month: string } & Record<string, number | string>;
 
+/**
+ * Stacked bars, one per month, each group a step of the navy-to-cobalt ramp (every step at least 3:1 on the card),
+ * 2px card-coloured gaps between segments, and the month's total printed over its bar. Screen readers get one
+ * sentence and a table with every amount; the same table opens on screen with "Show as table".
+ */
 export function SpendByMonth({ data, series: all }: { data: SpendRow[]; series: SpendSeries[] }) {
+  const [showTable, setShowTable] = useState(false);
+  const tableId = useId();
   const last = data[data.length - 1];
   // A group with no spending in any month shown has no bar to explain, so it gets no legend row ("Bags & fees S$0").
   const series = all.filter((s) => data.some((row) => Number(row[s.key] ?? 0) > 0));
+  const rows: (SpendRow & { __total: number })[] = data.map((row) => ({ ...row, __total: rowTotal(row, series) }));
+  const topSeries = (row: SpendRow) => series.findLastIndex((s) => Number(row[s.key] ?? 0) > 0);
   return (
-    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-      <div className="h-52 lg:h-60">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 0, left: 0, bottom: 0 }} barCategoryGap="30%">
-            <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <XAxis dataKey="month" tickLine={false} axisLine={false} tick={axis} />
-            <YAxis tickLine={false} axisLine={false} tick={axis} tickFormatter={sgd0} width={52} tickCount={4} />
-            <Tooltip cursor={{ fill: "var(--color-sheet-2)" }} contentStyle={tooltipStyle} formatter={(v) => sgd2(Number(v))} />
-            {series.map((s, i) => (
-              <Bar
-                key={s.key}
-                dataKey={s.key}
-                name={s.label}
-                stackId="spend"
-                fill={s.color}
-                stroke="var(--color-sheet)"
-                strokeWidth={1.5}
-                maxBarSize={24}
-                radius={i === series.length - 1 ? [2, 2, 0, 0] : 0}
-                isAnimationActive={false}
-              />
+    <div>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div role="img" aria-label={spendSummary(data, series)} className="h-56 lg:h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={rows} margin={{ top: 22, right: 0, left: 0, bottom: 0 }} barCategoryGap="28%" accessibilityLayer={false}>
+              <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+              <XAxis dataKey="month" tickLine={false} axisLine={false} tick={axis} />
+              <YAxis tickLine={false} axisLine={false} tick={axis} tickFormatter={sgdWhole} width={56} tickCount={4} />
+              <Tooltip cursor={{ fill: "var(--color-sheet-2)" }} contentStyle={tooltipStyle} formatter={(v) => sgd2(Number(v))} />
+              {series.map((s, si) => (
+                <Bar
+                  key={s.key}
+                  dataKey={s.key}
+                  name={s.label}
+                  stackId="spend"
+                  fill={s.color}
+                  stroke="var(--color-sheet)"
+                  strokeWidth={2}
+                  maxBarSize={28}
+                  isAnimationActive={false}
+                >
+                  {/* The month's total, printed once over the topmost segment that has spending. */}
+                  <LabelList
+                    dataKey="__total"
+                    content={(props) => {
+                      const { x, y, width, index } = props as { x?: number | string; y?: number | string; width?: number | string; index?: number };
+                      const row = index === undefined ? undefined : rows[index];
+                      if (!row || topSeries(row) !== si) return null;
+                      return (
+                        <text
+                          x={Number(x) + Number(width) / 2}
+                          y={Number(y) - 6}
+                          textAnchor="middle"
+                          fontSize={12}
+                          fontWeight={600}
+                          fontFamily={mono}
+                          fill="var(--color-ink)"
+                        >
+                          {sgdWhole(row.__total)}
+                        </text>
+                      );
+                    }}
+                  />
+                </Bar>
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        {/* Direct labels for the latest month, top segment first, so colour is never the only cue. */}
+        <div aria-hidden className="text-[0.8125rem] sm:flex sm:flex-col sm:justify-end sm:pb-7">
+          {last && <p className="mb-1.5 text-muted">{monthWords(String(last.month))}</p>}
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-1">
+            {[...series].reverse().map((s) => (
+              <li key={s.key} className="flex min-w-0 items-center gap-2">
+                <span className="size-3 shrink-0 rounded-[3px]" style={{ background: s.color }} />
+                <span className="min-w-0 text-muted">
+                  {s.label}{" "}
+                  <span className="font-num whitespace-nowrap font-medium text-text">{last ? sgdWhole(Number(last[s.key] ?? 0)) : ""}</span>
+                </span>
+              </li>
             ))}
-          </BarChart>
-        </ResponsiveContainer>
+          </ul>
+        </div>
       </div>
-      {/* Direct labels for the latest month, top segment first, so colour is never the only cue. */}
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[0.8125rem] sm:flex sm:flex-col sm:justify-end sm:pb-7">
-        {[...series].reverse().map((s) => (
-          <li key={s.key} className="flex items-center gap-2">
-            <span aria-hidden className="size-2.5 shrink-0" style={{ background: s.color }} />
-            <span className="text-muted">{s.label}</span>
-            <span className="font-num ml-auto pl-2 text-text">{last ? sgd0(Number(last[s.key] ?? 0)) : ""}</span>
-          </li>
-        ))}
-      </ul>
+      <button
+        type="button"
+        aria-expanded={showTable}
+        aria-controls={tableId}
+        onClick={() => setShowTable((v) => !v)}
+        className="-ml-1 mt-1 inline-flex min-h-11 items-center px-1 text-[0.9375rem] font-medium text-accent-text underline-offset-[0.2em] hover:underline"
+      >
+        {showTable ? "Hide table" : "Show as table"}
+      </button>
+      {/* Always in the page for screen readers; shown on screen when asked for. */}
+      <div id={tableId} className={showTable ? "mt-1 overflow-x-auto" : "sr-only"}>
+        <table className="w-full min-w-[22rem] border-collapse text-left text-[0.875rem]">
+          <caption className="sr-only">Spending by month, by group</caption>
+          <thead>
+            <tr className="border-b border-hairline text-muted">
+              <th scope="col" className="py-1.5 pr-3 font-medium">Month</th>
+              <th scope="col" className="py-1.5 pr-3 text-right font-medium">Total</th>
+              {series.map((s) => (
+                <th key={s.key} scope="col" className="py-1.5 pl-3 text-right font-medium">{s.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-hairline">
+            {rows.map((r) => (
+              <tr key={String(r.month)}>
+                <th scope="row" className="py-1.5 pr-3 font-medium text-text">{monthWords(String(r.month))}</th>
+                <td className="font-num py-1.5 pr-3 text-right font-semibold text-text">{sgd2(r.__total)}</td>
+                {series.map((s) => (
+                  <td key={s.key} className="font-num py-1.5 pl-3 text-right text-text">{sgd2(Number(r[s.key] ?? 0))}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -117,7 +191,7 @@ export function BasketCompare({ data }: { data: BasketRow[] }) {
           </Bar>
         </BarChart>
       </ResponsiveContainer>
-      <span className="sr-only">Lowest basket total starts near {sgd0(min)}</span>
+      <span className="sr-only">Lowest basket total starts near {sgdWhole(min)}</span>
     </div>
   );
 }
@@ -205,12 +279,15 @@ export function PriceWatch({
   per: string;
 }) {
   const lastMarket = [...data].reverse().find((p) => p.market !== undefined);
+  const values = data.flatMap((p) => [p.market, p.high, p.paid]).filter((v): v is number => v !== undefined);
+  const yTicks = niceTicks(Math.min(...values), Math.max(...values));
   return (
     <div className="flex flex-1 flex-col">
       <p className="mb-1 text-[0.8125rem] text-muted">{caption}</p>
-      <div className="h-60 lg:h-72">
+      <div role="img" aria-label={priceSummary(data, per)} className="h-60 lg:h-72">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} margin={{ top: 16, right: 104, left: 0, bottom: 0 }}>
+          {/* The "today" label sits above and left of its dot, so the plot can run to the right edge on a phone. */}
+          <ComposedChart data={data} margin={{ top: 24, right: 12, left: 0, bottom: 0 }} accessibilityLayer={false}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <XAxis
               dataKey="t"
@@ -223,7 +300,16 @@ export function PriceWatch({
               ticks={monthTicks(data)}
               tickFormatter={(t: number) => new Date(t).toLocaleDateString("en-SG", { month: "short", timeZone: "Asia/Singapore" }).replace("Sept", "Sep")}
             />
-            <YAxis tickLine={false} axisLine={false} tick={axis} width={56} domain={["auto", "auto"]} tickCount={4} tickFormatter={sgd2} />
+            <YAxis
+              tickLine={false}
+              axisLine={false}
+              tick={axis}
+              width={56}
+              ticks={yTicks}
+              domain={yTicks.length ? [yTicks[0]!, yTicks[yTicks.length - 1]!] : ["auto", "auto"]}
+              interval={0}
+              tickFormatter={sgd2}
+            />
             <Tooltip
               content={<PriceTip per={per} />}
               cursor={{ stroke: "var(--color-rule)", strokeWidth: 1 }}
@@ -242,7 +328,7 @@ export function PriceWatch({
             <Line
               dataKey="market"
               name="Lowest shelf price"
-              type="monotone"
+              type="linear"
               stroke="var(--chart-peri-2)"
               strokeWidth={2.5}
               strokeLinecap="round"
@@ -271,7 +357,22 @@ export function PriceWatch({
                 fill="var(--chart-peri-2)"
                 stroke="var(--color-sheet)"
                 strokeWidth={2}
-                label={{ value: `today ${sgd2(lastMarket.market)}`, position: "right", fontSize: 12, fill: "var(--color-accent-2)", fontFamily: mono, fontWeight: 600 }}
+                label={({ viewBox }: { viewBox?: { x?: number; y?: number } }) => (
+                  <text
+                    x={(viewBox?.x ?? 0) - 2}
+                    y={(viewBox?.y ?? 0) - 10}
+                    textAnchor="end"
+                    fontSize={12}
+                    fontWeight={600}
+                    fontFamily={mono}
+                    fill="var(--accent-text)"
+                    stroke="var(--color-sheet)"
+                    strokeWidth={4}
+                    paintOrder="stroke"
+                  >
+                    {`today ${sgd2(lastMarket.market!)}`}
+                  </text>
+                )}
               />
             )}
           </ComposedChart>

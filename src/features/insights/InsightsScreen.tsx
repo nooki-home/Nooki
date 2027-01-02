@@ -188,7 +188,8 @@ function Insights() {
               <li key={s.retailerId}>
                 <div className="flex items-baseline justify-between gap-3 text-[0.9375rem]">
                   <span className={clsx("min-w-0", i === 0 && "font-semibold")}>{s.retailerName}</span>
-                  <span className="shrink-0">
+                  {/* Read out by the bar's label below ("S$1,565.93, 52% of spending"), so not read twice run together. */}
+                  <span aria-hidden className="shrink-0">
                     <span className="font-num text-text">{formatSGD(s.spend)}</span>
                     <span className="font-num ml-2 text-muted">{pct(s.share)}</span>
                   </span>

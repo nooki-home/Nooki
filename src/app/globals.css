@@ -37,6 +37,11 @@
   --chart-peri-2: oklch(62% 0.12 255);
   --chart-peri-3: oklch(80% 0.07 252);
   --chart-peri-band: oklch(93% 0.03 252);
+  /* Stacked spending: navy to cobalt to slate, every step at least 3:1 on the card (14.5, 6.7, 4.3, 3.3). */
+  --chart-spend-1: oklch(28% 0.07 264);
+  --chart-spend-2: oklch(47.5% 0.15 260);
+  --chart-spend-3: oklch(58% 0.13 255);
+  --chart-spend-4: oklch(64% 0.05 250);
   --glass-fill: oklch(99.6% 0.002 250 / 0.92);
   --glass-rim: oklch(100% 0 0 / 0.7);
   --glass-edge: oklch(25% 0.05 265 / 0.08);
@@ -109,6 +114,11 @@
     --chart-peri-2: oklch(70% 0.13 255);
     --chart-peri-3: oklch(52% 0.11 258);
     --chart-peri-band: oklch(30% 0.05 258);
+    /* On the dark card: 13.7, 9.3, 6.0, 4.4 to 1. */
+    --chart-spend-1: oklch(92% 0.04 252);
+    --chart-spend-2: oklch(80% 0.1 255);
+    --chart-spend-3: oklch(68% 0.13 257);
+    --chart-spend-4: oklch(60% 0.05 255);
     --glass-fill: oklch(22% 0.03 258 / 0.92);
     --glass-rim: oklch(100% 0 0 / 0.1);
     --glass-edge: oklch(100% 0 0 / 0.07);
@@ -305,4 +315,47 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="r
 select,
 textarea {
   border-color: var(--color-muted);
+}
+/* A field with a problem keeps a red edge (the words under it say what is wrong). */
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--negative);
+}
+
+/* Placeholders use the muted text colour (at least 4.5:1), not a faded body colour. */
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+/* Date fields: focus sits on the day, month and year parts inside the control, which :focus-visible misses in
+   Chromium, so the ring follows plain focus there (it matches every other field's ring). */
+input[type="date"]:focus,
+input[type="time"]:focus,
+input[type="datetime-local"]:focus,
+input[type="month"]:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Skip link: hidden until focused, then a cobalt button at the top left. */
+.skip-link {
+  position: fixed;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 60;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+
+/* iPhone and iPad: follow the system Larger Text setting. Every size here is in rem, so the whole scale follows;
+   the tab bar turns icon-only and the header tagline steps aside when the text grows (container queries). */
+@supports (font: -apple-system-body) {
+  html {
+    font: -apple-system-body;
+    font-family: var(--font-body);
+  }
 }
