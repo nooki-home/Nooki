@@ -27,7 +27,7 @@ import { useShoppingMode } from "./useShoppingMode";
 const btn =
   "inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-hairline text-text hover:bg-surface-2 disabled:opacity-40";
 const plainBtn = "inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40";
-const textBtn = "inline-flex min-h-11 items-center text-[0.875rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] disabled:opacity-40";
+const textBtn = "inline-flex min-h-11 items-center text-[0.875rem] font-medium text-accent-text underline-offset-[0.2em] hover:underline disabled:opacity-40";
 
 export function ShoppingList() {
   const ds = useDataset();

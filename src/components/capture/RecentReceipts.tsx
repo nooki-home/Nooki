@@ -43,7 +43,7 @@ export function RecentReceipts({ receipts }: { receipts: ReceiptSummary[] }) {
           // Every receipt opens: the review when it needs one, otherwise its recorded result.
           return (
             <li key={r.id}>
-              <Link href={receiptHref(r.id)} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-surface-2" aria-label={`${r.storeName}, ${STATUS_LABEL[r.status]}. Open`}>
+              <Link href={receiptHref(r.id)} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-surface-2" aria-label={`${r.storeName}, ${STATUS_LABEL[r.status]}`}>
                 {body}
               </Link>
             </li>
