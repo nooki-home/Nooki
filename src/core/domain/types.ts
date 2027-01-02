@@ -25,7 +25,17 @@ export type IsoDate = string;
 export type MoneySgd = number;
 /** 0..1 */
 export type Probability = number;
-export type CurrencyCode = 'SGD';
+/** SGD everywhere by default; MYR only for Johor Bahru receipts and Jaya Grocer shelf prices (D43). */
+export type CurrencyCode = 'SGD' | 'MYR';
+export type CountryCode = 'SG' | 'MY';
+
+/** The owner's own exchange rate (D43): "S$1 = RM myrPerSgd", typed in Settings. Never a bank or API rate. */
+export interface ExchangeRate {
+  /** Ringgit per Singapore dollar, e.g. 3.3 (at most 4 decimals, 1 to 10). */
+  myrPerSgd: number;
+  /** When the owner last changed it. */
+  setAt: IsoDateTime;
+}
 
 export type ProductDomain = 'grocery' | 'household_supply' | 'appliance';
 export type BaseUnit = 'g' | 'ml' | 'unit';
@@ -99,6 +109,8 @@ export interface Household {
   gstRate: number; // 0.09
   membershipPrograms: string[];
   createdAt: IsoDateTime;
+  /** S$1 = RM x, set by the owner; absent until they set it (ringgit amounts then go to review). */
+  exchangeRate?: ExchangeRate;
 }
 
 /** All members have equal rights (D16) – deliberately no role field. */
@@ -134,6 +146,10 @@ export interface Retailer {
   sellsGrocery: boolean;
   sellsAppliance: boolean;
   logoUrl?: string;
+  /** Where the shop is: SG (Singapore) or MY (Johor Bahru, D43). */
+  country: CountryCode;
+  /** The currency its receipts and shelf prices are in. */
+  currency: CurrencyCode;
 }
 
 export interface Category {
@@ -221,7 +237,9 @@ export interface StoredDocument {
 export type ReceiptStatus = 'processing' | 'needs_review' | 'auto_approved' | 'approved' | 'rejected' | 'duplicate';
 export type GstMode = 'inclusive' | 'exclusive' | 'absent';
 
-export type ApprovalRuleId = 'R1_total_reconciles' | 'R2_retailer_and_date' | 'R3_not_duplicate' | 'R4_all_lines_matched';
+export type ApprovalRuleId = 'R1_total_reconciles' | 'R2_retailer_and_date' | 'R3_not_duplicate' | 'R4_all_lines_matched'
+  /** D43: ringgit receipts only. The store's currency is known and the owner's exchange rate is set. */
+  | 'R5_currency';
 
 export interface ApprovalCheck {
   rule: ApprovalRuleId;
@@ -346,6 +364,8 @@ export interface Receipt {
   status: ReceiptStatus;
   retailerId?: Id;
   retailerNameRaw?: string;
+  /** Currency the receipt is printed in (D43); absent means SGD. Amounts on the receipt are in this currency. */
+  currency?: CurrencyCode;
   storeLabel?: string;
   purchasedAt?: IsoDateTime;
   receiptNumber?: string;
@@ -374,7 +394,16 @@ export interface Receipt {
 
 // Extraction schema v1 (architecture §5.1.1), camelCase as returned by the provider.
 export interface ExtractedReceiptV1 {
-  retailer: { name: string | null; branch: string | null; uen: string | null; confidence: Probability };
+  retailer: {
+    name: string | null;
+    branch: string | null;
+    uen: string | null;
+    /** Schema 1.1 (D43): printed address and phone, as printed. */
+    address?: string | null;
+    /** Schema 1.1: the country the receipt shows (address, currency, tax). */
+    country?: CountryCode | null;
+    confidence: Probability;
+  };
   transaction: { date: string | null; time: string | null; receiptNumber: string | null; confidence: Probability };
   lines: Array<{
     lineNo: number;
@@ -396,6 +425,10 @@ export interface ExtractedReceiptV1 {
     gstAmount: number | null;
     gstRate: number | null;
     total: number | null;
+    /** Schema 1.1: currency printed (RM -> MYR, S$ -> SGD). */
+    currency?: CurrencyCode | null;
+    /** Schema 1.1: the tax's own label, e.g. "GST", "SST", "Service tax". */
+    taxLabel?: string | null;
     confidence: Probability;
   };
   tenders: Array<{ method: string; amount: number }>;
@@ -433,6 +466,22 @@ export interface Purchase {
   approvedByMemberId?: Id;
   lines: PurchaseLine[];
   createdAt: IsoDateTime;
+  /**
+   * D43: the receipt was in ringgit. Every amount above is in S$, converted at the owner's rate when it was saved;
+   * this keeps what was printed and the rate used, so a later rate change never rewrites the purchase.
+   */
+  original?: PurchaseOriginal;
+}
+
+export interface PurchaseOriginal {
+  currency: 'MYR';
+  /** The rate used: S$1 = RM myrPerSgd. */
+  myrPerSgd: number;
+  subtotal: number;
+  adjustmentsTotal: number;
+  gstAmount: number;
+  total: number;
+  lines: Array<{ lineNo: number; lineTotalPaid: number; allocatedAdjustment: number }>;
 }
 
 export interface PurchaseLine {

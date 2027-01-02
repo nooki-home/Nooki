@@ -46,7 +46,7 @@ import type {
 } from "./domain/types.ts";
 import { ulidTimeMs, parseId } from "./ids.ts";
 import { toSgtIso, todaySgt } from "./dates.ts";
-import { RETAILERS } from "./reference/retailers.ts";
+import { RETAILERS, retailerById } from "./reference/retailers.ts";
 import { deriveReceiptStatus } from "./receipts/status.ts";
 import { parseRecordFile } from "./schema/file.ts";
 import type { FileFailureCode } from "./schema/file.ts";
@@ -201,6 +201,9 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
   const promotionById = new Map(promotions.map((p) => [p.id, p]));
   const applianceExtras: Record<Id, ApplianceOfferExtras> = {};
   const observations: PriceObservation[] = [];
+  // D43: ringgit shelf prices (Jaya Grocer) are kept apart, so every S$ rule (Buy now, usual price, alerts, charts,
+  // Where to shop) reads S$ prices only; the product page shows these on their own "In JB" line.
+  const myrObservations: PriceObservation[] = [];
   // G2 M7: an observation id is unique across all price files; a repeat is reported and the first (by path) kept.
   const observationIds = new Set<string>();
   for (const r of of<{ observations: Array<Json> }>("prices.month")) {
@@ -214,7 +217,7 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
       void _run;
       if (extras !== undefined) applianceExtras[o.id as string] = extras;
       const promotion = promotionId !== undefined ? promotionById.get(promotionId) : undefined;
-      observations.push(compact({ ...rest, promotion }) as unknown as PriceObservation);
+      (rest.currency === "MYR" ? myrObservations : observations).push(compact({ ...rest, promotion }) as unknown as PriceObservation);
     }
   }
   for (const r of of<Json & { extras?: ApplianceOfferExtras }>("quote")) {
@@ -223,6 +226,7 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
     if (extras !== undefined) applianceExtras[(obs as { id: string }).id] = extras;
   }
   observations.sort(byId);
+  myrObservations.sort(byId);
 
   const applianceIds = new Set(appliances.map((a) => a.id));
   const listingById = new Map(retailerListings.map((l) => [l.id, l]));
@@ -334,9 +338,13 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
     const purchase = purchaseId !== undefined ? purchaseById.get(purchaseId) : undefined;
     const approvedAt = status === "approved" ? rev?.decision?.at : status === "auto_approved" ? purchase?.createdAt : undefined;
     const run = latestExt?.run;
+    // D43: a receipt is in its store's currency (the store the reviewer chose wins); unknown store: what was read.
+    const store = typeof header.retailerId === "string" ? retailerById(header.retailerId) : undefined;
+    const currency = store ? store.currency : prop.currency === "MYR" ? "MYR" : "SGD";
     return compact({
       id,
       householdId: HOUSEHOLD_ID,
+      currency: currency === "MYR" ? "MYR" : undefined,
       captureChannel: g.capture?.captureChannel ?? "manual_entry",
       status: status as ReceiptStatus,
       retailerId: header.retailerId as string | undefined,
@@ -424,6 +432,7 @@ export function loadDataset(files: ReadonlyMap<string, string>, opts: LoadOption
     notifications,
     audit,
     config: opts.config ?? DEFAULT_CONFIG,
+    ...(myrObservations.length ? { myrObservations } : {}),
     ...(shoppingItems.length ? { shoppingItems } : {}),
     ...(barcodeLookups.length ? { barcodeLookups } : {}),
   };

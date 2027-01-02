@@ -12,7 +12,7 @@ Vocabulary: `src/domain/types.ts` stays the core model. This file says how those
 | C3 | Canonical serialisation: keys sorted, 2-space indent, `\n` at end. Same record = same bytes = same git blob SHA on every device and in Actions. |
 | C4 | **Single writer per file.** Every path below is owned by exactly one writer: `app` (a device) or one named Action. A second writer is allowed only on the "create-once, then app-owned" pattern (§3). |
 | C5 | Records are never removed from the tree in v1. Delete = tombstone (§2.3). Git history is the undo and the backup. |
-| C6 | Money is SGD with 2 decimals in JSON (`12.35`); all sums are done in integer cents in `src/core/money.ts`. Dates `YYYY-MM-DD`, timestamps ISO 8601 with `+08:00` offset (Singapore) or `Z`; they must be real calendar dates and times (no 02-30, no T24:00). |
+| C6 | Money is SGD with 2 decimals in JSON (`12.35`), except where a record says `currency: "MYR"` (D43: a Johor Bahru receipt's extraction and review, and Jaya Grocer shelf prices, are in ringgit; a purchase is always in S$ and keeps the ringgit in `original`); all sums are done in integer cents in `src/core/money.ts`. Dates `YYYY-MM-DD`, timestamps ISO 8601 with `+08:00` offset (Singapore) or `Z`; they must be real calendar dates and times (no 02-30, no T24:00). |
 | C7 | No secrets in any file. The GitHub token, the Claude OAuth token and the Telegram bot token never appear in this repo (the last two are Actions secrets of this repo). |
 | C8 | Unknown fields and unknown collections are kept and written back (a newer app version must not be damaged by an older device). |
 
@@ -120,6 +120,8 @@ Types reference `src/domain/types.ts` (`D.` below). `Stored<T>` = `Envelope<kind
 
 ```ts
 type ProfileFile   = Stored<'settings.profile', D.Household>;              // membershipPrograms drive member-price rules
+// D43: optional exchangeRate { myrPerSgd: number (1 to 10, at most 4 decimals), setAt: ISO } = "S$1 = RM x",
+// typed by the owner in Settings. Used for ringgit receipts (converted when saved) and the "In JB" price line.
 type AlertsFile    = Stored<'settings.alerts', {
   telegramEnabled: boolean;           // chat id + token are Actions secrets, not here
   quietStart: string; quietEnd: string;   // 'HH:MM' SGT; defaults '22:00' and '08:00'
@@ -146,7 +148,7 @@ Alert settings, as the alerts job applies them. A missing rule means the alert i
 
 Rule: the scraper refuses a store whose `enabled` is true but `termsReviewedAt` is empty (D11).
 
-Initial `settings/scrapers.json` (D34): `fairprice` enabled (terms approved), `redmart` enabled (terms approved; Lazada pages), `sheng-siong` enabled as a polite single-request adapter that records `blocked_by_site` when it gets a bot challenge, `cold-storage` and `giant` disabled (`termsNotes: "origin TLS certificate expired on 2026-12-20; retest"`). Each store has its own switch.
+Initial `settings/scrapers.json` (D34, D43): `fairprice` enabled (terms approved), `redmart` enabled (terms approved; Lazada pages), `sheng-siong` enabled as a polite single-request adapter that records `blocked_by_site` when it gets a bot challenge, `cold-storage` enabled (D43: site fixed, terms reviewed 2 Jan 2027), `giant` disabled (`termsNotes: "Online shop giantonline.com.sg unreachable on 2 Jan 2027; retest with probe"`), `jaya-grocer` enabled (D43; `termsNotes` starts "Prices from Jaya's online store (KL); JB branches may differ."). Each store has its own switch. A file saved before D43 has no `jaya-grocer` entry: Settings shows it from the defaults and writes it the first time it is switched; the scraper treats a store missing from the file as off. Lotus's, AEON and Giant JB have no entry and no adapter (receipts only).
 
 ### 4.2 Catalogue
 
@@ -185,11 +187,14 @@ type RetryFile = Stored<'receipt.retry', { receiptId: Id; n: number; model?: 'so
 
 // receipts/YYYY-MM/<rc>/extraction-<n>.json  (receipt-reader, immutable)
 type ExtractionFile = Stored<'receipt.extraction', {
-  run: D.ExtractionRun;                 // provider 'claude-code-action', model alias, promptVersion 'r1', schemaVersion '1'
-  extracted?: D.ExtractedReceiptV1;     // absent when run.status != 'succeeded'
+  run: D.ExtractionRun;                 // provider 'claude-code-action', model alias, promptVersion 'r2', schemaVersion '1.1'
+                                        // (files written before D43 say 'r1' / '1' and stay valid)
+  extracted?: D.ExtractedReceiptV1;     // absent when run.status != 'succeeded'; schema 1.1 adds optional
+                                        // retailer.address, retailer.country, totals.currency, totals.taxLabel
   extractedLines: D.ExtractedLine[];
   proposed: {                           // deterministic output of src/core/receipts
     retailerId?: Id; storeLabel?: string; purchasedAt?: string; receiptNumber?: string;
+    currency?: 'MYR';                   // D43: present for a ringgit receipt; every amount in proposed is then RM
     printedTotal?: number; gstMode?: D.GstMode; gstAmount?: number; roundingAdjustment: number;
     reviewLines: D.ReviewLine[]; adjustments: D.ReceiptAdjustment[];
     reconciliation: D.Reconciliation; approvalChecks: D.ApprovalCheck[];
@@ -230,6 +235,8 @@ Derived `ReceiptStatus` (`src/core/load.ts`, pure, tested):
 | latest extraction exists (needs_review or failed) | `needs_review` (failed shows "Couldn't read, enter by hand or retry") |
 | capture only, or a retry newer than the latest extraction | `processing` |
 
+Currency (D43): a receipt is in its store's currency (`Receipt.currency`, derived by the loader from the store in the header, else `proposed.currency`; absent = SGD). Extraction and review amounts stay in that currency. Approval check `R5_currency` is added only for a ringgit receipt (needs the owner's rate) or one whose printed evidence contradicts its store's country; `verifyAutoApproval` requires every present check to pass and R5 on every ringgit receipt. A ringgit receipt uses its own printed tax line (SST), not the Singapore 9% GST checks (D36 does not apply).
+
 Manual entry: app writes `capture.json` with `captureChannel: 'manual_entry'`, `pages: []` and goes straight to `review.json`; the reader skips captures with no pages.
 
 ### 4.4 Purchases (paid prices)
@@ -238,6 +245,8 @@ Manual entry: app writes `capture.json` with `captureChannel: 'manual_entry'`, `
 type PurchaseFile = Stored<'purchase', D.Purchase>;   // lines[] embedded, priceKind 'paid' on every line
 ```
 Created only from an approved or auto-approved receipt, or a manual purchase (`source: 'manual'`). Month = creation month.
+
+D43: every amount field is in S$. A purchase from a ringgit receipt converts each amount at the owner's rate when it is saved (the line parts are converted so they still add up exactly to the converted total) and keeps `original: { currency: 'MYR', myrPerSgd, subtotal, adjustmentsTotal, gstAmount, total, lines: [{ lineNo, lineTotalPaid, allocatedAdjustment }] }` with the printed ringgit amounts and the rate used; `original.lines` must be the purchase's lines in order. A later change of rate never changes a saved purchase.
 
 ### 4.5 Manual quotes (market prices the owner types or photographs)
 
@@ -256,7 +265,7 @@ type PriceMonthFile = Stored<'prices.month', {
 }>;
 type PromotionMonthFile = Stored<'promotions.month', { retailerId: Id; month: string; promotions: D.Promotion[] }>;
 ```
-At most one observation per listing per SGT day (the scraper replaces that day's entry if it re-runs). Every observation has `sourceUrl` (https, retailer domain), `observedAt`, `sourceAdapter`, `validationStatus`.
+At most one observation per listing per SGT day (the scraper replaces that day's entry if it re-runs). Every observation has `sourceUrl` (https, retailer domain), `observedAt`, `sourceAdapter`, `validationStatus`. `currency` is the store's own (D43): `MYR` for `jaya-grocer` (shelf and effective price in ringgit), `SGD` for every other store; a file whose observation has another currency fails validation. Manual quotes (§4.5) stay `SGD`. The loader puts ringgit observations in `Dataset.myrObservations`, never in `observations`, so no S$ rule reads them. A page may give several promotions (Cold Storage: a price cut and a multi-buy note): each is stored; the observation links the price cut if there is one (it sets `effectivePrice`), else the first.
 
 Example:
 ```json

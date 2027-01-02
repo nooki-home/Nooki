@@ -47,6 +47,7 @@ const STORE_LABEL: Record<string, string> = {
   'cold-storage': 'Cold Storage Junction 8',
   giant: 'Giant Ang Mo Kio Hub',
   redmart: 'RedMart (delivery)',
+  lotuss: "Lotus's Mount Austin, Johor Bahru",
 };
 const RETAILER_RAW: Record<string, string> = {
   fairprice: 'NTUC FairPrice Co-operative Ltd',
@@ -54,6 +55,7 @@ const RETAILER_RAW: Record<string, string> = {
   'cold-storage': 'Cold Storage Singapore (1983) Pte Ltd',
   giant: 'Giant Hypermarket',
   redmart: 'RedMart Limited (Lazada)',
+  lotuss: "LOTUS'S STORES (MALAYSIA) SDN BHD",
 };
 
 const memberIds = members.map((m) => m.userId);
@@ -552,6 +554,33 @@ export const purchases: Purchase[] = [];
     lines.push(mk('SS HB ROLLED OATS 1KG', 'SS house brand rolled oats 1 kg', 285, 'oats'), mk('GOLDEN BOY CASHEW 200G', 'Golden Boy roasted cashew 200 g', 690));
     const core = buildCore(slug, date, 'in_store', lines, 'special-2');
     const { receipt } = assemble({ seq: seq++, date, time: '19:05:00', slug, channel: 'in_store', core, mode: 'unmatched' });
+    receipts.push(receipt);
+  }
+  // D43 needs_review #3: a Johor Bahru receipt in ringgit (Lotus's, Sat 14 Nov), RM45.60. The amounts stay in RM; the
+  // owner's rate (S$1 = RM 3.30) converts them to S$ when it is approved. One line is not matched yet.
+  {
+    const date = '2026-11-14';
+    const slug = 'lotuss';
+    const rm = (key: string | undefined, raw: string, desc: string, sen: number, unmatched = false): CoreLine => ({
+      kind: 'product', def: key ? defByKey(key) : undefined, description: desc, rawText: raw, qty: 1, quantityUnit: 'each', unitCents: sen, amountCents: sen, discountCents: 0, unmatched,
+    });
+    const lines: CoreLine[] = [
+      rm('eggs', 'LTS GRADE A EGGS 10S', 'Grade A eggs 10s', 1120),
+      rm('gardenia-original', 'GARDENIA ORIGINAL 400G', 'Gardenia Original Classic 400 g', 450),
+      rm(undefined, 'MILO ACTIV-GO 1KG', 'Milo Activ-Go 1 kg', 2990, true),
+    ];
+    const subtotal = lines.reduce((s, l) => s + net(l), 0);
+    const core: Core = { lines, voucherCents: 0, roundingCents: 0, subtotalCents: subtotal, totalCents: subtotal, gstCents: 0 };
+    const { receipt } = assemble({ seq: seq++, date, time: '11:48:00', slug, channel: 'in_store', core, mode: 'unmatched' });
+    receipt.currency = 'MYR';
+    receipt.gstMode = 'absent';
+    receipt.gstAmount = undefined;
+    receipt.receiptNumber = 'LT0145560';
+    if (receipt.reconciliation) receipt.reconciliation = { ...receipt.reconciliation, gstPlausible: undefined };
+    receipt.approvalChecks = [
+      ...(receipt.approvalChecks ?? []).map((c) => (c.rule === 'R4_all_lines_matched' ? { ...c, detail: '1 product lines have no matched product' } : c)),
+      { rule: 'R5_currency', passed: true },
+    ];
     receipts.push(receipt);
   }
   // duplicate: Telegram re-forward of the latest approved receipt

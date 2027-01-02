@@ -12,6 +12,8 @@ import { linkCls } from "@/components/capture/styles";
 import { showSampleNotice } from "@/components/ui/SampleNotice";
 import { formatDateTime, STATUS_LABEL } from "@/lib/capture";
 import { receiptHref } from "@/lib/view/routes";
+import { myrWithSgd, ownerRate } from "@/lib/view/jb";
+import { formatSGD } from "@/lib/format";
 import { parseIsoTimestamp } from "@/core/dates";
 import { canRetry, resultFolder, WATCH_MS } from "@/features/capture/records";
 import { requestRetry, writable } from "@/features/capture/actions";
@@ -62,11 +64,14 @@ function ReceiptReview({ id }: { id: string }) {
     ? { onRetry: async (opus: boolean) => { if (readOnly) return showSampleNotice(); await requestRetry(writable(store), receipt, opus); } }
     : undefined;
   const editable = receipt.status === "needs_review" || receipt.status === "duplicate";
+  // D43: a ringgit receipt's purchase keeps the rate it was saved at.
+  const purchase = receipt.purchaseId ? ds.purchases.find((p) => p.id === receipt.purchaseId) : undefined;
+  const savedAt = purchase?.original;
   // A settled receipt's checks, run again on the copy as recorded (the extraction's own checks predate the review).
   const recorded = !editable && !processing
     ? liveChecks(receipt, draftToCopy(draftFromReceipt(receipt), receipt), {
         receipts: ds.receipts, knownProductIds: new Set(ds.products.map((p) => p.id)), nowMs, notDuplicateOf: notDuplicateOf(receipt),
-        knownRetailerIds: new Set(ds.retailers.map((r) => r.id)),
+        knownRetailerIds: new Set(ds.retailers.map((r) => r.id)), myrPerSgd: savedAt?.myrPerSgd ?? ownerRate(ds),
       }).d15.checks
     : [];
 
@@ -119,6 +124,13 @@ function ReceiptReview({ id }: { id: string }) {
                   note={`This receipt is ${STATUS_LABEL[receipt.status].toLowerCase()}, so it is shown as recorded and cannot be edited here. The checks are run again on the recorded lines.`}
                 />
                 <RecordedLines receipt={receipt} productLabel={labelOf} />
+                {savedAt && purchase && (
+                  <Panel>
+                    <p className="text-[0.9375rem] text-text" data-testid="saved-in-sgd">
+                      Paid {myrWithSgd(savedAt.total, savedAt.myrPerSgd)}. Saved as {formatSGD(purchase.total)} at the rate set then.
+                    </p>
+                  </Panel>
+                )}
               </>
             )}
             <HistoryPanel history={history} />

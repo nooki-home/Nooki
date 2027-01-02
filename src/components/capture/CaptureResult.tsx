@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Copy, Loader2, HardDrive } from "lucide-react";
 import { Panel } from "@/components/layout/Screen";
-import { formatDate, formatSGD } from "@/lib/format";
+import { formatDate, formatMoneyIn } from "@/lib/format";
 import type { ReceiptStatus } from "@/core/domain/types";
 import { RetryControl } from "./RetryControl";
 import { linkCls, primaryBtn, textBtn } from "./styles";
@@ -13,6 +13,8 @@ export interface CaptureResultProps {
   storeName?: string;
   when?: string;
   total?: number;
+  /** D43: the currency `total` is in (absent: S$). */
+  currency?: "SGD" | "MYR";
   itemCount: number;
   problems: string[];
   href: string;
@@ -28,7 +30,7 @@ export interface CaptureResultProps {
 }
 
 export function CaptureResult(p: CaptureResultProps) {
-  const meta = [p.storeName, p.when ? formatDate(p.when) : null, p.total !== undefined ? formatSGD(p.total) : null].filter(Boolean).join(", ");
+  const meta = [p.storeName, p.when ? formatDate(p.when) : null, p.total !== undefined ? formatMoneyIn(p.currency, p.total) : null].filter(Boolean).join(", ");
   let icon = <Loader2 aria-hidden className="mt-0.5 size-5 shrink-0 animate-spin text-accent-text motion-reduce:animate-none" />;
   let body: React.ReactNode;
   if (p.status === "processing" && !p.connected) {

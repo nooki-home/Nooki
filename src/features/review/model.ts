@@ -20,7 +20,9 @@ import type {
 } from "../../core/domain/types.ts";
 import { parseIsoTimestamp, isIsoDate, toSgtIso } from "../../core/dates.ts";
 import { centsToNumber, isWithinMoneyLimit, numberToCents, parseCents, type Cents } from "../../core/money.ts";
-import { evaluateD15, type D15Result } from "../../core/receipts/approve.ts";
+import { evaluateD15, SET_RATE_WORDS, type D15Result } from "../../core/receipts/approve.ts";
+import { isValidRate } from "../../core/fx.ts";
+import { retailerById } from "../../core/reference/retailers.ts";
 import { recheckDuplicate } from "../../core/receipts/dedupe.ts";
 import { buildPurchase } from "../../core/receipts/purchase.ts";
 import { qtyTimesUnitPriceCents, reconcileReview } from "../../core/receipts/reconcile.ts";
@@ -295,18 +297,33 @@ export interface LiveChecks {
   d15: D15Result;
 }
 
+/**
+ * D43: the currency a receipt's amounts are in: the chosen store's (ringgit for a Johor Bahru store), else what the
+ * receipt was read as. Every amount on the review screen is in it; the purchase is saved in S$.
+ */
+export function receiptCurrency(receipt: Pick<Receipt, "currency">, retailerId: string | undefined): "SGD" | "MYR" {
+  const store = retailerId ? retailerById(retailerId) : undefined;
+  return store ? store.currency : receipt.currency === "MYR" ? "MYR" : "SGD";
+}
+
 export function liveChecks(
   receipt: Receipt,
   copy: Copy,
-  ctx: { receipts: readonly Receipt[]; knownProductIds: ReadonlySet<string>; nowMs: number; notDuplicateOf?: string; knownRetailerIds?: ReadonlySet<string> },
+  ctx: {
+    receipts: readonly Receipt[]; knownProductIds: ReadonlySet<string>; nowMs: number; notDuplicateOf?: string; knownRetailerIds?: ReadonlySet<string>;
+    /** D43: the owner's rate, S$1 = RM x, when set. */
+    myrPerSgd?: number;
+  },
 ): LiveChecks {
   const h = copy.header;
-  const reconciliation = reconcileReview({ printedTotal: h.printedTotal, gstMode: h.gstMode, gstAmount: h.gstAmount }, copy.reviewLines, copy.adjustments);
+  const currency = receiptCurrency(receipt, h.retailerId);
+  const reconciliation = reconcileReview({ printedTotal: h.printedTotal, gstMode: h.gstMode, gstAmount: h.gstAmount }, copy.reviewLines, copy.adjustments, currency);
   const candidate = dedupeRecordOf({ ...receipt, retailerId: h.retailerId, receiptNumber: h.receiptNumber, purchasedAt: h.purchasedAt, printedTotal: h.printedTotal });
   const duplicate = recheckDuplicate(candidate, ctx.receipts.filter((r) => r.id !== receipt.id).map(dedupeRecordOf));
   const duplicateOverridden = duplicate.isDuplicate && ctx.notDuplicateOf !== undefined && duplicate.duplicateOfReceiptId === ctx.notDuplicateOf;
   const d15 = evaluateD15({
     reconciliation,
+    currency: { currency, rateSet: ctx.myrPerSgd !== undefined && isValidRate(ctx.myrPerSgd) },
     retailerId: h.retailerId,
     // The stores this dataset knows (the store picker offers exactly these), so a store picked there counts.
     knownRetailerIds: ctx.knownRetailerIds,
@@ -422,6 +439,7 @@ const RULE_WORDS: Record<string, string> = {
   R2_retailer_and_date: "R2 store and date",
   R3_not_duplicate: "R3 duplicate",
   R4_all_lines_matched: "R4 products",
+  R5_currency: "R5 currency",
 };
 
 /** Header fields and working-copy parts the reviewer changed, for the audit entry. */
@@ -455,6 +473,8 @@ export interface ApprovalInput {
   /** Write timestamp (ISO). */
   at: string;
   actorMemberId?: string;
+  /** D43: the owner's rate, S$1 = RM x; a ringgit receipt cannot be saved without it. */
+  myrPerSgd?: number;
 }
 
 /** Map an approved working copy to the records written together: aliases, purchase, audit, then review.json. */
@@ -465,6 +485,9 @@ export function planApproval(i: ApprovalInput): ApprovalPlan {
   const purchasedAt = copy.header.purchasedAt;
   if (!retailerId || !purchasedAt) return { ok: false, message: "Choose the store and the date before approving: a purchase needs both." };
   if (copy.reviewLines.length === 0) return { ok: false, message: "Add at least one line before approving." };
+  // D43: ringgit is converted to S$ when the purchase is saved, so a rate is needed; this cannot be approved anyway.
+  const myr = receiptCurrency(receipt, retailerId) === "MYR";
+  if (myr && !(i.myrPerSgd !== undefined && isValidRate(i.myrPerSgd))) return { ok: false, message: `${SET_RATE_WORDS}.` };
   const failed = checks.d15.checks.filter((c) => !c.passed);
   if (failed.length && !i.acknowledged) {
     return { ok: false, needsAcknowledgement: true, message: "Some checks did not pass. Tick the box to approve anyway, or correct the receipt." };
@@ -488,6 +511,7 @@ export function planApproval(i: ApprovalInput): ApprovalPlan {
       approvedByMemberId: i.actorMemberId,
       createdAt: i.at,
       packSizeOf: (id) => packs.get(id),
+      ...(myr && { fromMyr: { myrPerSgd: i.myrPerSgd as number } }),
     });
   } catch (e) {
     return { ok: false, message: `This receipt cannot become a purchase: ${e instanceof Error ? e.message : "invalid lines"}.` };

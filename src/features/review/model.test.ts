@@ -338,3 +338,34 @@ test("matching a line also matches unmatched lines with the same text, and nothi
   const out = matchLines([line(1, "Eggs"), line(2, "EGGS"), line(3, "Milk"), line(4, "Eggs", "other")], 1, "eggs");
   assert.deepEqual(out.map((l) => l.productId), ["eggs", "eggs", undefined, "other"]);
 });
+
+describe("D43: a Johor Bahru receipt in ringgit", () => {
+  const jb = (): Receipt => ({ ...receiptFrom(), retailerId: "lotuss", currency: "MYR", gstMode: "absent", gstAmount: undefined });
+  const plan = (r: Receipt, rate?: number) => {
+    const copy = draftToCopy(draftFromReceipt(r), r);
+    const checks = liveChecks(r, copy, { ...ctxFor([r]), myrPerSgd: rate });
+    return { checks, plan: planApproval({ receipt: r, copy, checks, acknowledged: true, products: PRODUCTS, aliases: [], at: AT, myrPerSgd: rate, ids: { purchaseId: PU, auditId: AU, newAliasId: () => AL } }) };
+  };
+
+  test("no rate: R5 fails and the receipt cannot be approved, not even anyway", () => {
+    const { checks, plan: p } = plan(jb());
+    assert.equal(checks.d15.checks.find((c) => c.rule === "R5_currency")?.passed, false);
+    assert.ok(!p.ok && /Set S\$1 = RM in Settings/.test(p.message));
+  });
+
+  test("with the rate: every amount saved in S$, the ringgit and the rate kept", () => {
+    const { checks, plan: p } = plan(jb(), 3.3);
+    assert.equal(checks.d15.checks.find((c) => c.rule === "R5_currency")?.passed, true);
+    assert.ok(p.ok);
+    if (!p.ok) return;
+    assert.equal(p.purchase.original?.total, 10.65);
+    assert.equal(p.purchase.total, 3.23); // RM10.65 / 3.30 = 3.227…
+    valid("purchase", PU, p.purchase);
+  });
+
+  test("an S$ receipt has no R5 row and no original", () => {
+    const { checks, plan: p } = plan(receiptFrom(), 3.3);
+    assert.equal(checks.d15.checks.some((c) => c.rule === "R5_currency"), false);
+    assert.ok(p.ok && p.purchase.original === undefined);
+  });
+});

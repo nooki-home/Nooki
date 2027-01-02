@@ -3,6 +3,8 @@
 
 import { z } from "zod";
 import { parseIsoTimestamp, sgtMonthKey } from "../dates.ts";
+import { isValidRate } from "../fx.ts";
+import { currencyOfRetailer } from "../reference/retailers.ts";
 import { monthKeyFromId } from "../ids.ts";
 import { defineKind, fail } from "./envelope.ts";
 import {
@@ -14,7 +16,7 @@ import {
 import {
   applianceOfferExtras, approvalCheck, barcodeEntry, captureChannel, deliveryStatus, fieldConfidence,
   gstMode, identification, identificationSource, lineDiscount, lineKind, matchType, notificationEventType,
-  observationShape, packSize, promotion, quantityUnit, receiptAdjustment, receiptAdjustmentKind, reconciliation,
+  countryCode, currencyCode, observationShape, packSize, promotion, quantityUnit, receiptAdjustment, receiptAdjustmentKind, reconciliation,
   reviewLine, scrapeRun, unitPrice, checkReceiptLines,
 } from "./shapes.ts";
 
@@ -22,6 +24,12 @@ const SINGLETON = (name: string) => z.literal(name);
 const MAX_PDF_BYTES = 2 * 1024 * 1024;
 
 // ---- 4.1 Settings and me ----
+
+/** D43: the owner's own rate, S$1 = RM myrPerSgd: positive, at most 4 decimals, 1 to 10. */
+export const exchangeRate = z.strictObject({
+  myrPerSgd: z.number().refine(isValidRate, { message: "exchange rate must be 1 to 10 with at most 4 decimals" }),
+  setAt: isoDateTime,
+});
 
 const household = z.strictObject({
   id: householdId,
@@ -31,6 +39,7 @@ const household = z.strictObject({
   gstRate: z.number().min(0).max(1),
   membershipPrograms: arr(nonEmptyStr(), 50),
   createdAt: isoDateTime,
+  exchangeRate: exchangeRate.optional(),
 });
 
 /** Running out looks ahead a few days at most; a longer lead would alert for most of a buying cycle. */
@@ -324,6 +333,9 @@ export const extractedReceiptV1 = z.strictObject({
     name: nullable(str()),
     branch: nullable(str()),
     uen: nullable(str(40)),
+    // Schema 1.1 (D43). Optional so extraction files written before it stay valid; the prompt asks for them.
+    address: nullable(str(EXTRACTED.rawText)).optional(),
+    country: nullable(countryCode).optional(),
     confidence: probability,
   }),
   transaction: z.strictObject({
@@ -355,6 +367,8 @@ export const extractedReceiptV1 = z.strictObject({
     gstAmount: nullable(money),
     gstRate: nullable(z.number().min(0).max(1)),
     total: nullable(money),
+    currency: nullable(currencyCode).optional(),
+    taxLabel: nullable(str(40)).optional(),
     confidence: probability,
   }),
   tenders: arr(z.strictObject({ method: str(), amount: money }), 10),
@@ -386,6 +400,8 @@ const extractedLine = z.strictObject({
 
 const proposed = z.strictObject({
   retailerId: retailerSlug.optional(),
+  /** D43: the receipt's currency when it is not SGD; every amount in this block is in it. */
+  currency: z.literal("MYR").optional(),
   storeLabel: str().optional(),
   purchasedAt: purchaseTime.optional(),
   receiptNumber: str().optional(),
@@ -413,7 +429,7 @@ const D15_RULES = ["R1_total_reconciles", "R2_retailer_and_date", "R3_not_duplic
 export function verifyAutoApproval(data: {
   decision: string;
   proposed: {
-    retailerId?: string; purchasedAt?: string; printedTotal?: number; duplicateOfReceiptId?: string;
+    retailerId?: string; purchasedAt?: string; printedTotal?: number; duplicateOfReceiptId?: string; currency?: string;
     reconciliation: { withinTolerance: boolean; difference?: number };
     approvalChecks: ReadonlyArray<{ rule: string; passed: boolean }>;
     reviewLines: ReadonlyArray<{ kind: string; productId?: string; identification?: { matchType: string; source: string } }>;
@@ -426,6 +442,9 @@ export function verifyAutoApproval(data: {
     const c = p.approvalChecks.filter((x) => x.rule === rule);
     if (c.length !== 1 || !c[0].passed) problems.push(`${rule} is not passed`);
   }
+  // D43: any further check (R5 currency) must have passed too.
+  for (const c of p.approvalChecks) if (!c.passed && !(D15_RULES as readonly string[]).includes(c.rule)) problems.push(`${c.rule} is not passed`);
+  if (p.currency === "MYR" && !p.approvalChecks.some((c) => c.rule === "R5_currency" && c.passed)) problems.push("R5_currency is missing for a ringgit receipt");
   if (!p.reconciliation.withinTolerance || p.reconciliation.difference === undefined || Math.abs(p.reconciliation.difference) > 0.01) {
     problems.push("totals do not reconcile");
   }
@@ -529,6 +548,17 @@ const purchaseLine = z.strictObject({
   priceKind: z.literal("paid"),
 });
 
+/** D43: what a ringgit receipt printed, and the rate its S$ amounts were converted at when it was saved. */
+const purchaseOriginal = z.strictObject({
+  currency: z.literal("MYR"),
+  myrPerSgd: z.number().refine(isValidRate, { message: "exchange rate must be 1 to 10 with at most 4 decimals" }),
+  subtotal: money,
+  adjustmentsTotal: money,
+  gstAmount: money,
+  total: money,
+  lines: arr(z.strictObject({ lineNo: count, lineTotalPaid: money, allocatedAdjustment: money }), MAX.list),
+});
+
 export const purchaseRecord = defineKind(
   "purchase",
   idWith("pu"),
@@ -548,9 +578,14 @@ export const purchaseRecord = defineKind(
     approvedByMemberId: anyId.optional(),
     lines: arr(purchaseLine, MAX.list),
     createdAt: isoDateTime,
+    original: purchaseOriginal.optional(),
   }),
   (id, data, ctx) => {
     sameId("purchase")(id, data, ctx);
+    if (data.original) {
+      const own = data.lines.map((l) => l.lineNo).join(",");
+      if (data.original.lines.map((l) => l.lineNo).join(",") !== own) fail(ctx, "original lines must be the purchase's lines, in order", ["data", "original", "lines"]);
+    }
     const lineNos = new Set<number>();
     data.lines.forEach((l, i) => {
       if (l.purchaseId !== id) fail(ctx, "line purchaseId must be this purchase", ["data", "lines", i, "purchaseId"]);
@@ -571,6 +606,8 @@ export const quoteRecord = defineKind(
   idWith("qt"),
   z.strictObject({
     ...observationShape,
+    // Quotes are typed in S$ (D43 adds ringgit only for receipts and Jaya Grocer shelf prices).
+    currency: z.literal("SGD"),
     id: idWith("qt"),
     source: z.enum(["manual_in_store", "manual_online"]),
     sourceUrl: quoteSourceUrl,
@@ -604,6 +641,8 @@ export const pricesMonth = defineKind(
     const seen = new Set<string>();
     data.observations.forEach((o, i) => {
       if (o.retailerId !== data.retailerId || o.productId !== data.productId) fail(ctx, "observation is for another listing", ["data", "observations", i]);
+      // D43: a price is in its store's own currency (ringgit for Jaya Grocer, S$ for everyone else).
+      if (o.currency !== currencyOfRetailer(data.retailerId)) fail(ctx, "currency is not the store's currency", ["data", "observations", i, "currency"]);
       // G2 M7: a month file holds that SGT month's observations only, each id once.
       const ms = parseIsoTimestamp(o.observedAt);
       if (ms === null || sgtMonthKey(ms) !== data.month) fail(ctx, "observedAt is outside the file's month", ["data", "observations", i, "observedAt"]);

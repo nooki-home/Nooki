@@ -17,6 +17,8 @@ export const household: Household = {
   gstRate: 0.09,
   membershipPrograms: ['FairPrice Plus!', 'yuu Rewards'],
   createdAt: '2026-04-28T20:14:00+08:00',
+  // D43: the owner's own rate for Johor Bahru, typed in Settings.
+  exchangeRate: { myrPerSgd: 3.3, setAt: '2026-11-10T09:12:00+08:00' },
 };
 
 /** Three members, equal rights (D16): no role field. */

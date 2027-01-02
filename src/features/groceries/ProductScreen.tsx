@@ -12,6 +12,7 @@ import { dueClause, everyDays } from "@/lib/view/dates";
 import { categoryName, productTitle, retailerName } from "@/lib/view/names";
 import { productSeries } from "@/lib/view/series";
 import { shelfTagFor } from "@/lib/view/shelfTag";
+import { jbPrices } from "@/lib/view/jb";
 import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section, Fold } from "@/components/layout/Screen";
 import { ShelfTag } from "@/components/tag/ShelfTag";
 import { Verdict } from "@/components/tag/Verdict";
@@ -53,6 +54,8 @@ export function ProductScreen({ productId }: { productId: string }) {
   const tag = shelfTagFor(ds, productId, rec);
   const repl = replenishmentFor(productId, ds);
   const lines = paidLines(ds, productId).slice().reverse();
+  // D43: ringgit shelf prices (Jaya Grocer) on their own line; they never feed the verdict above.
+  const jb = jbPrices(ds, productId);
   const basis = stats?.averagePaidUnitPrice.displayBasis.label.replace(/^per /, "") ?? f.currentUnitPrice?.displayBasis.label.replace(/^per /, "") ?? "";
 
   const replText = (() => {
@@ -94,6 +97,22 @@ export function ProductScreen({ productId }: { productId: string }) {
               <div className="border-b border-hairline px-4 py-4">
                 <p className="text-[1rem] font-semibold">No shelf price tracked</p>
                 <p className="mt-1 text-[0.9375rem] text-muted">There is no recent price for this product. Under Manage this product, save a store link or enter a price you saw.</p>
+              </div>
+            )}
+            {jb.length > 0 && (
+              <div className="border-b border-hairline px-4 py-3" data-testid="in-jb">
+                <h3 className="text-[1rem] font-semibold">In JB</h3>
+                <ul className="mt-1 space-y-0.5 text-[0.9375rem]">
+                  {jb.map((j) => (
+                    <li key={j.retailerId} className="flex justify-between gap-3">
+                      <span>{j.store}</span>
+                      <span className="font-num text-right">{j.sgd ? `${j.rm} ≈ ${j.sgd}` : `${j.rm} (set S$1 = RM in Settings to see S$)`}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-[0.8125rem] text-muted">
+                  Prices come from Jaya&apos;s online store (KL); JB branches may differ. S$ at your rate; not counted in Buy now or your usual price.
+                </p>
               </div>
             )}
           <div className="p-4 [&>h3:first-child]:mt-0">

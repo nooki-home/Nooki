@@ -4,9 +4,11 @@
 //   R3 not a duplicate;
 //   R4 every line matched to a known product.
 // Otherwise manual review. Model confidence is not an input here: it is shown, never decides.
+// D43 adds R5 for ringgit receipts only (a tightening, never a loosening): the owner's exchange rate must be set,
+// and what the receipt shows must not contradict the store's country. S$ receipts get exactly R1-R4 as before.
 import type { ApprovalCheck, Id, Identification, LineKind } from "../domain/types.ts";
 import { addDays, isIsoDate, parseIsoTimestamp, sgtDate, todaySgt } from "../dates.ts";
-import { centsToDecimalString } from "../money.ts";
+import { moneyWords } from "./reconcile.ts";
 import { RETAILER_IDS } from "../reference/retailers.ts";
 import { EARLIEST_PURCHASE_DATE, MAX_CHECK_DETAIL_CHARS, MAX_PURCHASE_DATE_AHEAD_DAYS } from "./rules.ts";
 import type { DuplicateResult, ExtractionDecision, ReconciliationCents } from "./types.ts";
@@ -18,8 +20,22 @@ export interface D15Line {
   identification?: Identification;
 }
 
+/** D43: what R5 needs. Absent, or an S$ receipt with nothing contradicting it: no R5 row. */
+export interface CurrencyCheck {
+  /** The receipt's currency (its store's). */
+  currency: "SGD" | "MYR";
+  /** The owner has set S$1 = RM x. */
+  rateSet: boolean;
+  /** Set when the receipt shows another country than its store's, in words. */
+  conflict?: string;
+}
+
+/** The words the owner sees when a ringgit receipt has no rate to convert it with. */
+export const SET_RATE_WORDS = "Set S$1 = RM in Settings, then approve: this receipt is in ringgit";
+
 export interface D15Input {
   reconciliation: ReconciliationCents;
+  currency?: CurrencyCheck;
   retailerId?: Id;
   purchasedAt?: string;
   duplicate: DuplicateResult;
@@ -71,7 +87,6 @@ export function isLineMatched(l: D15Line, knownProductIds: ReadonlySet<Id>): boo
   );
 }
 
-const money = (c: number) => `S$${centsToDecimalString(c)}`;
 
 /** Detail text within the contract's cap, so a hostile 500-line receipt still yields a valid file. */
 function clip(s: string): string {
@@ -85,6 +100,8 @@ function listNos(nos: readonly number[]): string {
 
 export function evaluateD15(input: D15Input): D15Result {
   const r = input.reconciliation;
+  const cur = input.currency?.currency ?? "SGD";
+  const money = (c: number) => moneyWords(c, cur);
   const r1 = r.withinTolerance;
   let r1Detail: string;
   if (r.blockers.length > 0) r1Detail = `Cannot reconcile: ${r.blockers.join("; ")}`;
@@ -117,6 +134,11 @@ export function evaluateD15(input: D15Input): D15Result {
         : noProduct ? "No product line" : undefined,
     },
   ];
+  const fx = input.currency;
+  if (fx && (fx.currency === "MYR" || fx.conflict !== undefined)) {
+    const detail = fx.conflict ?? (fx.rateSet ? undefined : SET_RATE_WORDS);
+    checks.push({ rule: "R5_currency", passed: detail === undefined, detail });
+  }
   return { checks, passed: checks.every((c) => c.passed) };
 }
 

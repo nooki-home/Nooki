@@ -7,7 +7,7 @@ import type { Dataset } from "../../core/domain/dataset.ts";
 import {
   ALERT_EVENTS, DEFAULT_ALERTS, DEFAULT_SCRAPERS, alertParamsInput, alertsBase, applyAlertParams, applyProfile, checkExpiry,
   conflictRow, digestSendWords, healthRows, isQuietAt, jobRows, minutesThisMonth, parsePrograms, parseRepo, profileBase,
-  quietHoursWarning, ruleOn, tokenProblem, runMinutes, settingsFiles, setupRefusal, storeRows, withRule, withStoreEnabled, type SettingsFiles,
+  quietHoursWarning, ruleOn, tokenProblem, LEGACY_TLS_NOTE, JB_RECEIPTS_ONLY, applyExchangeRate, exchangeRateWords, runMinutes, settingsFiles, setupRefusal, storeRows, withRule, withStoreEnabled, type SettingsFiles,
 } from "./settings.ts";
 
 const valid = (path: string, kind: string, id: string, data: unknown) => {
@@ -22,9 +22,13 @@ test("the default settings files pass the record schemas (what Settings writes f
   valid("settings/profile.json", "settings.profile", "profile", profileBase(sample, undefined));
 });
 
-test("D34 defaults: FairPrice, RedMart, Sheng Siong on with terms reviewed; Cold Storage and Giant off", () => {
+test("D34/D43 defaults: FairPrice, RedMart, Sheng Siong, Cold Storage, Jaya Grocer on with terms reviewed; Giant off", () => {
   const on = DEFAULT_SCRAPERS.stores.filter((s) => s.enabled).map((s) => s.retailerId);
-  assert.deepEqual(on, ["fairprice", "redmart", "sheng-siong"]);
+  assert.deepEqual(on, ["fairprice", "redmart", "sheng-siong", "cold-storage", "jaya-grocer"]);
+  const note = (id: string) => DEFAULT_SCRAPERS.stores.find((s) => s.retailerId === id)!.termsNotes ?? "";
+  assert.equal(note("giant"), "Online shop giantonline.com.sg unreachable on 2 Jan 2027; retest with probe");
+  assert.doesNotMatch(note("cold-storage"), /TLS|certificate expired/);
+  assert.match(note("jaya-grocer"), /^Prices from Jaya's online store \(KL\); JB branches may differ\./);
   for (const s of DEFAULT_SCRAPERS.stores) if (s.enabled) assert.ok(s.termsReviewedAt, `${s.retailerId} needs a terms review to be on`);
   for (const s of DEFAULT_SCRAPERS.stores) assert.ok(s.minIntervalMs >= 3000, "D11: at least 3 s between requests");
 });
@@ -147,8 +151,9 @@ test("store rows show the switch, the terms review and last night's outcome incl
   assert.match(rows.find((r) => r.retailerId === "fairprice")!.robots!, /read and followed/);
   assert.match(rows.find((r) => r.retailerId === "redmart")!.robots!, /does not allow/);
   assert.equal(rows.find((r) => r.retailerId === "giant")!.enabled, false);
-  // An empty store (fresh) shows the D34 defaults; the sample shows its own configs.
-  assert.equal(storeRows({ ...ds, scraperConfigs: [] }, { runs: [] }).length, 5);
+  assert.deepEqual(rows.filter((r) => r.region === "JB").map((r) => r.retailerId), ["jaya-grocer"]);
+  // An empty store (fresh) shows the defaults; the sample shows its own configs.
+  assert.equal(storeRows({ ...ds, scraperConfigs: [] }, { runs: [] }).length, 6);
   assert.equal(storeRows(ds, undefined).length, ds.scraperConfigs.length);
 });
 
@@ -164,6 +169,43 @@ test("turning on a store whose terms were never reviewed needs the owner's confi
   }
   const off = withStoreEnabled(DEFAULT_SCRAPERS, "fairprice", false);
   assert.ok(off.ok && off.data.stores[0].enabled === false && off.data.stores[0].termsReviewedAt);
+});
+
+test("D43: a file saved before D43 lists Jaya Grocer from the defaults and refreshes Cold Storage's old TLS note", () => {
+  const old = { stores: [
+    ...DEFAULT_SCRAPERS.stores.slice(0, 3),
+    { retailerId: "cold-storage", adapterKey: "cold-storage", enabled: false, termsNotes: LEGACY_TLS_NOTE, minIntervalMs: 3000, maxListingsPerRun: 60 },
+    { retailerId: "giant", adapterKey: "giant", enabled: false, termsNotes: LEGACY_TLS_NOTE, minIntervalMs: 3000, maxListingsPerRun: 60 },
+  ] };
+  const rows = storeRows(ds, { runs: [], scrapers: old });
+  const jaya = rows.find((r) => r.retailerId === "jaya-grocer")!;
+  assert.deepEqual([jaya.region, jaya.notSaved, jaya.enabled], ["JB", true, true]);
+  assert.doesNotMatch(rows.find((r) => r.retailerId === "cold-storage")!.termsNotes!, /TLS/);
+  // switching Jaya saves it, and only it
+  const j = withStoreEnabled(old, "jaya-grocer", false);
+  assert.ok(j.ok && j.data.stores.length === 6 && j.data.stores[5].retailerId === "jaya-grocer" && j.data.stores[5].enabled === false);
+  // Cold Storage was never reviewed in the old file: turning it on asks, and the stale note is replaced
+  assert.deepEqual(withStoreEnabled(old, "cold-storage", true), { ok: false, needsTerms: true });
+  const c = withStoreEnabled(old, "cold-storage", true, { termsConfirmedAt: "2027-01-02T10:00:00+08:00" });
+  assert.ok(c.ok && c.data.stores.length === 5 && !/TLS/.test(c.data.stores[3].termsNotes ?? ""));
+  assert.deepEqual(JB_RECEIPTS_ONLY.map((s) => s.retailerId), ["giant-my", "lotuss", "aeon-my"]);
+});
+
+test("D43: the exchange rate the owner types", () => {
+  const base = { ...profileBase(ds, undefined) };
+  delete base.exchangeRate;
+  const r = applyExchangeRate(base, "3.30", "2027-01-02T09:00:00+08:00");
+  assert.ok(r.ok && r.data.exchangeRate?.myrPerSgd === 3.3 && r.data.exchangeRate.setAt === "2027-01-02T09:00:00+08:00");
+  if (!r.ok) return;
+  valid("settings/profile.json", "settings.profile", "profile", r.data);
+  // the same rate keeps its date; blank clears it
+  const same = applyExchangeRate(r.data, "3.3", "2027-01-05T09:00:00+08:00");
+  assert.ok(same.ok && same.data.exchangeRate?.setAt === "2027-01-02T09:00:00+08:00");
+  const clear = applyExchangeRate(r.data, "  ", "x");
+  assert.ok(clear.ok && clear.data.exchangeRate === undefined);
+  for (const t of ["0", "33", "3.30000", "abc", "-3"]) assert.equal(applyExchangeRate(base, t, "x").ok, false, t);
+  assert.equal(exchangeRateWords(r.data.exchangeRate), "S$1 = RM 3.30, set 2 Jan 2027.");
+  assert.match(exchangeRateWords(undefined), /No rate set/);
 });
 
 test("alerts: running out has a switch and is on by default; a missing rule is on", () => {

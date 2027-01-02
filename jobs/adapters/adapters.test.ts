@@ -6,16 +6,32 @@ import { STORE_HOSTS, STORE_IDS, STORE_RULES } from "../../src/core/scrape/index
 
 const fx = (n: string) => readFileSync(new URL(`../../tests/fixtures/stores/${n}`, import.meta.url), "utf8");
 
-test("registry: FairPrice, RedMart, Sheng Siong live; Cold Storage and Giant disabled with a probe URL", () => {
+test("registry: FairPrice, RedMart, Sheng Siong, Cold Storage, Jaya Grocer live; Giant disabled with a probe URL (D43)", () => {
   assert.deepEqual(ADAPTERS.map((a) => [a.retailerId, a.enabledInCode]), [
-    ["fairprice", true], ["redmart", true], ["sheng-siong", true], ["cold-storage", false], ["giant", false],
+    ["fairprice", true], ["redmart", true], ["sheng-siong", true], ["cold-storage", true], ["jaya-grocer", true], ["giant", false],
   ]);
-  for (const id of ["cold-storage", "giant"]) {
-    const a = adapterFor(id)!;
-    assert.match(a.probeUrl, /^https:\/\//);
-    assert.equal(a.urlAllowed(a.probeUrl), false); // no product requests
-    assert.match(a.disabledReason ?? "", /TLS/);
-  }
+  const g = adapterFor("giant")!;
+  assert.match(g.probeUrl, /^https:\/\//);
+  assert.equal(g.urlAllowed(g.probeUrl), false); // no product requests
+  assert.equal(g.disabledReason, "online shop giantonline.com.sg unreachable on 2 Jan 2027; retest with probe");
+  // Receipts only: no adapter at all for the JB stores that block checkers or have no online shop
+  for (const id of ["lotuss", "aeon-my", "giant-my"]) assert.equal(adapterFor(id), undefined, id);
+});
+
+test("Cold Storage adapter: shelf price, and the multi-buy note as a promotion (not folded into the price)", () => {
+  const a = adapterFor("cold-storage")!;
+  const url = "https://coldstorage.com.sg/product/pork-belly-iberico-sukiyaki-spain-200g";
+  const o = a.parse(fx("coldstorage-product.html"), url, 200);
+  assert.ok(typeof o === "object" && o.priceCents === 950 && o.currency === "SGD");
+  assert.deepEqual(a.promotions!(fx("coldstorage-product.html"), url), [{ type: "multi_buy", descriptionRaw: "Any 2 @ $10.90", minQty: 2, promoPrice: 10.9 }]);
+  assert.deepEqual(a.promotions!("<html></html>", url), []);
+});
+
+test("Jaya Grocer adapter: ringgit price from the trimmed real page", () => {
+  const a = adapterFor("jaya-grocer")!;
+  const o = a.parse(fx("jayagrocer-product.html"), "https://www.jayagrocer.com/products/tong-garden-3-in-1-gift-set-390g", 200);
+  assert.ok(typeof o === "object" && o.priceCents === 1790 && o.currency === "MYR");
+  assert.equal(a.urlAllowed("https://klec.jayagrocer.com/products/tong-garden-3-in-1-gift-set-390g"), false);
 });
 
 test("FairPrice: product URLs only, never /search or other paths", () => {
@@ -52,7 +68,8 @@ test("Sheng Siong (and every store) refuses login, checkout, cart and percent-en
 
 test("adapters take their hosts from the one STORE_HOSTS list", () => {
   for (const a of ADAPTERS.filter((x) => x.storeId)) {
-    for (const h of STORE_HOSTS[a.storeId!]) assert.equal(a.urlAllowed(`https://${h}${a.retailerId === "fairprice" ? "/product/x" : "/products/x.html"}`), true, `${a.retailerId} ${h}`);
+    const path = a.retailerId === "fairprice" || a.retailerId === "cold-storage" ? "/product/x" : a.retailerId === "jaya-grocer" ? "/products/x" : "/products/x.html";
+    for (const h of STORE_HOSTS[a.storeId!]) assert.equal(a.urlAllowed(`https://${h}${path}`), true, `${a.retailerId} ${h}`);
     assert.equal(a.urlAllowed("https://evil.example/products/x.html"), false);
   }
 });

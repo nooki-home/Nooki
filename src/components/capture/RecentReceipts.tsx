@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Panel, EmptyNote } from "@/components/layout/Screen";
-import { formatDate, formatSGD } from "@/lib/format";
+import { formatDate, formatMoneyIn } from "@/lib/format";
 import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, type ReceiptSummary } from "@/lib/capture";
 
 const PAGE = 8;
@@ -34,7 +34,7 @@ export function RecentReceipts({ receipts }: { receipts: ReceiptSummary[] }) {
                 </span>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-1">
-                <span className="font-num text-[1rem] font-medium text-text">{r.total !== undefined ? formatSGD(r.total) : "Total unknown"}</span>
+                <span className="font-num text-[1rem] font-medium text-text">{r.total !== undefined ? formatMoneyIn(r.currency, r.total) : "Total unknown"}</span>
                 <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>
               </span>
               <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />

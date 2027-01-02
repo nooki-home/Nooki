@@ -25,11 +25,12 @@ export const RULE_LABEL: Record<ApprovalRuleId, string> = {
   R2_retailer_and_date: "Store and date found",
   R3_not_duplicate: "Not a duplicate of another receipt",
   R4_all_lines_matched: "Every line matched to a product",
+  R5_currency: "Ringgit receipt has an exchange rate",
 };
 
 /** A check's saved detail in plain words. The receipt job writes the terse form, so this is done on screen. */
 export function plainDetail(detail: string): string {
-  const sum = /^(?:Computed|Lines sum) (S\$[\d,.]+) vs printed (S\$[\d,.]+) \(diff (S\$[\d,.]+)\)$/.exec(detail);
+  const sum = /^(?:Computed|Lines sum) ((?:S\$|RM)[\d,.]+) vs printed ((?:S\$|RM)[\d,.]+) \(diff ((?:S\$|RM)[\d,.]+)\)$/.exec(detail);
   if (sum) return sum[1] === sum[2] ? `Lines and printed total are both ${sum[1]}` : `Lines add up to ${sum[1]}, the receipt says ${sum[2]} (${sum[3]} apart)`;
   const missing = /^Missing (.+)$/.exec(detail);
   if (missing) return `No ${missing[1].replace("retailer", "store").replace(" and ", " or ")} found`;
@@ -104,6 +105,8 @@ export interface ReceiptSummary {
   /** ISO date-time used for sorting and display, if known. */
   when?: string;
   total?: number;
+  /** D43: the currency `total` is in (absent: S$). */
+  currency?: "SGD" | "MYR";
   itemCount: number;
   /** Failed approval checks, in words. */
   problems: string[];

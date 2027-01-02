@@ -334,3 +334,25 @@ test("alert settings: running_out has a switch and params are range-checked", ()
   assert.equal(ok("weekly_digest", { digestDow: 7 }), false);
   assert.equal(ok("weekly_digest", { digestHour: 24 }), false);
 });
+
+test("D43: the owner's exchange rate in the profile is optional, 1 to 10, at most 4 decimals", () => {
+  ok("settings.profile", SAMPLES["settings.profile"].value);
+  ok("settings.profile", withData("settings.profile", (d) => { d.exchangeRate = { myrPerSgd: 3.3, setAt: T }; }));
+  ok("settings.profile", withData("settings.profile", (d) => { d.exchangeRate = { myrPerSgd: 3.4567, setAt: T }; }));
+  for (const bad of [0, -3.3, 0.5, 10.5, 3.45678, "3.30"]) rejects("settings.profile", withData("settings.profile", (d) => { d.exchangeRate = { myrPerSgd: bad, setAt: T }; }));
+  rejects("settings.profile", withData("settings.profile", (d) => { d.exchangeRate = { myrPerSgd: 3.3 }; }));
+  rejects("settings.profile", withData("settings.profile", (d) => { d.exchangeRate = { myrPerSgd: 3.3, setAt: T, source: "bank" }; }));
+});
+
+test("D43: prices are in the store's own currency; quotes stay in S$", () => {
+  rejects("prices.month", withData("prices.month", (d) => { d.observations[0].currency = "MYR"; }));
+  rejects("quote", withData("quote", (d) => { d.currency = "MYR"; }));
+});
+
+test("D43: a purchase may keep the printed ringgit amounts, line for line", () => {
+  const original = { currency: "MYR", myrPerSgd: 3.3, subtotal: 16.35, adjustmentsTotal: 0, gstAmount: 0, total: 16.35, lines: [{ lineNo: 1, lineTotalPaid: 16.35, allocatedAdjustment: 0 }] };
+  ok("purchase", withData("purchase", (d) => { d.original = original; }));
+  rejects("purchase", withData("purchase", (d) => { d.original = { ...original, lines: [{ lineNo: 2, lineTotalPaid: 16.35, allocatedAdjustment: 0 }] }; }));
+  rejects("purchase", withData("purchase", (d) => { d.original = { ...original, currency: "SGD" }; }));
+  rejects("purchase", withData("purchase", (d) => { d.original = { ...original, myrPerSgd: 0 }; }));
+});

@@ -160,10 +160,10 @@
     "run": {
       "id": "ex_01mac447w0tgwtd1ns701edcax",
       "model": "opus",
-      "promptVersion": "r1",
+      "promptVersion": "r2",
       "provider": "claude-code-action",
       "receiptId": "rc_01mab5000000000000000000b2",
-      "schemaVersion": "1",
+      "schemaVersion": "1.1",
       "startedAt": "2026-12-21T19:00:00+08:00",
       "status": "succeeded"
     }

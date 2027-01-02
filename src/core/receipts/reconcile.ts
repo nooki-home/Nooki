@@ -39,8 +39,17 @@ export function expectedGstCents(taxable: Cents, mode: "inclusive" | "exclusive"
     : scaleCents(taxable, GST_RATE_PERCENT, 100);
 }
 
+/** "S$1.20" or "RM1.20": the receipt's own currency in rule text (D43). */
+export function moneyWords(cents: Cents, currency: "SGD" | "MYR" = "SGD"): string {
+  const s = centsToDecimalString(cents);
+  const sym = currency === "MYR" ? "RM" : "S$";
+  return s.startsWith("-") ? `-${sym}${s.slice(1)}` : `${sym}${s}`;
+}
+
 export function reconcile(input: ReconcileInput): ReconciliationCents {
   const blockers: string[] = [...(input.unreadable ?? [])];
+  const sgGst = (input.taxRule ?? "sg_gst") === "sg_gst";
+  const cur = input.currency ?? "SGD";
   const lineFlags: LineFlag[] = [];
   // "Line items ... reconcile" (D15): a receipt with no lines (e.g. total 0.00 and nothing else) never passes.
   if (input.lines.length === 0) blockers.push("no line items");
@@ -55,7 +64,7 @@ export function reconcile(input: ReconcileInput): ReconciliationCents {
   const sumOf = (kinds: readonly string[]) => addCents(...input.adjustments.filter((a) => kinds.includes(a.kind)).map((a) => a.amount));
   const rounding = sumOf(["rounding"]);
   if (input.adjustments.some((a) => a.kind === "rounding" && Math.abs(a.amount) > MAX_ROUNDING_CENTS) || Math.abs(rounding) > MAX_ROUNDING_CENTS) {
-    blockers.push(`rounding beyond ±S$${centsToDecimalString(MAX_ROUNDING_CENTS)}`);
+    blockers.push(`rounding beyond ±${moneyWords(MAX_ROUNDING_CENTS, cur)}`);
   }
   const discounts = sumOf(["receipt_discount", "voucher_discount"]);
   if (-discounts > Math.max(0, linesTotal)) blockers.push("receipt-level discounts exceed the line items");
@@ -65,7 +74,7 @@ export function reconcile(input: ReconcileInput): ReconciliationCents {
   }
 
   const exclusive = input.gstMode === "exclusive";
-  if (exclusive && input.gstAmount === undefined) blockers.push("GST is exclusive but no GST amount was read");
+  if (exclusive && input.gstAmount === undefined) blockers.push(sgGst ? "GST is exclusive but no GST amount was read" : "tax is added on top but no tax amount was read");
   const gstAdded = exclusive ? (input.gstAmount ?? 0) : 0;
   const computedTotal = addCents(linesTotal, adjustmentsTotal, gstAdded);
 
@@ -83,7 +92,9 @@ export function reconcile(input: ReconcileInput): ReconciliationCents {
   }
 
   let gstPlausible: boolean | undefined;
-  if ((input.gstMode === "inclusive" || exclusive) && input.gstAmount !== undefined) {
+  // A Malaysian receipt (taxRule "printed") carries SST or service tax, not GST: its own tax line is used as printed
+  // (added on top when exclusive, above) and no Singapore 9% check applies.
+  if (sgGst && (input.gstMode === "inclusive" || exclusive) && input.gstAmount !== undefined) {
     const taxable = addCents(
       linesTotal,
       ...input.adjustments.filter((a) => a.kind !== "rounding").map((a) => a.amount),
@@ -173,6 +184,7 @@ export function reconcileReview(
   header: Pick<ReviewHeader, "printedTotal" | "gstMode" | "gstAmount">,
   reviewLines: readonly ReviewLine[],
   adjustments: readonly ReceiptAdjustment[],
+  currency: "SGD" | "MYR" = "SGD",
 ): ReconciliationCents {
   const adj = adjustmentsToCents(adjustments);
   const unreadable = [...adj.unreadable];
@@ -188,5 +200,12 @@ export function reconcileReview(
     gstAmount,
     printedTotal,
     unreadable,
+    taxRule: taxRuleFor(currency),
+    currency,
   });
+}
+
+/** Singapore GST rules for S$ receipts; a ringgit receipt's own tax lines (D43). */
+export function taxRuleFor(currency: "SGD" | "MYR" | undefined): "sg_gst" | "printed" {
+  return currency === "MYR" ? "printed" : "sg_gst";
 }

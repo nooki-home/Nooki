@@ -449,7 +449,8 @@ export interface BasketComparison {
 export function retailerBasketComparison(basket: BasketItem[], ds: Dataset, opts: { now?: IsoDateTime; maxAgeHours?: number } = {}): BasketComparison {
   const now = opts.now ?? ds.now;
   const maxAge = opts.maxAgeHours ?? 48;
-  const grocers = ds.retailers.filter((r) => r.sellsGrocery && ds.observations.some((o) => o.retailerId === r.id && o.source === 'scraper' && !ds.appliances.some((a) => a.id === o.productId)));
+  // D43: Johor Bahru stores are not weekly stores and never take part (their prices are ringgit, kept apart anyway).
+  const grocers = ds.retailers.filter((r) => r.sellsGrocery && r.country !== 'MY' && ds.observations.some((o) => o.retailerId === r.id && o.source === 'scraper' && !ds.appliances.some((a) => a.id === o.productId)));
   const rows: RetailerBasket[] = grocers.map((r) => {
     const lines: BasketLine[] = basket.map((b) => {
       const all = ds.observations.filter((o) => o.retailerId === r.id && o.productId === b.productId && o.validationStatus === 'valid').sort((a, c) => c.observedAt.localeCompare(a.observedAt));

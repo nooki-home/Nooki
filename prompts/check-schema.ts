@@ -30,7 +30,7 @@ export function generateSchema(): Record<string, unknown> {
         s.multipleOf = 0.01;
         s.minimum = ctx.zodSchema === moneyNonNeg ? 0 : -MAX_SGD;
         s.maximum = MAX_SGD;
-        s.description = "SGD amount as printed, at most 2 decimals";
+        s.description = "Amount as printed in the receipt's own currency (S$ or RM), at most 2 decimals";
       } else if (ctx.zodSchema === isoDate) {
         s.format = "date";
         s.pattern = "^\\d{4}-\\d{2}-\\d{2}$";
@@ -40,7 +40,7 @@ export function generateSchema(): Record<string, unknown> {
   return {
     ...generated,
     $id: "https://nooki-home.github.io/Nooki/schemas/receipt-schema-v1.json",
-    title: "Nooki extracted receipt, schema v1",
+    title: "Nooki extracted receipt, schema v1 (revision 1.1)",
     description:
       "Generated from extractedReceiptV1 in src/core/schema/records.ts by prompts/check-schema.ts --write. Do not edit by hand.",
   };

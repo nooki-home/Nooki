@@ -7,7 +7,7 @@ import Link from "next/link";
 import { CheckCircle2, XCircle, Info, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Fold, Panel } from "@/components/layout/Screen";
-import { formatDate, formatSGD, formatTime, plural, sgtDay } from "@/lib/format";
+import { formatDate, formatMoneyIn, formatTime, plural, sgtDay } from "@/lib/format";
 import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, formatDateTime, isLowConfidence, plainDetail } from "@/lib/capture";
 import type { ApprovalCheck, Receipt, ReceiptAdjustment } from "@/core/domain/types";
 import { linkCls } from "./styles";
@@ -29,18 +29,20 @@ export function headerValue(read: string | undefined, now: string | undefined): 
 
 /** The header facts as the receipt holds them now (after any correction), for the "Text on the receipt" list. */
 export function headerFacts(receipt: Receipt, storeName?: string) {
+  // D43: amounts are shown in the receipt's own currency (RM for a Johor Bahru receipt).
+  const money = (n: number) => formatMoneyIn(receipt.currency, n);
   const read = receipt.latestExtraction?.parsed;
   const dateText = (day?: string, time?: string) => (day ? [formatDate(day), time && formatTime(time)].filter(Boolean).join(", ") : undefined);
   const readDay = read?.transaction.date ?? undefined;
   const readText = dateText(readDay, read?.transaction.time ?? undefined);
   const nowDay = receipt.purchasedAt ? sgtDay(receipt.purchasedAt) : undefined;
   const nowText = nowDay === undefined ? undefined : nowDay === readDay ? readText : dateText(nowDay, receipt.purchasedAt);
-  const readTotal = read && read.totals.total !== null ? formatSGD(read.totals.total) : undefined;
+  const readTotal = read && read.totals.total !== null ? money(read.totals.total) : undefined;
   return {
     store: [read?.retailer.name ?? receipt.retailerNameRaw ?? storeName ?? "Not read", read?.retailer.branch ? ` (${read.retailer.branch})` : ""].join(""),
     date: headerValue(readText, nowText),
     receiptNumber: headerValue(read?.transaction.receiptNumber ?? undefined, receipt.receiptNumber ?? undefined),
-    total: headerValue(readTotal, receipt.printedTotal !== undefined ? formatSGD(receipt.printedTotal) : undefined),
+    total: headerValue(readTotal, receipt.printedTotal !== undefined ? money(receipt.printedTotal) : undefined),
   };
 }
 
@@ -58,6 +60,7 @@ export function AsExtractedPanel({
   storeName?: string;
 }) {
   const facts = headerFacts(receipt, storeName);
+  const money = (n: number) => formatMoneyIn(receipt.currency, n);
   const printed = receipt.extractedLines;
   // Beside the form on a computer; folded on a phone, where it would push the form two screens down.
   const [wide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
@@ -98,14 +101,14 @@ export function AsExtractedPanel({
                 <li key={l.id} className="py-2.5 text-[0.9375rem]">
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0 break-words font-num text-[0.875rem] text-text">{l.rawText}</span>
-                    <span className="font-num shrink-0 font-medium text-text">{l.amount !== undefined ? formatSGD(l.amount) : "No amount"}</span>
+                    <span className="font-num shrink-0 font-medium text-text">{l.amount !== undefined ? money(l.amount) : "No amount"}</span>
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[0.8125rem] text-muted">
                     <span className="font-num">
-                      {l.quantity ?? "?"} {l.quantityUnit === "each" || !l.quantityUnit ? "×" : l.quantityUnit} {l.unitPrice !== undefined ? formatSGD(l.unitPrice) : "price unknown"}
+                      {l.quantity ?? "?"} {l.quantityUnit === "each" || !l.quantityUnit ? "×" : l.quantityUnit} {l.unitPrice !== undefined ? money(l.unitPrice) : "price unknown"}
                     </span>
                     {l.discounts.map((d, i) => (
-                      <span key={`${d.label}-${i}`} className="font-num">{d.label}: -{formatSGD(d.amount)}</span>
+                      <span key={`${d.label}-${i}`} className="font-num">{d.label}: -{money(d.amount)}</span>
                     ))}
                     {isLowConfidence(l) && <span className="font-medium text-warning">Hard to read, please check</span>}
                   </div>
@@ -126,6 +129,7 @@ const PASSED_WORDS: Record<ApprovalCheck["rule"], string> = {
   R2_retailer_and_date: "store and date found",
   R3_not_duplicate: "not a duplicate",
   R4_all_lines_matched: "every line matched",
+  R5_currency: "exchange rate set",
 };
 
 /** R1-R4: what needs a look in full, what passed in one line. */
@@ -172,6 +176,7 @@ export function ChecksList({ checks, note, warnings }: { checks: ApprovalCheck[]
 
 /** Totals as recorded (settled receipts). */
 export function RecordedLines({ receipt, productLabel }: { receipt: Receipt; productLabel: (id?: string) => string | undefined }) {
+  const money = (n: number) => formatMoneyIn(receipt.currency, n);
   const rec = receipt.reconciliation;
   return (
     <Panel>
@@ -186,16 +191,16 @@ export function RecordedLines({ receipt, productLabel }: { receipt: Receipt; pro
                 <span className="block text-text">{l.description}</span>
                 <span className="block text-[0.8125rem] text-muted">{productLabel(l.productId) ?? KIND_WORD[l.kind]}</span>
               </span>
-              <span className="font-num shrink-0 text-text">{formatSGD(l.lineTotal)}</span>
+              <span className="font-num shrink-0 text-text">{money(l.lineTotal)}</span>
             </li>
           ))}
         </ul>
       )}
-      <Adjustments adjustments={receipt.adjustments} />
+      <Adjustments adjustments={receipt.adjustments} currency={receipt.currency} />
       {rec && (
         <p className="mt-2 flex justify-between gap-3 border-t border-hairline pt-2 text-[0.9375rem]">
           <span className="font-medium text-text">Adds up to</span>
-          <span className="font-num font-medium text-text">{formatSGD(rec.computedTotal)}</span>
+          <span className="font-num font-medium text-text">{money(rec.computedTotal)}</span>
         </p>
       )}
       {receipt.approvedAt && <p className="mt-2 text-[0.8125rem] text-muted">Approved {formatDateTime(receipt.approvedAt)}.</p>}
@@ -204,14 +209,15 @@ export function RecordedLines({ receipt, productLabel }: { receipt: Receipt; pro
   );
 }
 
-function Adjustments({ adjustments }: { adjustments: ReceiptAdjustment[] }) {
+function Adjustments({ adjustments, currency }: { adjustments: ReceiptAdjustment[]; currency?: "SGD" | "MYR" }) {
+  const money = (n: number) => formatMoneyIn(currency, n);
   if (adjustments.length === 0) return null;
   return (
     <ul className="mt-2 text-[0.9375rem]">
       {adjustments.map((a) => (
         <li key={a.id} className="flex justify-between gap-3 py-1">
           <span className="text-muted">{a.label}</span>
-          <span className="font-num text-text">{formatSGD(a.amount)}</span>
+          <span className="font-num text-text">{money(a.amount)}</span>
         </li>
       ))}
     </ul>

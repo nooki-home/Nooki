@@ -1,6 +1,8 @@
 import { isChallenge } from "./challenge.ts";
 import { parseJsonLdProduct } from "./jsonld.ts";
 import { parseNextDataProduct } from "./nextdata.ts";
+import { parseColdStorageProduct } from "./rsc.ts";
+import { parseShopifyProduct } from "./shopify.ts";
 import { ScrapeError } from "./types.ts";
 import type { ParseResult, ParsedOffer, StoreId } from "./types.ts";
 
@@ -74,11 +76,23 @@ function parseJsonLdOnly(html: string): ParsedOffer {
   };
 }
 
+function parseColdStorage(html: string, url: string): ParsedOffer {
+  const p = parseColdStorageProduct(html, url);
+  // Shelf price; the lower promo price and the multi-buy note are promotions (coldStoragePromotions), not the shelf.
+  return { name: p.name, priceCents: p.priceCents, currency: "SGD", packText: extractPackText(p.name), availability: p.availability, source: "flight-data" };
+}
+
+function parseJaya(html: string, url: string): ParsedOffer {
+  const p = parseShopifyProduct(html, url);
+  return { name: p.name, priceCents: p.priceCents, currency: "MYR", packText: extractPackText(p.name), availability: "unknown", source: "shopify-meta" };
+}
+
 /**
- * Parse one product page. Pure. Returns 'challenge' for bot-protection pages (HTTP 403 or known markers),
+ * Parse one product page. Pure. Cold Storage and Jaya Grocer need the page URL (the product is picked by its slug
+ * or handle); without it they throw no_product_data. Returns 'challenge' for bot-protection pages (HTTP 403 or known markers),
  * 'not_found' for HTTP 404/410, a ParsedOffer, or throws ScrapeError (never a guessed price).
  */
-export function parseStorePage(store: StoreId, html: string, status?: number): ParseResult {
+export function parseStorePage(store: StoreId, html: string, status?: number, url?: string): ParseResult {
   if (isChallenge(html, status)) return "challenge";
   if (status === 404 || status === 410) return "not_found";
   switch (store) {
@@ -87,5 +101,11 @@ export function parseStorePage(store: StoreId, html: string, status?: number): P
     case "redmart":
     case "shengsiong":
       return parseJsonLdOnly(html);
+    case "coldstorage":
+      if (url === undefined) throw new ScrapeError("no_product_data", "Cold Storage pages are read by URL slug");
+      return parseColdStorage(html, url);
+    case "jayagrocer":
+      if (url === undefined) throw new ScrapeError("no_product_data", "Jaya Grocer pages are read by URL handle");
+      return parseJaya(html, url);
   }
 }

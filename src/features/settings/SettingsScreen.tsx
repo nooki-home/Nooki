@@ -6,6 +6,7 @@ import { settingsFilesOf } from "@/lib/sampleStore";
 import { jobRows } from "@/lib/view/settings";
 import { AlertsSection } from "./AlertsSection";
 import { ConflictsSection, HealthSection } from "./ConflictsSection";
+import { ExchangeRateSection } from "./ExchangeRateSection";
 import { ProfileSection } from "./ProfileSection";
 import { StoresSection } from "./StoresSection";
 import { SyncSection } from "./SyncSection";
@@ -24,6 +25,7 @@ export function SettingsScreen() {
       <Column>
         <StoresSection />
         <ProfileSection />
+        <ExchangeRateSection />
       </Column>
       <Column>
         <AlertsSection />

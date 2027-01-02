@@ -378,6 +378,29 @@ describe("loadDataset: G2 review regressions", async () => {
     assert.equal(r.dataset.receipts[0].status, "needs_review");
   });
 
+  test("D43: ringgit shelf prices are kept out of observations; a JB receipt is in ringgit", () => {
+    const files = new Map<string, string>([["nooki.json", marker]]);
+    const pm = S("prices.month").value;
+    pm.id = `jaya-grocer.${ids.pr}.${MONTH}`;
+    pm.data.retailerId = "jaya-grocer";
+    pm.data.observations[0].retailerId = "jaya-grocer";
+    pm.data.observations[0].currency = "MYR";
+    pm.data.observations[0].sourceUrl = "https://www.jayagrocer.com/products/milk-1l";
+    files.set(`prices/${MONTH}/jaya-grocer/${ids.pr}.json`, canonicalJson(pm));
+    const ext = S("receipt.extraction").value;
+    Object.assign(ext.data.proposed, { retailerId: "lotuss", purchasedAt: T, printedTotal: 4.95 });
+    files.set(SAMPLES["receipt.extraction"].path, canonicalJson(ext));
+    const r = loadAll(files);
+    assert.deepEqual(r.issues, []);
+    assert.equal(r.dataset.observations.length, 0);
+    assert.equal(r.dataset.myrObservations?.length, 1);
+    assert.equal(r.dataset.receipts[0].currency, "MYR");
+    // the same price file claiming S$ for Jaya Grocer is refused
+    pm.data.observations[0].currency = "SGD";
+    files.set(`prices/${MONTH}/jaya-grocer/${ids.pr}.json`, canonicalJson(pm));
+    assert.equal(loadAll(files).issues.length, 1);
+  });
+
   test("M7: an observation id repeated in a second price file is reported and counted once", () => {
     const files = new Map<string, string>([["nooki.json", marker]]);
     const pm = SAMPLES["prices.month"];

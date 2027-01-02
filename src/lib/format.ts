@@ -14,6 +14,18 @@ export function formatSGD(amount: number): string {
   return amount < 0 && !isZero ? `-${abs}` : abs;
 }
 
+/** D43: 45.6 -> "RM 45.60" (negatives "-RM 1.20"); a non-finite value is "n/a". */
+export function formatMYR(amount: number): string {
+  if (!Number.isFinite(amount)) return "n/a";
+  const abs = `RM ${Math.abs(amount).toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return amount < 0 && /[1-9]/.test(abs) ? `-${abs}` : abs;
+}
+
+/** An amount in its own currency: "S$4.95" or "RM 4.95". */
+export function formatMoneyIn(currency: "SGD" | "MYR" | undefined, amount: number): string {
+  return currency === "MYR" ? formatMYR(amount) : formatSGD(amount);
+}
+
 function toMs(d: Date | string | number): number {
   return d instanceof Date ? d.getTime() : typeof d === "number" ? d : new Date(d).getTime();
 }

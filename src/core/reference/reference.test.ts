@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyLineKind, GST_RATE_PERCENT, RETAILERS, resolveRetailerName, retailerById } from "./index.ts";
+import { classifyLineKind, GST_RATE_PERCENT, RETAILERS, countryEvidence, resolveRetailer, resolveRetailerName, retailerById } from "./index.ts";
 
 test("retailer name aliases", () => {
   const rows: Array<[string | null, string | undefined]> = [
@@ -8,7 +8,7 @@ test("retailer name aliases", () => {
     ["FairPrice Finest Junction 8", "fairprice"],
     ["Sheng Siong Supermarket Pte Ltd", "sheng-siong"],
     ["COLD STORAGE SINGAPORE (1983) PTE LTD", "cold-storage"],
-    ["Giant Hypermarket", "giant"],
+    ["Giant Hypermarket", undefined], // Giant Singapore or Giant Johor Bahru: needs evidence (D43)
     ["RedMart Limited (Lazada)", "redmart"],
     ["GIANTS BAKERY", undefined], // whole words only
     ["Corner Mart", undefined],
@@ -17,6 +17,45 @@ test("retailer name aliases", () => {
     [null, undefined],
   ];
   for (const [raw, id] of rows) assert.equal(resolveRetailerName(raw), id, String(raw));
+});
+
+test("JB store aliases (D43)", () => {
+  const rows: Array<[string, string | undefined]> = [
+    ["LOTUS'S STORES (MALAYSIA) SDN BHD", "lotuss"], ["Lotuss Mount Austin", "lotuss"], ["LOTUS S", "lotuss"], ["TESCO STORES (MALAYSIA)", "lotuss"],
+    ["AEON CO. (M) BHD", "aeon-my"], ["AEON BIG Tebrau City", "aeon-my"], ["Aeon", "aeon-my"],
+    ["JAYA GROCER", "jaya-grocer"], ["Jaya Grocer Mid Valley Southkey", "jaya-grocer"],
+    ["LOTUS HOTEL", undefined], ["Aeonian Bakery", undefined],
+  ];
+  for (const [raw, id] of rows) assert.equal(resolveRetailerName(raw), id, raw);
+  for (const id of ["giant-my", "lotuss", "aeon-my", "jaya-grocer"]) {
+    const r = retailerById(id)!;
+    assert.deepEqual([r.country, r.currency], ["MY", "MYR"], id);
+  }
+  assert.ok(RETAILERS.filter((r) => r.country === "SG").every((r) => r.currency === "SGD"));
+});
+
+test("GIANT is settled by what the receipt shows, else it goes to review (D43)", () => {
+  const rows: Array<[Parameters<typeof resolveRetailer>[1], string | undefined]> = [
+    [{}, undefined],
+    [{ currency: "MYR" }, "giant-my"],
+    [{ currency: "SGD" }, "giant"],
+    [{ texts: ["GCH RETAIL (MALAYSIA) SDN BHD"] }, "giant-my"],
+    [{ texts: ["Giant Hypermarket", null, "SST 6%"] }, "giant-my"],
+    [{ texts: ["DFI RETAIL GROUP SINGAPORE PTE LTD"] }, "giant"],
+    [{ texts: ["GST Reg No: M2-0001234-5"] }, "giant"],
+    [{ address: "Jalan Tebrau, 80250 Johor Bahru" }, "giant-my"],
+    [{ address: "21 Tampines North Drive 2, 528765" }, "giant"],
+    [{ address: "Tel: +60 7-333 1234" }, "giant-my"],
+    [{ address: "Tel: +65 6123 4567" }, "giant"],
+    [{ country: "MY" }, "giant-my"],
+    [{ texts: ["Total RM 45.60"] }, "giant-my"],
+    [{ currency: "MYR", texts: ["GST 9%"] }, undefined], // contradicts itself: review
+    [{ address: "Unit 12" }, undefined],
+  ];
+  for (const [ev, id] of rows) assert.equal(resolveRetailer("GIANT", ev), id, JSON.stringify(ev));
+  // a name that is not shared is not changed by evidence
+  assert.equal(resolveRetailer("FairPrice", { currency: "MYR" }), "fairprice");
+  assert.deepEqual([...countryEvidence({ texts: ["Giant"], address: "Blk 1" })], []);
 });
 
 test("retailer ids are slugs and unique", () => {

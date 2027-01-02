@@ -8,7 +8,7 @@ import clsx from "clsx";
 import { useDataset } from "@/components/data/StoreProvider";
 import { SampleNote } from "@/components/data/SampleControls";
 import { monthName } from "@/core/dates";
-import { formatDate, formatSGD } from "@/lib/format";
+import { formatDate, formatSGD, formatMoneyIn } from "@/lib/format";
 import { plainDetail } from "@/lib/capture";
 import { Verdict } from "@/components/tag/Verdict";
 import { dueWords, everyDays, daysFrom } from "@/lib/view/dates";
@@ -188,7 +188,7 @@ function Today() {
                       <span className="block text-[0.875rem] text-muted">{issues[0] ? plainDetail(issues[0]) : "Needs a quick look"}</span>
                     </span>
                     {receipt.printedTotal != null && (
-                      <span className="font-num shrink-0 text-[0.9375rem] text-text">{formatSGD(receipt.printedTotal)}</span>
+                      <span className="font-num shrink-0 text-[0.9375rem] text-text">{formatMoneyIn(receipt.currency, receipt.printedTotal)}</span>
                     )}
                     <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
                   </Link>

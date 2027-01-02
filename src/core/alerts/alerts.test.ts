@@ -315,7 +315,7 @@ Due soon:
 Price drops this week:
 - Coca-Cola Original Taste S$6.60 at Sheng Siong, 26% below usual S$8.94
 - Pampers Active Baby Pants L S$26.65 at Giant, 13% below usual S$30.85
-Receipts to review: 2
+Receipts to review: 3
 Next 30 days:
 - Aircon chemical wash: Living room aircon, 2026-11-26
 - Washer extended warranty ends: Washing machine, 2026-12-08

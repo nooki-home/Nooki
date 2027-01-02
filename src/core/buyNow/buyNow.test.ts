@@ -415,7 +415,7 @@ describe('mock dataset integrity', () => {
     const byStatus = (s: string) => dataset.receipts.filter((r) => r.status === s);
     assert.equal(dataset.purchases.length, byStatus('approved').length + byStatus('auto_approved').length);
     for (const p of dataset.purchases) assert.ok(['approved', 'auto_approved'].includes(dataset.receipts.find((r) => r.id === p.receiptId)!.status));
-    assert.equal(byStatus('needs_review').length, 2);
+    assert.equal(byStatus('needs_review').length, 3); // incl. the D43 Lotus's ringgit receipt
     assert.equal(byStatus('duplicate').length, 1);
     assert.equal(byStatus('processing').length, 1);
     assert.ok(byStatus('auto_approved').length > 20 && byStatus('approved').length > 5);
@@ -463,7 +463,7 @@ describe('mock dataset integrity', () => {
     assert.ok(Math.abs(total - 1) < 1e-9);
     const sav = S.potentialVsRealisedSavings(dataset);
     assert.ok(sav.potential.total >= 0 && sav.realised.total >= 0);
-    assert.equal(S.reviewQueue(dataset).needsReview.length, 2);
+    assert.equal(S.reviewQueue(dataset).needsReview.length, 3);
     assert.ok(S.replenishmentEstimates(dataset).some((r) => r.status === 'due'));
     const cmp = S.retailerBasketComparison([{ productId: 'prod-pampers', quantity: 1 }, { productId: 'prod-eggs', quantity: 2 }], dataset);
     assert.ok(cmp.retailers.some((r) => r.missing.length > 0), 'a retailer without a listing is marked missing');

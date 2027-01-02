@@ -153,3 +153,11 @@ test("receipt-reader: no deny rule blocks the work tree or the answer (first liv
     "Edit", "MultiEdit", "Write", "Edit(./out/**)", "Write(./out/**)"];
   for (const rule of [...fromJson, ...fromCli]) assert.ok(!covers.includes(rule), `deny rule ${rule} would block the reader`);
 });
+
+test("D43: the scraper's store choice lists every store adapter, and only those", async () => {
+  const { ADAPTERS } = await import("../jobs/adapters/index.ts");
+  const m = /^\s+options: \[(.+)\]\s*$/m.exec(read(DATA, "scraper.yml"));
+  assert.ok(m, "scraper.yml has a store options list");
+  const options = m[1].split(",").map((s) => s.trim());
+  assert.deepEqual([...options].sort(), ["all", ...ADAPTERS.map((a) => a.retailerId)].sort());
+});

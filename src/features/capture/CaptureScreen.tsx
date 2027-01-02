@@ -25,6 +25,7 @@ function summarise(ds: Dataset, r: Dataset["receipts"][number]): ReceiptSummary 
     storeName: r.storeLabel ?? retailerName(r.retailerId) ?? r.retailerNameRaw ?? (r.status === "processing" ? "Receipt being read" : "Store not read yet"),
     when: r.purchasedAt,
     total: r.printedTotal,
+    currency: r.currency,
     itemCount: r.reviewLines.filter((l) => l.kind === "product").length,
     problems: (r.approvalChecks ?? []).filter((c) => !c.passed).map((c) => c.detail ?? RULE_LABEL[c.rule]),
     duplicateOfId: r.duplicateOfReceiptId,
@@ -181,6 +182,7 @@ export function CaptureScreen() {
                 storeName={saved.status === "processing" ? undefined : savedSummary.storeName}
                 when={savedSummary.when}
                 total={savedSummary.total}
+                currency={savedSummary.currency}
                 itemCount={savedSummary.itemCount}
                 problems={savedSummary.problems}
                 href={receiptHref(saved.id)}

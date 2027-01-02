@@ -47,8 +47,10 @@ export const WRITER = "action:receipt-reader";
 /** Paths the receipt-reader writes (data-contract §3 writer table). */
 export const OWNED_PREFIXES = ["receipts/", "purchases/", "audit/", "runs/"] as const;
 export const PROVIDER = "claude-code-action";
-export const PROMPT_VERSION = "r1";
-export const SCHEMA_VERSION = "1";
+// D43: r2 asks for the currency, country, address and tax label (JB receipts); schema 1.1 adds them as optional
+// fields, so every extraction written under schema 1 stays valid. The prompt and schema files keep their names.
+export const PROMPT_VERSION = "r2";
+export const SCHEMA_VERSION = "1.1";
 /** Largest model answer read from out/ (the schema caps make a valid one far smaller). */
 export const MAX_OUTPUT_BYTES = 1024 * 1024;
 const NO_SHA = "0".repeat(40);
@@ -241,7 +243,9 @@ function buildContext(files: ReadonlyMap<string, string>, nowMs: number) {
       printedTotal: cents(r.printedTotal),
     }]),
   );
-  return { match, packs, others };
+  // D43: the owner's rate, S$1 = RM x, for ringgit receipts (absent: those go to review, R5).
+  const myrPerSgd = dataset.household.exchangeRate?.myrPerSgd;
+  return { match, packs, others, myrPerSgd };
 }
 
 const STATUS_OF: Record<ExtractionDecision, ReceiptStatus> = {
@@ -279,7 +283,7 @@ export async function runApply(opts: ApplyOptions): Promise<ApplyResult> {
   }
   if (work.length === 0) return { startedAt, outcomes: [], ignored, committed: false };
 
-  const { match, packs, others } = buildContext(files, startMs);
+  const { match, packs, others, myrPerSgd } = buildContext(files, startMs);
   // The model the read job ran for every receipt of this run (plan `.model`, as prepare wrote it; only a model alias).
   const model = plan.model ?? runModel(work, jobSettings(files).receiptModel);
   const readerResult = opts.readerResult ?? "success";
@@ -300,7 +304,7 @@ export async function runApply(opts: ApplyOptions): Promise<ApplyResult> {
     };
     const otherList = [...others.values()];
     const propose = (run: ExtractionRun, extracted: ExtractedReceiptV1 | undefined): ExtractionData => {
-      const out = proposeReceipt({ receiptId: p.receiptId, run, extracted, sha256s: p.sha256s, others: otherList, match, nowMs: startMs });
+      const out = proposeReceipt({ receiptId: p.receiptId, run, extracted, sha256s: p.sha256s, others: otherList, match, nowMs: startMs, myrPerSgd });
       return { run, extracted: run.status === "succeeded" ? extracted : undefined, ...out };
     };
     const failedRead = (status: "failed" | "schema_invalid", error: string) => propose({ ...baseRun, status, error: clip(error) }, undefined);
@@ -320,6 +324,8 @@ export async function runApply(opts: ApplyOptions): Promise<ApplyResult> {
           purchasedAt: pr.purchasedAt as string, reviewLines: pr.reviewLines, adjustments: pr.adjustments,
           gstMode: pr.gstMode, gstAmount: pr.gstAmount, approvedVia: "auto", createdAt: startedAt,
           packSizeOf: (id) => packs.get(id),
+          // D43: ringgit amounts are converted to S$ at the owner's rate now; the printed RM amounts are kept.
+          ...(pr.currency === "MYR" && { fromMyr: { myrPerSgd: myrPerSgd ?? Number.NaN } }),
         });
         purchase = asWritten({ _kind: "purchase", _v: 1, id: purchaseId, updatedAt: startMs, updatedBy: WRITER, data: built });
         if (!validateRecord("purchase", purchase).success) purchase = undefined;

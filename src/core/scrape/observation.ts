@@ -1,5 +1,5 @@
 import { isCents, isWithinMoneyLimit } from "../money.ts";
-import { AVAILABILITIES, STORE_IDS, ScrapeError } from "./types.ts";
+import { AVAILABILITIES, STORE_CURRENCY, STORE_IDS, ScrapeError } from "./types.ts";
 import type { Availability, Observation, ParsedOffer, StoreId } from "./types.ts";
 import { hostBelongsTo } from "./hosts.ts";
 
@@ -36,6 +36,10 @@ export function validateObservation(input: unknown): Observation {
   if (typeof url !== "string" || url.length === 0 || url.length > MAX_URL) bad("url missing or too long");
   if (!hostMatches(storeId, url)) bad("url must be https on the store's own domain");
 
+  // D43: a price is in the store's own currency; absent means the store's.
+  const currency = o.currency ?? STORE_CURRENCY[storeId];
+  if (currency !== STORE_CURRENCY[storeId]) bad("currency is not the store's currency");
+
   const priceCents = o.priceCents;
   if (!isCents(priceCents)) bad("priceCents must be a safe integer");
   if (priceCents <= 0 || !isWithinMoneyLimit(priceCents)) bad("priceCents out of range");
@@ -51,7 +55,7 @@ export function validateObservation(input: unknown): Observation {
   const seenAt = o.seenAt;
   if (typeof seenAt !== "string" || !ISO_RE.test(seenAt) || Number.isNaN(Date.parse(seenAt))) bad("seenAt must be an ISO 8601 datetime with offset");
 
-  return { store: storeId, url, priceCents, packText: pack, availability: availability as Availability, seenAt };
+  return { store: storeId, url, priceCents, currency: STORE_CURRENCY[storeId], packText: pack, availability: availability as Availability, seenAt };
 }
 
 /** Combine a parsed offer with its page URL and the (caller-supplied) time. */
@@ -60,6 +64,7 @@ export function toObservation(offer: ParsedOffer, store: StoreId, url: string, s
     store,
     url,
     priceCents: offer.priceCents,
+    currency: offer.currency,
     packText: offer.packText ?? "",
     availability: offer.availability,
     seenAt,

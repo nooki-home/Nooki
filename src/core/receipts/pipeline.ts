@@ -2,12 +2,13 @@
 // reconcile (R1) → decide (D15). Produces the `proposed` block, `extractedLines` and `decision` of an
 // extraction file (data-contract §4.3). The job (receipt-apply) and the device both call this.
 import type { ExtractedReceiptV1, ExtractionRun, Id, ReceiptAdjustment, ReviewLine } from "../domain/types.ts";
+import { isValidRate } from "../fx.ts";
 import { centsToNumber } from "../money.ts";
 import { decide, evaluateD15 } from "./approve.ts";
 import { findDuplicate } from "./dedupe.ts";
 import { matchLine } from "./match.ts";
 import { normaliseExtraction } from "./normalise.ts";
-import { reconcile, toReconciliation } from "./reconcile.ts";
+import { reconcile, taxRuleFor, toReconciliation } from "./reconcile.ts";
 import type { DedupeRecord, ExtractionData, MatchContext } from "./types.ts";
 
 export interface ProposeInput {
@@ -21,6 +22,8 @@ export interface ProposeInput {
   match: Omit<MatchContext, "retailerId">;
   /** Clock reading (epoch ms) for the R2 date window; the job passes its start time. */
   nowMs: number;
+  /** D43: the owner's rate, S$1 = RM x, when set. A ringgit receipt without it goes to review (R5). */
+  myrPerSgd?: number;
 }
 
 export type ProposeOutput = Pick<ExtractionData, "extractedLines" | "proposed" | "decision">;
@@ -86,9 +89,12 @@ export function proposeReceipt(input: ProposeInput): ProposeOutput {
     gstAmount: n.gstAmount,
     printedTotal: n.printedTotal,
     unreadable: n.unreadable,
+    taxRule: taxRuleFor(n.currency),
+    currency: n.currency,
   });
   const d15 = evaluateD15({
     reconciliation: rec,
+    currency: { currency: n.currency, rateSet: input.myrPerSgd !== undefined && isValidRate(input.myrPerSgd), conflict: n.countryConflict },
     retailerId: n.retailerId,
     purchasedAt: n.purchasedAt,
     duplicate,
@@ -101,6 +107,7 @@ export function proposeReceipt(input: ProposeInput): ProposeOutput {
     extractedLines: n.extractedLines,
     proposed: {
       retailerId: n.retailerId,
+      ...(n.currency === "MYR" && { currency: "MYR" as const }),
       storeLabel: n.storeLabel,
       purchasedAt: n.purchasedAt,
       receiptNumber: n.receiptNumber,

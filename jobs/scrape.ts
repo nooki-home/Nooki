@@ -231,28 +231,29 @@ async function runStore(opts: ScrapeOptions, adapter: StoreAdapter, cfg: StoreCo
     const { pack, unitPrice: unit, flags } = verdict;
     const shelf = centsToNumber(observed.priceCents);
 
-    // Promotions the adapter can read off the page.
+    // Promotions the adapter can read off the page. Every one is recorded; the observation links the price cut when
+    // there is one (it sets the effective price), else the first. A multi-buy never changes the effective price.
     const drafts = adapter.promotions?.(out.body, out.url) ?? [];
     let promotionId: string | undefined;
     let effective = shelf;
-    const first = drafts[0];
-    if (first) {
-      promotionId = newId("pm", nowMs);
+    const cut = drafts.find((d) => (d.type === "price_cut" || d.type === "percent_off") && d.promoPrice !== undefined && d.promoPrice > 0 && d.promoPrice <= shelf);
+    const linked = cut ?? drafts[0];
+    drafts.forEach((d) => {
+      const id = newId("pm", nowMs);
+      if (d === linked) promotionId = id;
       const list = promos.get(month) ?? [];
       list.push({
-        id: promotionId, retailerId: adapter.retailerId, productId: listing.productId, retailerListingId: listing.id,
-        type: first.type, descriptionRaw: first.descriptionRaw, sourceUrl: out.url, observedAt: toSgtIso(nowMs),
-        ...(first.minQty !== undefined && { minQty: first.minQty }),
-        ...(first.promoPrice !== undefined && { promoPrice: first.promoPrice }),
-        ...(first.percentOff !== undefined && { percentOff: first.percentOff }),
-        ...(first.membershipProgram !== undefined && { membershipProgram: first.membershipProgram }),
-        ...(first.validTo !== undefined && { validTo: first.validTo }),
+        id, retailerId: adapter.retailerId, productId: listing.productId, retailerListingId: listing.id,
+        type: d.type, descriptionRaw: d.descriptionRaw, sourceUrl: out.url, observedAt: toSgtIso(nowMs),
+        ...(d.minQty !== undefined && { minQty: d.minQty }),
+        ...(d.promoPrice !== undefined && { promoPrice: d.promoPrice }),
+        ...(d.percentOff !== undefined && { percentOff: d.percentOff }),
+        ...(d.membershipProgram !== undefined && { membershipProgram: d.membershipProgram }),
+        ...(d.validTo !== undefined && { validTo: d.validTo }),
       });
       promos.set(month, list);
-      if ((first.type === "price_cut" || first.type === "percent_off") && first.promoPrice !== undefined && first.promoPrice > 0 && first.promoPrice <= shelf) {
-        effective = first.promoPrice;
-      }
-    }
+    });
+    if (cut?.promoPrice !== undefined) effective = cut.promoPrice;
 
     const status = verdict.status;
     const entry: Json = {
@@ -265,7 +266,8 @@ async function runStore(opts: ScrapeOptions, adapter: StoreAdapter, cfg: StoreCo
       sourceUrl: observed.url,
       observedAt: observed.seenAt,
       channel: "online",
-      currency: "SGD",
+      // D43: the store's own currency (ringgit for Jaya Grocer); the loader keeps ringgit prices out of S$ rules.
+      currency: observed.currency,
       shelfPrice: shelf,
       effectivePrice: effective,
       membershipRequired: false,

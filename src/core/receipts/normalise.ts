@@ -5,7 +5,7 @@ import type { ExtractedLine, ExtractedReceiptV1, GstMode, Id, ReceiptAdjustmentK
 import { isIsoDate } from "../dates.ts";
 import { centsToNumber, isWithinMoneyLimit, numberToCents } from "../money.ts";
 import { classifyLineKind } from "../reference/receiptLines.ts";
-import { resolveRetailerName } from "../reference/retailers.ts";
+import { countryEvidence, resolveRetailer, retailerById, type CountryEvidence } from "../reference/retailers.ts";
 import type { AdjustmentCents, Cents, LineCents } from "./types.ts";
 
 export interface NormalisedLine extends LineCents {
@@ -27,6 +27,13 @@ export interface NormalisedAdjustment extends AdjustmentCents {
 export interface NormalisedReceipt {
   retailerId?: Id;
   retailerNameRaw?: string;
+  /**
+   * D43: the currency every amount below is in. The store's currency when the store is known; else ringgit when the
+   * receipt itself shows it (RM, MYR, a Malaysian address); else SGD.
+   */
+  currency: "SGD" | "MYR";
+  /** Set when what the receipt shows contradicts its store's country (R5 then fails and it goes to review). */
+  countryConflict?: string;
   storeLabel?: string;
   /** `YYYY-MM-DDTHH:MM:SS+08:00`, or `YYYY-MM-DD` when no time is printed (never invented). */
   purchasedAt?: string;
@@ -126,8 +133,24 @@ export interface NormaliseOptions {
 export function normaliseExtraction(x: ExtractedReceiptV1, o: NormaliseOptions): NormalisedReceipt {
   const warnings: string[] = [];
   const retailerNameRaw = cleanText(x.retailer.name);
-  const retailerId = resolveRetailerName(retailerNameRaw);
-  if (retailerNameRaw && !retailerId) warnings.push(`unknown retailer "${retailerNameRaw}"`);
+  // D43: the receipt's own evidence of its country decides "GIANT" (Singapore or Johor Bahru) and its currency.
+  const evidence: CountryEvidence = {
+    texts: [x.retailer.name, x.retailer.branch, x.retailer.uen, x.totals.taxLabel],
+    address: x.retailer.address,
+    currency: x.totals.currency,
+    country: x.retailer.country,
+  };
+  const retailerId = resolveRetailer(retailerNameRaw, evidence);
+  if (retailerNameRaw && !retailerId) warnings.push(`unknown or ambiguous retailer "${retailerNameRaw}"`);
+  const store = retailerId === undefined ? undefined : retailerById(retailerId);
+  const shows = countryEvidence(evidence);
+  const currency: "SGD" | "MYR" = store ? store.currency : x.totals.currency === "MYR" || (shows.has("MY") && !shows.has("SG")) ? "MYR" : "SGD";
+  let countryConflict: string | undefined;
+  if (store && [...shows].some((c) => c !== store.country)) {
+    countryConflict = store.country === "MY"
+      ? `The receipt shows Singapore (S$, GST or a Singapore address), but ${store.name} is in Johor Bahru: check the store`
+      : `The receipt shows Malaysia (RM, SST or a Malaysian address), but ${store.name} is in Singapore: check the store`;
+  }
 
   const purchasedAt = purchasedAtFrom(x.transaction.date, x.transaction.time);
   if (x.transaction.date && !purchasedAt) warnings.push(`unreadable date "${x.transaction.date}"`);
@@ -214,6 +237,8 @@ export function normaliseExtraction(x: ExtractedReceiptV1, o: NormaliseOptions):
   return {
     retailerId,
     retailerNameRaw,
+    currency,
+    ...(countryConflict !== undefined && { countryConflict }),
     storeLabel: cleanText(x.retailer.branch),
     purchasedAt,
     receiptNumber: cleanText(x.transaction.receiptNumber),

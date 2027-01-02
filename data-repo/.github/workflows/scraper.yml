@@ -12,7 +12,7 @@ on:
         description: "One store only (all = every enabled store; a probe needs one store)"
         type: choice
         default: all
-        options: [all, fairprice, redmart, sheng-siong, cold-storage, giant]
+        options: [all, fairprice, redmart, sheng-siong, cold-storage, jaya-grocer, giant]
       probe:
         description: "Probe only: one robots.txt + one page request, nothing written"
         type: boolean

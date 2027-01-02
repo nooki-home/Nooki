@@ -198,15 +198,15 @@ test("per-store switch: off in settings, terms unreviewed, or adapter disabled i
   const s = setup([
     { retailerId: "fairprice", enabled: false, urls: [`${FP}/product/a`] },
     { retailerId: "redmart", terms: false, urls: [`${RM}/products/a.html`] },
-    { retailerId: "cold-storage", urls: ["https://coldstorage.com.sg/product/a"] },
-    { retailerId: "giant", enabled: false, urls: [] },
+    { retailerId: "giant", urls: ["https://giant.sg/product/a"] },
   ]);
   const report = await run(s);
   assert.equal(s.web.log.length, 0);
-  assert.deepEqual(report.stores.map((r) => r.outcome), ["off", "off", "off", "off", "off"]); // sheng-siong has no config: off too
+  // sheng-siong, cold-storage and jaya-grocer have no config: off too
+  assert.deepEqual(report.stores.map((r) => r.outcome), ["off", "off", "off", "off", "off", "off"]);
   assert.equal(stateOf(s, "fairprice").disabledReason, "switched off in settings");
   assert.equal(stateOf(s, "redmart").disabledReason, "terms not reviewed");
-  assert.match(stateOf(s, "cold-storage").disabledReason, /TLS/);
+  assert.match(stateOf(s, "giant").disabledReason, /unreachable/);
 });
 
 test("stores run in parallel but each is sequential: gaps hold per store", async () => {
@@ -459,4 +459,32 @@ test("listings over the per-run cap rotate across nights instead of always skipp
   await run(s);
   const fetched = new Set(s.web.urls().filter((x) => x.includes("/product/")));
   assert.equal(fetched.size, 3);
+});
+
+test("D43: Jaya Grocer writes ringgit prices; Cold Storage records its multi-buy note without changing the price", async () => {
+  const JAYA = "https://www.jayagrocer.com/products/tong-garden-3-in-1-gift-set-390g";
+  const CS = "https://coldstorage.com.sg/product/pork-belly-iberico-sukiyaki-spain-200g";
+  const s = setup([{ retailerId: "jaya-grocer", urls: [JAYA] }, { retailerId: "cold-storage", urls: [CS] }]);
+  s.web.set("https://www.jayagrocer.com/robots.txt", { body: "User-agent: *\nAllow: /\nDisallow: /cart/\nDisallow: /checkout\nDisallow: /search\n" });
+  s.web.set("https://coldstorage.com.sg/robots.txt", { body: "User-agent: *\nDisallow:\n" });
+  s.web.set(JAYA, { body: fx("jayagrocer-product.html") });
+  s.web.set(CS, { body: fx("coldstorage-product.html") });
+  const report = await run(s);
+  assert.equal(of(report, "jaya-grocer").outcome, "ok");
+  assert.equal(of(report, "cold-storage").outcome, "ok");
+  for (const l of s.web.log) assert.equal(l.userAgent, "Nooki/0.1.0 (personal price checker)");
+  const jf = files(s.dir).find((f) => f.startsWith("prices/") && f.includes("/jaya-grocer/"))!;
+  const jo = readJson(s, jf).data.observations[0];
+  assert.deepEqual([jo.currency, jo.shelfPrice, jo.effectivePrice, jo.availability], ["MYR", 17.9, 17.9, "unknown"]);
+  const cf = files(s.dir).find((f) => f.startsWith("prices/") && f.includes("/cold-storage/"))!;
+  const co = readJson(s, cf).data.observations[0];
+  assert.deepEqual([co.currency, co.shelfPrice, co.effectivePrice], ["SGD", 9.5, 9.5]);
+  const pf = files(s.dir).find((f) => f.startsWith("promotions/") && f.includes("cold-storage"))!;
+  const promos = readJson(s, pf).data.promotions;
+  assert.deepEqual(promos.map((p: { type: string; descriptionRaw: string; minQty?: number; promoPrice?: number }) => [p.type, p.descriptionRaw, p.minQty, p.promoPrice]), [["multi_buy", "Any 2 @ $10.90", 2, 10.9]]);
+  assert.equal(co.promotionId, promos[0].id);
+  for (const f of files(s.dir).filter((x) => /^(prices|promotions|runs|state)\//.test(x))) {
+    const r = parseRecordFile(f, readFileSync(path.join(s.dir, f), "utf8"));
+    assert.ok(r.ok, `${f}: ${r.ok ? "" : r.message}`);
+  }
 });

@@ -53,6 +53,8 @@ export type ExtractionDecision = "auto_approved" | "needs_review" | "duplicate" 
 /** `proposed` block of an extraction file: deterministic output of src/core/receipts. */
 export interface ProposedReceipt {
   retailerId?: Id;
+  /** D43: present (MYR) when the receipt is in ringgit; every amount in this block is then in ringgit. */
+  currency?: "MYR";
   storeLabel?: string;
   purchasedAt?: string;
   receiptNumber?: string;
@@ -133,7 +135,16 @@ export interface ReconcileInput {
   printedTotal?: Cents;
   /** Reasons found upstream (e.g. an unreadable adjustment) that stop R1 from passing. */
   unreadable?: readonly string[];
+  /**
+   * D43. `sg_gst` (default): Singapore GST, with the 9% checks (D36 on exclusive receipts, the inclusive warning).
+   * `printed`: a Malaysian receipt's SST or service tax: the printed tax line is used as it is, no rate check.
+   */
+  taxRule?: TaxRule;
+  /** Currency the amounts are in, for the words of a blocker (default SGD). */
+  currency?: "SGD" | "MYR";
 }
+
+export type TaxRule = "sg_gst" | "printed";
 
 export type LineFlagCode = "qty_times_unit_price_mismatch";
 

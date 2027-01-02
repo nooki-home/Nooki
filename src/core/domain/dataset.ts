@@ -64,8 +64,13 @@ export interface Dataset {
   /** Verified purchases: derived from approved / auto_approved receipts only. */
   purchases: Purchase[];
   retailerListings: RetailerListing[];
-  /** Market price observations (grocery + appliances, incl. the manual in-store quote). */
+  /** Market price observations in S$ (grocery + appliances, incl. the manual in-store quote). */
   observations: PriceObservation[];
+  /**
+   * D43: shelf prices in ringgit (Jaya Grocer's online store), kept out of `observations` so no S$ rule (Buy now,
+   * usual price, alerts, Where to shop) ever reads them. Shown only on the product page's "In JB" line.
+   */
+  myrObservations?: PriceObservation[];
   promotions: Promotion[];
   applianceExtras: Record<Id, ApplianceOfferExtras>;
   /** Latest offer per appliance x retailer, incl. the manual in-store quote. */

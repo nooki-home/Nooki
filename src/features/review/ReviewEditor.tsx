@@ -12,7 +12,8 @@ import { ChecksList } from "@/components/capture/ReviewScreen";
 import { inputCls, labelCls, primaryBtn, secondaryBtn, smallLabelCls, textBtn } from "@/components/capture/styles";
 import { showSampleNotice } from "@/components/ui/SampleNotice";
 import { ProductForm } from "@/components/groceries/ProductForm";
-import { formatDate, formatSGD, formatTime } from "@/lib/format";
+import { formatDate, formatMoneyIn, formatTime } from "@/lib/format";
+import { myrWithSgd, ownerRate } from "@/lib/view/jb";
 import type { NookiStore } from "@/storage/store";
 import {
   draftFromReceipt,
@@ -34,6 +35,7 @@ import {
   type Draft,
   type LineDraft,
   type ProductOption,
+  receiptCurrency,
 } from "./model";
 import { saveReview, writeApproval, writeDecision } from "./actions";
 
@@ -44,11 +46,12 @@ const SOURCE_WORDS: Record<string, string> = {
   receipt_fuzzy: "similar name", llm_suggested: "reader's suggestion", manual: "chosen by you", scraper_listing: "store listing",
 };
 const pct = (n: number) => `${Math.round(n * 100)}%`;
-const money = (c: number) => formatSGD(centsToNumber(c));
+/** Cents in the receipt's own currency (D43: ringgit for a JB store). */
+const moneyIn = (cur: "SGD" | "MYR", c: number) => formatMoneyIn(cur, centsToNumber(c));
 /** A typed amount shown back as money ("2.8" reads "S$2.80"); text that is not an amount stays as typed. */
-const moneyText = (t: string) => {
+const moneyTextIn = (cur: "SGD" | "MYR", t: string) => {
   const c = parseMoneyText(t);
-  return typeof c === "number" ? money(c) : `S$${t}`;
+  return typeof c === "number" ? moneyIn(cur, c) : `${cur === "MYR" ? "RM " : "S$"}${t}`;
 };
 
 type Save = { state: "idle" | "saving" | "saved" | "blocked" | "error"; message?: string };
@@ -79,10 +82,17 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
   const knownRetailers = useMemo(() => new Set(ds.retailers.map((r) => r.id)), [ds.retailers]);
   const nowMs = parseIsoTimestamp(ds.now) ?? 0;
   const copy = useMemo(() => draftToCopy(draft, base), [draft, base]);
+  // D43: a Johor Bahru receipt is read and reviewed in ringgit and saved in S$ at the owner's rate.
+  const cur = receiptCurrency(base, copy.header.retailerId);
+  const sym = cur === "MYR" ? "RM" : "S$";
+  const tax = cur === "MYR" ? "Tax" : "GST";
+  const rate = ownerRate(ds);
+  const money = (c: number) => moneyIn(cur, c);
+  const moneyText = (t: string) => moneyTextIn(cur, t);
   const notDup = notDuplicateOf(receipt);
   const checks = useMemo(
-    () => liveChecks(base, copy, { receipts: ds.receipts, knownProductIds: known, nowMs, notDuplicateOf: notDup, knownRetailerIds: knownRetailers }),
-    [base, copy, ds.receipts, known, nowMs, notDup, knownRetailers],
+    () => liveChecks(base, copy, { receipts: ds.receipts, knownProductIds: known, nowMs, notDuplicateOf: notDup, knownRetailerIds: knownRetailers, myrPerSgd: rate }),
+    [base, copy, ds.receipts, known, nowMs, notDup, knownRetailers, rate],
   );
   const failed = checks.d15.checks.filter((c) => !c.passed);
   const rec = checks.reconciliation;
@@ -192,14 +202,14 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
       const now = store.dataset();
       const fresh = liveChecks(base, copy, {
         receipts: now.receipts, knownProductIds: new Set(now.products.map((p) => p.id)), nowMs: parseIsoTimestamp(now.now) ?? nowMs, notDuplicateOf: notDup,
-        knownRetailerIds: new Set(now.retailers.map((r) => r.id)),
+        knownRetailerIds: new Set(now.retailers.map((r) => r.id)), myrPerSgd: ownerRate(now),
       });
       const shown = new Set(failed.map((c) => c.rule));
       const surprise = fresh.d15.checks.find((c) => !c.passed && !shown.has(c.rule));
       if (surprise) throw new Error(`A check changed just now: ${surprise.detail ?? surprise.rule}. Look at the checks again before approving.`);
       const at = Date.now();
       const plan = planApproval({
-        receipt: { ...base, status: receipt.status }, copy, checks: fresh, acknowledged: ack, products: now.products, aliases: now.aliases, at: toSgtIso(at), actorMemberId: actor,
+        receipt: { ...base, status: receipt.status }, copy, checks: fresh, acknowledged: ack, products: now.products, aliases: now.aliases, at: toSgtIso(at), actorMemberId: actor, myrPerSgd: ownerRate(now),
         ids: { purchaseId: newId("pu", at), auditId: newId("au", at), newAliasId: () => newId("al", at) },
       });
       if (!plan.ok) throw new Error(plan.message);
@@ -227,7 +237,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
       ? `Totals differ by ${money(Math.abs(rec.difference))}${others > 0 ? ` and ${others} more ${others === 1 ? "check has" : "checks have"} not passed` : ""}. Approve anyway`
       : `${failed.length} ${failed.length === 1 ? "check has" : "checks have"} not passed. Approve anyway`;
   const lineWarnings = rec.lineFlags.map((f) => `Line ${draft.lines.findIndex((l) => l.lineNo === f.lineNo) + 1}: quantity × price is ${money(f.expected)}, the amount is ${money(f.actual)} before discount.`);
-  if (rec.gstPlausible === false && draft.gstMode === "inclusive") lineWarnings.push("The GST amount is not about 9/109 of the total. GST-inclusive receipts are only warned about, not blocked.");
+  if (cur === "SGD" && rec.gstPlausible === false && draft.gstMode === "inclusive") lineWarnings.push("The GST amount is not about 9/109 of the total. GST-inclusive receipts are only warned about, not blocked.");
 
   const isFolded = (l: LineDraft) =>
     !showSettled && settled.has(l.lineNo) && !openLines.has(l.lineNo) && !copy.problems.some((p) => p.field.startsWith(`line${l.lineNo}.`));
@@ -323,15 +333,15 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
                         <input id={`${uid}-q${l.lineNo}`} inputMode="decimal" value={l.qty} disabled={disabled} {...fieldProps(f("qty"))} onChange={(e) => setLine(l.lineNo, { qty: e.target.value }, true)} className={`${inputCls} font-num`} />
                       </div>
                       <div>
-                        <label htmlFor={`${uid}-u${l.lineNo}`} className={smallLabelCls}>Price each (S$)</label>
+                        <label htmlFor={`${uid}-u${l.lineNo}`} className={smallLabelCls}>Price each ({sym})</label>
                         <input id={`${uid}-u${l.lineNo}`} inputMode="decimal" value={l.unitPrice} disabled={disabled} {...fieldProps(f("unitPrice"))} onChange={(e) => setLine(l.lineNo, { unitPrice: e.target.value }, true)} className={`${inputCls} font-num`} />
                       </div>
                       <div>
-                        <label htmlFor={`${uid}-x${l.lineNo}`} className={smallLabelCls}>Discount (S$)</label>
+                        <label htmlFor={`${uid}-x${l.lineNo}`} className={smallLabelCls}>Discount ({sym})</label>
                         <input id={`${uid}-x${l.lineNo}`} inputMode="decimal" value={l.discount} disabled={disabled} {...fieldProps(f("discount"))} onChange={(e) => setLine(l.lineNo, { discount: e.target.value }, true)} className={`${inputCls} font-num`} />
                       </div>
                       <div>
-                        <label htmlFor={`${uid}-t${l.lineNo}`} className={smallLabelCls}>Amount (S$)</label>
+                        <label htmlFor={`${uid}-t${l.lineNo}`} className={smallLabelCls}>Amount ({sym})</label>
                         <input id={`${uid}-t${l.lineNo}`} inputMode="decimal" value={l.total} disabled={disabled} {...fieldProps(f("total"))} onChange={(e) => setLine(l.lineNo, { total: e.target.value })} className={`${inputCls} font-num`} />
                       </div>
                     </div>
@@ -432,7 +442,7 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
               <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-end gap-2">
                 <p className="pb-3 text-[0.9375rem] text-text">{a.label} <span className="text-muted">({ADJ_LABEL[a.kind]})</span></p>
                 <div>
-                  <label htmlFor={`${uid}-a-${a.id}`} className={smallLabelCls}>Amount (S$)</label>
+                  <label htmlFor={`${uid}-a-${a.id}`} className={smallLabelCls}>Amount ({sym})</label>
                   <input id={`${uid}-a-${a.id}`} inputMode="decimal" value={a.amount} disabled={disabled} {...fieldProps(`adj.${a.id}`)} onChange={(e) => change((d) => ({ ...d, adjustments: d.adjustments.map((x) => (x.id === a.id ? { ...x, amount: e.target.value } : x)) }))} className={`${inputCls} font-num`} />
                 </div>
                 <button type="button" aria-label={`Remove ${a.label}`} disabled={disabled} onClick={() => change((d) => ({ ...d, adjustments: d.adjustments.filter((x) => x.id !== a.id) }))} className="inline-flex size-11 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40">
@@ -444,30 +454,30 @@ export function ReviewEditor({ receipt, ds, store, readOnly }: { receipt: Receip
         )}
         <div className="mt-3 grid gap-3 sm:grid-cols-3" hidden={!totalsOpen}>
           <div>
-            <label htmlFor={`${uid}-total`} className={labelCls}>Printed total (S$)</label>
+            <label htmlFor={`${uid}-total`} className={labelCls}>Printed total ({sym})</label>
             <input id={`${uid}-total`} inputMode="decimal" value={draft.printedTotal} disabled={disabled} {...fieldProps("printedTotal")} onChange={(e) => change((d) => ({ ...d, printedTotal: e.target.value }))} className={`${inputCls} font-num`} />
           </div>
-          {!showGst && <button type="button" onClick={() => setGstOpen(true)} className={`${textBtn} justify-self-start self-end`}>Edit GST</button>}
+          {!showGst && <button type="button" onClick={() => setGstOpen(true)} className={`${textBtn} justify-self-start self-end`}>Edit {tax}</button>}
           <div hidden={!showGst}>
-            <label htmlFor={`${uid}-gstm`} className={labelCls}>GST</label>
+            <label htmlFor={`${uid}-gstm`} className={labelCls}>{tax}</label>
             <select id={`${uid}-gstm`} value={draft.gstMode} disabled={disabled} onChange={(e) => change((d) => ({ ...d, gstMode: e.target.value as Draft["gstMode"] }))} className={inputCls}>
               <option value="">Not shown</option>
               <option value="inclusive">Included in prices</option>
               <option value="exclusive">Added on top</option>
-              <option value="absent">No GST</option>
+              <option value="absent">{`No ${tax}`}</option>
             </select>
           </div>
           <div hidden={!showGst}>
-            <label htmlFor={`${uid}-gst`} className={labelCls}>GST amount (S$)</label>
+            <label htmlFor={`${uid}-gst`} className={labelCls}>{tax} amount ({sym})</label>
             <input id={`${uid}-gst`} inputMode="decimal" value={draft.gstAmount} disabled={disabled || draft.gstMode === "absent" || draft.gstMode === ""} {...fieldProps("gstAmount")} onChange={(e) => change((d) => ({ ...d, gstAmount: e.target.value }))} className={`${inputCls} font-num`} />
           </div>
         </div>
         <dl className="mt-3 space-y-1 border-t border-hairline pt-2 text-[0.9375rem]" aria-label="Totals worked out">
           {rec.linesTotal !== rec.computedTotal && <div className="flex justify-between gap-3"><dt className="text-muted">Lines (after line discounts)</dt><dd className="font-num text-text">{money(rec.linesTotal)}</dd></div>}
           {rec.adjustmentsTotal !== 0 && <div className="flex justify-between gap-3"><dt className="text-muted">Receipt adjustments</dt><dd className="font-num text-text">{money(rec.adjustmentsTotal)}</dd></div>}
-          {rec.gstAdded !== 0 && <div className="flex justify-between gap-3"><dt className="text-muted">GST added</dt><dd className="font-num text-text">{money(rec.gstAdded)}</dd></div>}
+          {rec.gstAdded !== 0 && <div className="flex justify-between gap-3"><dt className="text-muted">{tax} added</dt><dd className="font-num text-text">{money(rec.gstAdded)}</dd></div>}
           <div className="flex justify-between gap-3"><dt className="font-medium text-text">Adds up to</dt><dd className="font-num font-medium text-text" data-testid="computed-total">{money(rec.computedTotal)}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-muted">Printed total</dt><dd className="font-num text-text">{rec.printedTotal !== undefined ? money(rec.printedTotal) : "Not entered"}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted">Printed total</dt><dd className="font-num text-text" data-testid="printed-total">{rec.printedTotal === undefined ? "Not entered" : cur === "MYR" ? myrWithSgd(centsToNumber(rec.printedTotal), rate) : money(rec.printedTotal)}</dd></div>
           {rec.difference !== undefined && rec.difference !== 0 && (
             <div className="flex justify-between gap-3"><dt className="text-muted">Difference</dt><dd className="font-num font-medium text-negative">{money(Math.abs(rec.difference))}</dd></div>
           )}

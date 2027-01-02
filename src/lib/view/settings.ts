@@ -5,6 +5,7 @@ import type { NotificationEventType } from "../../core/domain/types.ts";
 import { ALERT_CONFIG } from "../../core/alerts/rules.ts";
 import { sgtMonthKey } from "../../core/dates.ts";
 import { retailerById } from "../../core/reference/retailers.ts";
+import { parseRateText, rateText } from "../../core/fx.ts";
 import { formatDate, formatRelative, formatTime } from "../format.ts";
 
 import type { AlertsData, ProfileData, RunData, ScrapersData, SettingsFiles, StoreOutcome, StoreSetting, Workflow } from "./settingsFiles.ts";
@@ -309,17 +310,39 @@ export function outcomeWords(o: StoreOutcome): string {
 }
 
 // D34 (owner, 20 Dec 2026): the first settings/scrapers.json. Every store has its own switch.
+// D43 (owner, 2 Jan 2027): Cold Storage back on (site fixed, probe passed); Jaya Grocer added, the one Johor Bahru
+// store checked nightly; Giant Singapore stays off (its online shop was unreachable).
 const D34_REVIEWED = "2026-12-20T00:00:00+08:00";
-const TLS_NOTE = "origin TLS certificate expired on 2026-12-20; retest";
+const D43_REVIEWED = "2027-01-02T00:00:00+08:00";
+/** The D34 note a saved file may still carry for Cold Storage; D43 replaces it with the fresh one. */
+export const LEGACY_TLS_NOTE = "origin TLS certificate expired on 2026-12-20; retest";
+export const JAYA_NOTE = "Prices from Jaya's online store (KL); JB branches may differ. Known /products/ pages only; robots.txt honoured. Prices are in ringgit and never count towards Buy now or your usual price.";
 export const DEFAULT_SCRAPERS: ScrapersData = {
   stores: [
     { retailerId: "fairprice", adapterKey: "fairprice", enabled: true, termsReviewedAt: D34_REVIEWED, termsNotes: "Known /product/ pages only; robots.txt honoured.", minIntervalMs: 3000, maxListingsPerRun: 60 },
     { retailerId: "redmart", adapterKey: "redmart", enabled: true, termsReviewedAt: D34_REVIEWED, termsNotes: "Lazada product pages; robots.txt honoured.", minIntervalMs: 5000, maxListingsPerRun: 60 },
     { retailerId: "sheng-siong", adapterKey: "sheng-siong", enabled: true, termsReviewedAt: D34_REVIEWED, termsNotes: "One polite request per product; a bot challenge is recorded as blocked by site and never evaded.", minIntervalMs: 3000, maxListingsPerRun: 60 },
-    { retailerId: "cold-storage", adapterKey: "cold-storage", enabled: false, termsNotes: TLS_NOTE, minIntervalMs: 3000, maxListingsPerRun: 60 },
-    { retailerId: "giant", adapterKey: "giant", enabled: false, termsNotes: TLS_NOTE, minIntervalMs: 3000, maxListingsPerRun: 60 },
+    { retailerId: "cold-storage", adapterKey: "cold-storage", enabled: true, termsReviewedAt: D43_REVIEWED, termsNotes: "Known /product/ pages only; robots.txt honoured (it disallows nothing). Site and certificate checked 2 Jan 2027.", minIntervalMs: 3000, maxListingsPerRun: 60 },
+    { retailerId: "giant", adapterKey: "giant", enabled: false, termsNotes: "Online shop giantonline.com.sg unreachable on 2 Jan 2027; retest with probe", minIntervalMs: 3000, maxListingsPerRun: 60 },
+    { retailerId: "jaya-grocer", adapterKey: "jaya-grocer", enabled: true, termsReviewedAt: D43_REVIEWED, termsNotes: JAYA_NOTE, minIntervalMs: 3000, maxListingsPerRun: 60 },
   ],
 };
+
+/**
+ * D43: the Johor Bahru stores Nooki reads receipts from but never checks, each with its one-line reason. Nothing
+ * in Nooki tries to get past a store's bot protection.
+ */
+export const JB_RECEIPTS_ONLY: ReadonlyArray<{ retailerId: string; name: string; reason: string }> = [
+  { retailerId: "giant-my", name: "Giant JB", reason: "Giant Malaysia has no online shop to check." },
+  { retailerId: "lotuss", name: "Lotus's", reason: "Its website blocks automated price checks, so Nooki does not try." },
+  { retailerId: "aeon-my", name: "AEON", reason: "Its online store blocks automated price checks, so Nooki does not try." },
+];
+
+/** The stored store settings with any store the file does not list yet added from the defaults (D43). */
+function withNewDefaults(stores: readonly StoreSetting[]): StoreSetting[] {
+  const have = new Set(stores.map((s) => s.retailerId));
+  return [...stores, ...DEFAULT_SCRAPERS.stores.filter((d) => !have.has(d.retailerId))];
+}
 
 export interface StoreRow {
   retailerId: string;
@@ -333,18 +356,28 @@ export interface StoreRow {
   robots?: string;
   failures?: string;
   disabledReason?: string;
+  /** D43: "JB" for a Johor Bahru store (listed under its own heading); else "SG". */
+  region: "SG" | "JB";
+  /** Not in the saved file yet: shown from the defaults, saved the first time it is switched. */
+  notSaved?: boolean;
 }
 
 /** One row per store: its switch, terms review and the scraper's last outcome (state/scrapers.json). */
 export function storeRows(ds: Dataset, files: SettingsFiles | undefined): StoreRow[] {
   const name = (id: string) => ds.retailers.find((r) => r.id === id)?.name ?? retailerById(id)?.name ?? id;
-  const stores: Array<Pick<StoreSetting, "retailerId" | "enabled" | "termsReviewedAt" | "termsNotes">> = files?.scrapers?.stores
-    ?? (ds.scraperConfigs.length ? ds.scraperConfigs : files ? DEFAULT_SCRAPERS.stores : []);
+  const saved = files?.scrapers?.stores;
+  const stores: Array<Pick<StoreSetting, "retailerId" | "enabled" | "termsReviewedAt" | "termsNotes">> = saved
+    ? withNewDefaults(saved)
+    : (ds.scraperConfigs.length ? ds.scraperConfigs : files ? DEFAULT_SCRAPERS.stores : []);
   const state = files?.scraperState?.stores ?? {};
   return stores.map((s) => {
-    const row: StoreRow = { retailerId: s.retailerId, name: name(s.retailerId), enabled: s.enabled };
+    const row: StoreRow = { retailerId: s.retailerId, name: name(s.retailerId), enabled: s.enabled, region: retailerById(s.retailerId)?.country === "MY" ? "JB" : "SG" };
+    if (saved && !saved.some((x) => x.retailerId === s.retailerId)) row.notSaved = true;
     if (s.termsReviewedAt) row.termsReviewed = `Terms reviewed ${formatDate(s.termsReviewedAt)}.`;
-    if (s.termsNotes) row.termsNotes = s.termsNotes;
+    // A saved D34 TLS note is out of date once the store is fixed (D43): show the current note instead.
+    const fresh = DEFAULT_SCRAPERS.stores.find((d) => d.retailerId === s.retailerId)?.termsNotes;
+    const notes = s.termsNotes === LEGACY_TLS_NOTE && fresh !== undefined ? fresh : s.termsNotes;
+    if (notes) row.termsNotes = notes;
     const st = Object.prototype.hasOwnProperty.call(state, s.retailerId) ? state[s.retailerId] : undefined;
     if (st) {
       row.outcomeCode = st.lastOutcome;
@@ -377,16 +410,22 @@ export function withStoreEnabled(
   on: boolean,
   opts: { termsConfirmedAt?: string } = {},
 ): { ok: true; data: ScrapersData } | { ok: false; needsTerms: true } {
-  const i = base.stores.findIndex((s) => s.retailerId === retailerId);
+  // D43: a store the saved file does not list yet (Jaya Grocer) is added from the defaults.
+  const all = withNewDefaults(base.stores);
+  const i = all.findIndex((s) => s.retailerId === retailerId);
   if (i < 0) return { ok: false, needsTerms: true };
-  const cur = base.stores[i];
+  const cur = all[i];
   const next: StoreSetting = { ...cur, enabled: on };
+  const fresh = DEFAULT_SCRAPERS.stores.find((d) => d.retailerId === retailerId)?.termsNotes;
+  if (cur.termsNotes === LEGACY_TLS_NOTE && fresh !== undefined) next.termsNotes = fresh;
   if (on && !cur.termsReviewedAt) {
     if (!opts.termsConfirmedAt) return { ok: false, needsTerms: true };
     next.termsReviewedAt = opts.termsConfirmedAt;
   }
+  // Only this store changes: other stores missing from the file stay unsaved.
   const stores = base.stores.slice();
-  stores[i] = next;
+  if (i < stores.length) stores[i] = next;
+  else stores.push(next);
   return { ok: true, data: { ...base, stores } };
 }
 
@@ -561,7 +600,32 @@ export function digestSendWords(dow: number, hour: number): string {
 export function profileBase(ds: Dataset, files: SettingsFiles | undefined): ProfileData {
   if (files?.profile) return files.profile;
   const h = ds.household;
-  return { id: "hh_me", name: h.name, currency: "SGD", timezone: h.timezone, gstRate: h.gstRate, membershipPrograms: [...h.membershipPrograms], createdAt: h.createdAt };
+  return {
+    id: "hh_me", name: h.name, currency: "SGD", timezone: h.timezone, gstRate: h.gstRate, membershipPrograms: [...h.membershipPrograms], createdAt: h.createdAt,
+    ...(h.exchangeRate && { exchangeRate: { ...h.exchangeRate } }),
+  };
+}
+
+/**
+ * D43: the owner's own rate for Johor Bahru, typed after "S$1 = RM". Blank clears it (ringgit receipts then wait for
+ * review); the same rate keeps its date; a new rate is dated now.
+ */
+export function applyExchangeRate(base: ProfileData, text: string, nowIso: string): { ok: true; data: ProfileData } | { ok: false; message: string } {
+  if (text.trim() === "") {
+    const rest = { ...base };
+    delete rest.exchangeRate;
+    return { ok: true, data: rest };
+  }
+  const r = parseRateText(text);
+  if (!r.ok) return r;
+  if (base.exchangeRate?.myrPerSgd === r.value) return { ok: true, data: base };
+  return { ok: true, data: { ...base, exchangeRate: { myrPerSgd: r.value, setAt: nowIso } } };
+}
+
+/** "S$1 = RM 3.30, set 2 Jan 2027", or the nudge to set one. */
+export function exchangeRateWords(rate: { myrPerSgd: number; setAt: string } | undefined): string {
+  if (!rate) return "No rate set. Ringgit receipts wait for review until you set one.";
+  return `S$1 = RM ${rateText(rate.myrPerSgd)}, set ${formatDate(rate.setAt)}.`;
 }
 
 /** "FairPrice Plus!, yuu Rewards" -> the programme list (trimmed, no blanks, no repeats). */

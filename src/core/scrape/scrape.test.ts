@@ -100,7 +100,7 @@ test("extractPackText", () => {
 
 test("validateObservation accepts a good observation and builds from a parsed offer", () => {
   const o = toObservation(offer("fairprice", "fairprice-product.html"), "fairprice", FP_URL, AT);
-  assert.deepEqual(o, { store: "fairprice", url: FP_URL, priceCents: 205, packText: "1L", availability: "out_of_stock", seenAt: AT });
+  assert.deepEqual(o, { store: "fairprice", url: FP_URL, priceCents: 205, currency: "SGD", packText: "1L", availability: "out_of_stock", seenAt: AT });
   assert.equal(validateObservation({ ...o, seenAt: "2026-12-20T12:15:00Z" }).seenAt, "2026-12-20T12:15:00Z");
 });
 

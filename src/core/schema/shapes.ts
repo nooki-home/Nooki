@@ -26,6 +26,9 @@ export const notificationEventType = z.enum([
 ]);
 export const deliveryStatus = z.enum(["pending", "sent", "failed", "suppressed"]);
 export const receiptAdjustmentKind = z.enum(["receipt_discount", "voucher_discount", "service_charge", "rounding"]);
+/** D43: ringgit for Johor Bahru receipts and Jaya Grocer prices; S$ everywhere else. */
+export const currencyCode = z.enum(["SGD", "MYR"]);
+export const countryCode = z.enum(["SG", "MY"]);
 
 export const packSize = z.strictObject({
   packQuantity: positiveQuantity,
@@ -114,7 +117,7 @@ export const receiptAdjustment = z.strictObject({
 });
 
 export const approvalCheck = z.strictObject({
-  rule: z.enum(["R1_total_reconciles", "R2_retailer_and_date", "R3_not_duplicate", "R4_all_lines_matched"]),
+  rule: z.enum(["R1_total_reconciles", "R2_retailer_and_date", "R3_not_duplicate", "R4_all_lines_matched", "R5_currency"]),
   passed: z.boolean(),
   detail: str(MAX.text).optional(),
 });
@@ -160,7 +163,7 @@ export const observationShape = {
   validFrom: isoDateTime.optional(),
   validTo: isoDateTime.optional(),
   channel: priceChannel,
-  currency: z.literal("SGD"),
+  currency: currencyCode,
   shelfPrice: moneyNonNeg,
   effectivePrice: moneyNonNeg,
   membershipRequired: z.boolean(),
