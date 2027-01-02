@@ -1,18 +1,52 @@
 "use client";
 
 import { useId } from "react";
+import { CircleAlert } from "lucide-react";
 import { inputCls, labelCls } from "@/components/appliances/fields";
 
 const spanCls = (wide?: boolean, full?: boolean) => (full ? "col-span-full" : wide ? "sm:col-span-2" : undefined);
 
-export function Field({ label, wide, full, hint, ...props }: { label: string; wide?: boolean; full?: boolean; hint?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+export function Field({
+  label,
+  wide,
+  full,
+  hint,
+  error,
+  ...props
+}: {
+  label: string;
+  wide?: boolean;
+  full?: boolean;
+  hint?: string;
+  /** What is wrong with the value: shown under the field, tied to it, and the field marked invalid. */
+  error?: string;
+} & React.InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
   return (
     <div className={spanCls(wide, full)}>
       <label htmlFor={id} className={labelCls}>{label}</label>
-      <input id={id} type="text" aria-describedby={hint ? `${id}-hint` : undefined} className={props.type === "file" ? `${inputCls} py-2 text-[0.9375rem]` : inputCls} {...props} />
+      <input
+        id={id}
+        type="text"
+        aria-describedby={describedBy}
+        aria-invalid={error ? true : undefined}
+        className={props.type === "file" ? `${inputCls} py-2 text-[0.9375rem]` : inputCls}
+        {...props}
+      />
       {hint && <p id={`${id}-hint`} className="mt-1 text-[0.8125rem] text-muted">{hint}</p>}
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </div>
+  );
+}
+
+/** The inline error under a field: red words with an icon, so colour is never the only cue. */
+export function FieldError({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p id={id} className="mt-1.5 flex items-start gap-1.5 text-[0.875rem] font-medium text-negative">
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden strokeWidth={2.25} />
+      <span>{children}</span>
+    </p>
   );
 }
 

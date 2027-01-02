@@ -227,7 +227,7 @@ export function ProductDashboard({ data }: { data: DashData }) {
                       <div className="flex items-start gap-1">
                         <StarButton productId={c.row.id} name={c.row.name} className="shrink-0" />
                         <div className="min-w-0 pt-2">
-                          <Link href={productHref(c.row.id)} className="hit-24 font-semibold underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text">
+                          <Link href={productHref(c.row.id)} className="hit-24 font-semibold text-accent-text underline-offset-[0.2em] hover:underline">
                             {c.row.name}
                           </Link>
                           <span className="block text-[0.8125rem] text-muted">{c.row.pack}<span className="lg:hidden">, {c.row.category}</span></span>

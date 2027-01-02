@@ -64,7 +64,7 @@ export function ApplianceDetailScreen({ id }: { id: string }) {
           </>
         }
       >
-        <p className="text-[0.9375rem]"><Link href="/appliances" className="hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em]">All appliances</Link></p>
+        <p className="text-[0.9375rem]"><Link href="/appliances" className="-my-3 inline-flex min-h-11 items-center font-medium text-accent-text underline-offset-[0.2em] hover:underline">All appliances</Link></p>
       </ScreenHeader>
 
       <Section title="Key specs">

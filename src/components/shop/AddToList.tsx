@@ -17,7 +17,7 @@ export function AddToList({ productId, source = "manual", compact = false }: { p
   const cls = compact ? "inline-flex size-11 shrink-0 items-center justify-center rounded-control text-text hover:bg-surface-2 disabled:opacity-40" : clsx(secondary, "shrink-0");
   if (onList(ds, productId)) {
     return (
-      <Link href="/shop" aria-label={`${name} is on your list, open the list`} className={cls}>
+      <Link href="/shop" aria-label={compact ? `${name} is on your list, open the list` : `On your list: ${name}, open the list`} className={cls}>
         <Check className="size-4" aria-hidden /> {!compact && "On your list"}
       </Link>
     );
@@ -26,7 +26,7 @@ export function AddToList({ productId, source = "manual", compact = false }: { p
     <span className="inline-flex shrink-0 flex-col items-end">
       <button
         type="button"
-        aria-label={`Add ${name} to the list`}
+        aria-label={compact ? `Add ${name} to the list` : `Add to list: ${name}`}
         title={note || undefined}
         disabled={disabled || busy}
         onClick={() => run((s) => s.put("shopping.item", addToList(s.dataset(), { productId }, source, Date.now())))}

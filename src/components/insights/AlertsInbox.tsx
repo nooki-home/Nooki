@@ -39,7 +39,7 @@ export function AlertsInbox({ items, onRead, readOnly, error }: { items: AlertIt
               aria-pressed={filter === f}
               onClick={() => setFilter(f)}
               className={clsx(
-                "min-h-11 px-4 text-[0.9375rem] font-medium",
+                "min-h-11 px-4 text-[0.9375rem] font-medium first:rounded-l-[calc(var(--radius-sm)_-_1px)] last:rounded-r-[calc(var(--radius-sm)_-_1px)]",
                 filter === f ? "bg-accent text-accent-contrast" : "text-text hover:bg-surface-2",
               )}
             >
@@ -51,7 +51,7 @@ export function AlertsInbox({ items, onRead, readOnly, error }: { items: AlertIt
           type="button"
           disabled={readOnly || unreadCount === 0}
           onClick={() => onRead(items.filter(isUnread).map((a) => a.id))}
-          className="min-h-11 px-2 text-[0.9375rem] font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] disabled:text-muted disabled:no-underline"
+          className="min-h-11 px-2 text-[0.9375rem] font-medium text-accent-text underline-offset-[0.2em] hover:underline disabled:text-muted disabled:no-underline"
         >
           Mark all as read
         </button>
@@ -99,8 +99,8 @@ export function AlertsInbox({ items, onRead, readOnly, error }: { items: AlertIt
                       type="button"
                       disabled={readOnly}
                       onClick={() => onRead([a.id])}
-                      aria-label={`Mark "${a.title}" as read`}
-                      className="-mt-2.5 min-h-11 px-1 text-[0.8125rem] font-medium text-text underline underline-offset-2 disabled:text-muted disabled:no-underline"
+                      aria-label={`Mark read: ${a.title}`}
+                      className="-mt-2.5 min-h-11 px-1 text-[0.8125rem] font-medium text-accent-text underline-offset-[0.2em] hover:underline disabled:text-muted disabled:no-underline"
                     >
                       Mark read
                     </button>

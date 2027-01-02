@@ -38,7 +38,7 @@ export function SpendPanel({
               aria-pressed={n === v}
               onClick={() => setN(v)}
               className={clsx(
-                "min-h-11 min-w-14 px-3 text-[0.9375rem] font-medium",
+                "min-h-11 min-w-14 px-3 text-[0.9375rem] font-medium first:rounded-l-[calc(var(--radius-sm)_-_1px)] last:rounded-r-[calc(var(--radius-sm)_-_1px)]",
                 n === v ? "bg-accent text-accent-contrast" : "text-text hover:bg-surface-2",
               )}
             >

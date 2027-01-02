@@ -16,7 +16,7 @@ export function ScanScreen() {
   return (
     <div>
       <ScreenHeader title="Scan a barcode" subline="Point at a barcode on the shelf, or type the number.">
-        <Link href="/groceries" className="inline-flex min-h-11 items-center gap-2 text-[0.9375rem] font-medium underline decoration-accent decoration-2 underline-offset-[0.2em]">
+        <Link href="/groceries" className="inline-flex min-h-11 items-center gap-2 text-[0.9375rem] font-medium text-accent-text underline-offset-[0.2em] hover:underline">
           <ArrowLeft className="size-4" aria-hidden /> All products
         </Link>
       </ScreenHeader>

@@ -77,7 +77,7 @@ export function ApplianceActions({ appliance: a }: { appliance: Appliance }) {
       <WriteStatus w={w} />
       {owned && (
         <p className="border-t border-hairline pt-3 text-[0.9375rem]">
-          In your asset register. <Link href={assetHref(owned.id)} className="hit-24 font-medium underline decoration-accent decoration-2 underline-offset-[0.2em]">Open it</Link>
+          In your asset register. <Link href={assetHref(owned.id)} className="hit-24 font-medium text-accent-text underline underline-offset-[0.2em]">Open it</Link>
         </p>
       )}
     </div>

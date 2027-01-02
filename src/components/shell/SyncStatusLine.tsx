@@ -28,7 +28,7 @@ export function SyncStatusLine({ className }: { className?: string }) {
           {line.fix && (
             <>
               {" "}
-              <Link href="/settings#sync" className="hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em]">Fix in Settings</Link>
+              <Link href="/settings#sync" className="hit-24 font-medium text-accent-text underline underline-offset-[0.2em]">Fix in Settings</Link>
             </>
           )}
         </p>
@@ -37,7 +37,7 @@ export function SyncStatusLine({ className }: { className?: string }) {
       {notices.map((n) => (
         <p key={n} className="py-0.5 font-medium text-warning">
           {n}{" "}
-          <Link href="/settings#sync" className="hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em]">Settings</Link>
+          <Link href="/settings#sync" className="hit-24 font-medium text-accent-text underline underline-offset-[0.2em]">Settings</Link>
         </p>
       ))}
     </div>

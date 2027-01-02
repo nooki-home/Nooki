@@ -10,7 +10,10 @@ export const primaryButton =
   "inline-flex min-h-11 items-center justify-center rounded-control bg-accent px-4 text-[0.9375rem] font-medium text-accent-contrast hover:bg-[var(--chart-peri-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:opacity-90 disabled:opacity-60";
 export const secondaryButton =
   "inline-flex min-h-11 items-center justify-center rounded-control border border-text bg-transparent px-4 text-[0.9375rem] font-medium text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:opacity-90 disabled:opacity-60";
-export const textLink = "hit-24 underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text";
+/** A link on its own line: cobalt, underlined on hover. */
+export const textLink = "hit-24 font-medium text-accent-text underline-offset-[0.2em] hover:underline";
+/** A link inside a sentence: cobalt and underlined, so it stands out from the words around it. */
+export const inlineLink = "hit-24 font-medium text-accent-text underline underline-offset-[0.2em]";
 
 /** An on/off switch row: label, one line of description, and the state in words. */
 export function Switch({

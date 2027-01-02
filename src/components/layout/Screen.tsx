@@ -38,7 +38,7 @@ export function ScreenHeader({
           {subline && <div className="mt-2 text-pretty text-[1rem] text-muted">{subline}</div>}
           <SampleNote />
         </div>
-        {children && <div className={wide ? "min-w-0 grow basis-[24rem] lg:max-w-[44rem]" : "shrink-0"}>{children}</div>}
+        {children && <div className={wide ? "min-w-0 grow basis-[24rem] lg:max-w-[44rem]" : "max-w-full shrink-0"}>{children}</div>}
       </div>
     </header>
   );
@@ -75,7 +75,7 @@ export function Section({
         {action && (
           <Link
             href={action.href}
-            className="hit-24 shrink-0 text-[0.9375rem] font-medium text-accent-text hover:underline underline-offset-[0.2em]"
+            className="-my-3 inline-flex min-h-11 shrink-0 items-center text-[0.9375rem] font-medium text-accent-text underline-offset-[0.2em] hover:underline"
           >
             {action.label}
           </Link>

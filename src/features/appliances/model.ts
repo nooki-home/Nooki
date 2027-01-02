@@ -209,11 +209,37 @@ export function boughtAt(a: Pick<Asset, "retailerId" | "retailerName">, nameOf: 
 export const storedAsset = (a: Asset) => ({ ...a, documents: a.documents.map(({ assetId, documentId, role }) => ({ assetId, documentId, role })) });
 
 /** A new asset, or `prev` with the form's fields replaced (warranties, documents and history are kept). */
+/** The form field a problem belongs to, named as the form names its inputs. */
+export type AssetField = "brand" | "model" | "retailerName" | "purchasedOn" | "installedOn";
+export type FieldProblem = { field: AssetField; message: string };
+
+/**
+ * Everything wrong with the typed-in appliance, one entry per field, in form order, so the form can mark each
+ * field and move focus to the first. Dates are `YYYY-MM-DD`, so they compare as text.
+ */
+export function assetInputProblems(i: AssetInput, nowMs: number): FieldProblem[] {
+  const out: FieldProblem[] = [];
+  const today = todaySgt(nowMs);
+  if (!i.brand.trim()) out.push({ field: "brand", message: "Enter the brand." });
+  if (!i.modelNumber.trim()) out.push({ field: "model", message: "Enter the model number." });
+  if (i.retailerId === OTHER_STORE && !(i.retailerName ?? "").trim()) {
+    out.push({ field: "retailerName", message: "Type where you bought it, or choose a store." });
+  }
+  if (i.purchasedOn && i.purchasedOn > today) out.push({ field: "purchasedOn", message: "The date bought cannot be in the future." });
+  if (i.installedOn && i.installedOn > today) {
+    out.push({ field: "installedOn", message: "The date installed cannot be in the future." });
+  } else if (i.installedOn && i.purchasedOn && i.installedOn < i.purchasedOn) {
+    out.push({ field: "installedOn", message: "The date installed cannot be before the date bought." });
+  }
+  return out;
+}
+
 export function assetFromInput(i: AssetInput, nowMs: number, prev?: Asset): Asset {
   if (!i.brand.trim() || !i.modelNumber.trim()) throw new Error("Enter the brand and model number.");
+  const problem = assetInputProblems(i, nowMs)[0];
+  if (problem) throw new Error(problem.message);
   const other = i.retailerId === OTHER_STORE;
   const shop = other ? (i.retailerName ?? "").trim() : "";
-  if (other && !shop) throw new Error("Type where you bought it, or choose a store.");
   const freebies = (i.freebies ?? "").trim() || undefined;
   const base: Asset = prev ?? {
     id: newId("as", nowMs), householdId: HOUSEHOLD, categoryId: i.categoryId, brand: "", modelNumber: "", status: "active",

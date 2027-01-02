@@ -25,7 +25,7 @@ export function GroceriesScreen() {
   return (
     <div>
       <ScreenHeader title="Groceries" subline="What you buy, how often and what you pay.">
-        <div className="grid grid-cols-2 gap-2 sm:flex">
+        <div className="flex flex-wrap gap-2">
           <ScanLink />
           <button type="button" aria-expanded={adding} onClick={() => setAdding((a) => !a)} className={secondary}>
             <Plus className="size-5" aria-hidden /> Add product
