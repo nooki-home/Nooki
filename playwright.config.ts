@@ -17,6 +17,8 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:8790/Nooki/",
     trace: "off",
+    // Existing specs route api.github.com; the app-shell worker is exercised on its own in offline.spec.ts.
+    serviceWorkers: "block",
     timezoneId: "Asia/Singapore",
     launchOptions: existsSync(PREINSTALLED) ? { executablePath: PREINSTALLED } : {},
   },

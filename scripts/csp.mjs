@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeServiceWorker } from "./sw.mjs";
 
 const META_MARK = 'data-nooki-csp="1"';
 // Every type a browser executes as classic script (WHATWG "JavaScript MIME type essence matches"), plus module.
@@ -176,4 +177,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     process.exit(1);
   }
   console.log(`CSP meta injected into ${pages} pages`);
+  const cached = writeServiceWorker(process.argv[2] ?? "out");
+  console.log(`sw.js written: ${cached} files in the offline app shell`);
 }

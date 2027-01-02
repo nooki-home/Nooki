@@ -26,3 +26,24 @@ test("a star written offline is saved on the phone, then reaches the repo in one
   await synced(page);
   expect(fake.commitCount()).toBe(commits + 1);
 });
+
+test.describe("app shell offline", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("once opened, the app opens again with no signal, on any page", async ({ page, context, guards }) => {
+    guards.allowConsole(/ERR_INTERNET_DISCONNECTED|Failed to fetch/);
+    await page.goto("");
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await page.reload();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+
+    await context.setOffline(true);
+    await page.goto("shop/");
+    await expect(page.getByRole("heading", { level: 1, name: "Shopping list" })).toBeVisible();
+    await page.goto("groceries/product/?id=not-cached-by-query");
+    await expect(page.locator("main")).toBeVisible();
+    await page.goto("insights/");
+    await expect(page.getByRole("heading", { level: 1, name: "Insights" })).toBeVisible();
+    await context.setOffline(false);
+  });
+});

@@ -3,6 +3,7 @@ import { Schibsted_Grotesk } from "next/font/google";
 import { AppShell } from "@/components/shell/AppShell";
 import { StoreProvider } from "@/components/data/StoreProvider";
 import { SampleNotice } from "@/components/ui/SampleNotice";
+import { ServiceWorker } from "@/components/shell/ServiceWorker";
 import { FRAME_BUSTER, HIDE_UNTIL_TOP } from "@/components/shell/frameGuard";
 import "./globals.css";
 
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <StoreProvider>
           <AppShell>{children}</AppShell>
           <SampleNotice />
+          <ServiceWorker />
         </StoreProvider>
       </body>
     </html>
