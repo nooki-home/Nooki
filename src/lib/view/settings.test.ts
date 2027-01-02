@@ -122,7 +122,7 @@ test("job rows: latest run per job, failed flagged; minutes this month only coun
   assert.equal(scraper.failed, true);
   assert.equal(scraper.minutes, 2);
   assert.equal(scraper.error, "blocked");
-  assert.match(scraper.when!, /^today at 02:19$/);
+  assert.match(scraper.when!, /^today at 2:19 am$/);
   assert.equal(rows.find((r) => r.workflow === "receipt-reader")!.status, undefined);
   // rn_3 started 30 Nov 23:59 SGT: November, not counted.
   assert.deepEqual(minutesThisMonth(ds, files), { minutes: 6, runs: 2 });
@@ -202,8 +202,8 @@ test("alerts: base from file, else from the sample prefs, else defaults; params 
 test("quiet hours: a window over 08:17 warns that daily alerts wait; equal times mean none", () => {
   assert.equal(isQuietAt("22:00", "08:00", 8 * 60 + 17), false);
   assert.equal(quietHoursWarning("22:00", "08:00"), null);
-  assert.match(quietHoursWarning("22:00", "09:00")!, /wait until Sunday 18:43/);
-  assert.match(quietHoursWarning("08:00", "08:30")!, /08:17/);
+  assert.match(quietHoursWarning("22:00", "09:00")!, /wait until Sunday 6:43 pm/);
+  assert.match(quietHoursWarning("08:00", "08:30")!, /8:17 am/);
   assert.match(quietHoursWarning("06:00", "20:00")!, /no alerts will be sent at all/);
   assert.equal(quietHoursWarning("08:00", "08:00"), null);
   assert.equal(isQuietAt("08:17", "09:00", 8 * 60 + 17), true, "start is included");
@@ -211,11 +211,11 @@ test("quiet hours: a window over 08:17 warns that daily alerts wait; equal times
 });
 
 test("digest timing: the first alerts run at or after the chosen day and hour", () => {
-  assert.match(digestSendWords(0, 18), /^Sent Sunday at 18:43/);
-  assert.match(digestSendWords(0, 20), /^Sent Monday at 08:17/);
-  assert.match(digestSendWords(3, 9), /^Sent Thursday at 08:17/);
-  assert.match(digestSendWords(3, 8), /^Sent Wednesday at 08:17/);
-  assert.match(digestSendWords(6, 23), /^Sent Sunday at 08:17/);
+  assert.match(digestSendWords(0, 18), /^Sent Sunday at 6:43 pm/);
+  assert.match(digestSendWords(0, 20), /^Sent Monday at 8:17 am/);
+  assert.match(digestSendWords(3, 9), /^Sent Thursday at 8:17 am/);
+  assert.match(digestSendWords(3, 8), /^Sent Wednesday at 8:17 am/);
+  assert.match(digestSendWords(6, 23), /^Sent Sunday at 8:17 am/);
 });
 
 test("profile: name required, programmes split on commas without repeats", () => {

@@ -96,8 +96,3 @@ export function SaveNote({ error, saved, className }: { error?: string | null; s
   }
   return null;
 }
-
-/** Shown on a section whose controls write, while sample data is on. */
-export function ReadOnlyNote({ className }: { className?: string }) {
-  return <p className={clsx("text-[0.875rem] text-muted", className)}>Sample data is read-only. Turn off sample data to change this.</p>;
-}

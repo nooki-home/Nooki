@@ -294,8 +294,8 @@ export const shortlists: Shortlist[] = [
     budgetMax: 1500,
     status: 'open',
     items: [
-      { shortlistId: 'sl-kitchen-fridge', productId: applianceId('samsung-rt38'), rank: 1, notes: 'Quietest of the three; 700 mm wide fits the alcove with 20 mm to spare.', addedByMemberId: 'usr-daniel', addedAt: '2026-10-24T21:05:00+08:00' },
-      { shortlistId: 'sl-kitchen-fridge', productId: applianceId('lg-gnb422'), rank: 2, notes: 'Bottom freezer is easier on Grace; 595 mm slimmer.', addedByMemberId: 'usr-grace', addedAt: '2026-10-25T08:40:00+08:00' },
+      { shortlistId: 'sl-kitchen-fridge', productId: applianceId('samsung-rt38'), rank: 1, notes: 'Cheapest of the three up front and over five years; 700 mm wide fits the alcove with 20 mm to spare.', addedByMemberId: 'usr-daniel', addedAt: '2026-10-24T21:05:00+08:00' },
+      { shortlistId: 'sl-kitchen-fridge', productId: applianceId('lg-gnb422'), rank: 2, notes: 'Bottom freezer is easier on Grace; at 595 mm wide, the slimmest.', addedByMemberId: 'usr-grace', addedAt: '2026-10-25T08:40:00+08:00' },
       { shortlistId: 'sl-kitchen-fridge', productId: applianceId('panasonic-nrbx471'), rank: 3, notes: '5 ticks: lowest running cost, but priciest up front.', addedByMemberId: 'usr-marcus', addedAt: '2026-10-26T19:12:00+08:00' },
     ],
     createdByMemberId: 'usr-daniel',

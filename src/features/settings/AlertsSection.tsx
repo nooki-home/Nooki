@@ -5,10 +5,11 @@
 import { useState } from "react";
 import { useDataset } from "@/components/data/StoreProvider";
 import { Panel, Section } from "@/components/layout/Screen";
-import { ReadOnlyNote, SaveNote, Switch, inputClass, primaryButton } from "@/components/settings/controls";
+import { SaveNote, Switch, inputClass, primaryButton } from "@/components/settings/controls";
 import { dayName } from "@/core/dates";
 import type { NotificationEventType } from "@/core/domain/types";
 import { settingsFilesOf } from "@/lib/sampleStore";
+import { formatTime } from "@/lib/format";
 import {
   ALERT_EVENTS, alertParamsInput, alertsBase, applyAlertParams, digestSendWords, quietHoursWarning, ruleOn, withRule,
   type AlertParamsInput, type AlertsData,
@@ -69,10 +70,9 @@ export function AlertsSection() {
     <Section id="alerts" title="Alerts">
       <Panel flush>
         <p className="px-4 pb-3 pt-4 text-[0.9375rem] text-muted">
-          Alerts go to Telegram and to the inbox on Insights. Nooki checks daily at 08:17, and again on Sundays at 18:43.
+          Alerts go to Telegram and to the inbox on Insights. Nooki checks daily at 8:17 am, and again on Sundays at 6:43 pm.
         </p>
-        {sw.readOnly && <ReadOnlyNote className="px-4 pb-3" />}
-        {unsaved && !sw.readOnly && <p className="px-4 pb-3 text-[0.875rem] text-muted">Not saved yet: these are the defaults the alerts job uses until you change something.</p>}
+        {unsaved && !sw.readOnly && !sw.sample && <p className="px-4 pb-3 text-[0.875rem] text-muted">Not saved yet: these are the defaults the alerts job uses until you change something.</p>}
         <SaveNote error={sw.error} saved={sw.saved} className="mx-4 mb-3" />
         <ul className="divide-y divide-hairline border-t border-hairline">
           <li>
@@ -122,7 +122,7 @@ export function AlertsSection() {
             <div>
               <label htmlFor="alert-digestHour" className="block text-[0.9375rem] text-muted">From</label>
               <select id="alert-digestHour" value={input.digestHour} onChange={set("digestHour")} aria-invalid={bad === "digestHour" ? true : undefined} disabled={disabled} className={`${inputClass} font-num`}>
-                {HOURS.map((h) => <option key={h} value={String(h)}>{`${String(h).padStart(2, "0")}:00`}</option>)}
+                {HOURS.map((h) => <option key={h} value={String(h)}>{formatTime(`${h}:00`)}</option>)}
               </select>
             </div>
           </div>

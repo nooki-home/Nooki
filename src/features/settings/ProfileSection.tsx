@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useDataset } from "@/components/data/StoreProvider";
 import { Panel, Section } from "@/components/layout/Screen";
-import { ReadOnlyNote, SaveNote, inputClass, primaryButton } from "@/components/settings/controls";
+import { SaveNote, inputClass, primaryButton } from "@/components/settings/controls";
 import { toSgtIso } from "@/core/dates";
 import { settingsFilesOf } from "@/lib/sampleStore";
 import { applyProfile, profileBase } from "@/lib/view/settings";
@@ -42,7 +42,6 @@ export function ProfileSection() {
   return (
     <Section id="profile" title="About you">
       <Panel>
-        {w.readOnly && <ReadOnlyNote className="mb-3" />}
         <form onSubmit={onSave} noValidate aria-busy={w.busy}>
           <label htmlFor="profile-name" className="block text-[0.9375rem] text-muted">Your name</label>
           <input id="profile-name" type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} disabled={disabled} className={inputClass} />

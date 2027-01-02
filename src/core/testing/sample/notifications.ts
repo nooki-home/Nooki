@@ -11,10 +11,13 @@ import { TODAY, addMinutes, addDays, at, daysBetween, rnd } from '../../domain/h
 import { groceryScrapeRuns, observations, trackedProducts } from './market.ts';
 import { purchases, receipts } from './receipts.ts';
 import { retailers } from './retailers.ts';
+import { formatCents } from '../../money.ts';
 
 const CH = notificationChannels[0].id;
 const rname = (id: string): string => retailers.find((r) => r.id === id)?.name ?? id;
-const sgd = (n: number): string => `S$${n.toFixed(2)}`;
+// Same money format as the app and the alert rules: "S$1,149.00".
+const sgd = (n: number): string => formatCents(Math.round(n * 100));
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 function deliver(n: string, createdAt: string, opts: { deferToMorning?: boolean; fail?: boolean } = {}): NotificationDelivery[] {
   if (opts.fail) {
@@ -190,7 +193,7 @@ for (const run of groceryScrapeRuns.filter((r) => r.status !== 'succeeded')) {
     eventType: 'weekly_digest',
     dedupeKey: 'digest:hh-tan:2026-W46',
     title: 'Your week at home',
-    body: `Groceries ${sgd(weekSpend)} last 7 days. ${review} receipt(s) to review, ${nDrops} price drop(s) on tracked items, ${expiring} warranty ending within 60 days.`,
+    body: `Groceries ${sgd(weekSpend)} last 7 days. ${plural(review, 'receipt')} to review, ${plural(nDrops, 'price drop')} on tracked items, ${plural(expiring, 'warranty', 'warranties')} ending within 60 days.`,
     deepLink: '/insights',
     createdAt: at9,
     readAt: '2026-11-15T12:40:00+08:00',

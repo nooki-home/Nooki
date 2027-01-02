@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useDataset } from "@/components/data/StoreProvider";
 import { Panel, Section } from "@/components/layout/Screen";
-import { ReadOnlyNote, SaveNote, Switch, primaryButton, secondaryButton } from "@/components/settings/controls";
+import { SaveNote, Switch, primaryButton, secondaryButton } from "@/components/settings/controls";
 import { toSgtIso } from "@/core/dates";
 import { settingsFilesOf } from "@/lib/sampleStore";
 import { DEFAULT_SCRAPERS, storeRows, withStoreEnabled, type ScrapersData } from "@/lib/view/settings";
@@ -41,8 +41,7 @@ export function StoresSection() {
         <p className="px-4 pb-3 pt-4 text-[0.9375rem] text-muted">
           Every night Nooki looks up prices for the products you star. If a store blocks it, Nooki stops and says so here.
         </p>
-        {w.readOnly && <ReadOnlyNote className="px-4 pb-3" />}
-        {unsaved && !w.readOnly && (
+        {unsaved && !w.readOnly && !w.sample && (
           <div className="mx-4 mb-3 rounded-control bg-surface-2 p-3">
             <p className="text-[0.9375rem] text-text">These are the starting settings and are not saved yet; the price checker does nothing until they are.</p>
             <button type="button" disabled={w.busy} onClick={() => save(DEFAULT_SCRAPERS, "Store settings.")} className={`${primaryButton} mt-2`}>

@@ -2,10 +2,11 @@
 import type { Dataset } from "../../core/domain/dataset.ts";
 import type { GroceryBuyNowFacts } from "../../core/domain/types.ts";
 import { recommendAll } from "../../core/buyNow/buyNow.ts";
-import { potentialVsRealisedSavings, replenishmentEstimates, retailerBasketComparison, reviewQueue, upcomingAssetEvents } from "../../core/selectors/selectors.ts";
+import { potentialVsRealisedSavings, replenishmentEstimates, reviewQueue, upcomingAssetEvents } from "../../core/selectors/selectors.ts";
 import { formatRelative } from "../format.ts";
 import { isRunningOut, isSnoozed, storedList } from "./shoppingList.ts";
 import { groceriesMonthToDate } from "./spend.ts";
+import { whereToShopThisWeek } from "./whereToShop.ts";
 
 export const MAX_CHEAPER = 3;
 /** On a phone Home shows fewer deal cards so the top of Running low fits on the second screen. */
@@ -32,15 +33,8 @@ export function homeModel(ds: Dataset) {
 
   const spend = groceriesMonthToDate(ds);
 
-  const weekNeeds = replenishmentEstimates(ds).filter((e) => e.status === "due" || e.status === "soon");
-  const basket = retailerBasketComparison(weekNeeds.map((e) => ({ productId: e.productId, quantity: 1 })), ds);
-  const basketRows = basket.retailers
-    .filter((r) => r.commonTotal > 0)
-    .map((r) => ({ retailer: r.retailerName, total: +r.commonTotal.toFixed(2), missing: r.missing.length }));
-  const basketObserved = basket.retailers.flatMap((r) => r.lines.map((l) => l.observedAt)).filter(Boolean) as string[];
-  const basketAge = basketObserved.length ? formatRelative(basketObserved.sort()[0], ds.now) : "date unknown";
-  const cheapestBasket = [...basketRows].sort((a, b) => a.total - b.total)[0];
-  const dearestBasket = [...basketRows].sort((a, b) => b.total - a.total)[0];
+  // The same comparison, on the same list, as the Shopping list's "Where to buy".
+  const shop = whereToShopThisWeek(ds);
 
   const assetEvents = upcomingAssetEvents(ds).slice(0, 2);
 
@@ -59,7 +53,12 @@ export function homeModel(ds: Dataset) {
     runningCount: runningAll.length,
     review,
     spend,
-    basket: { rows: basketRows, commonCount: basket.commonItems.length, age: basketAge, cheapest: cheapestBasket, dearest: dearestBasket },
+    basket: {
+      rows: shop.chartRows,
+      summary: shop.verdict.summary,
+      kind: shop.verdict.kind,
+      age: shop.oldestSeen ? formatRelative(shop.oldestSeen, ds.now) : "date unknown",
+    },
     assetEvents,
     saved,
     toBuy,

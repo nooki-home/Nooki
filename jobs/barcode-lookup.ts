@@ -125,7 +125,7 @@ export async function runBarcodeLookup(opts: BarcodeLookupOptions): Promise<Barc
   }
 
   if (summary.written > 0) {
-    const pushed = await repo.commitAndPush(`barcode-lookup: ${summary.written} result(s)`);
+    const pushed = await repo.commitAndPush(`barcode-lookup: ${summary.written} ${summary.written === 1 ? "result" : "results"}`);
     summary.committed = pushed.committed;
   }
   return summary;

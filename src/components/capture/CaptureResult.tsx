@@ -37,7 +37,8 @@ export function CaptureResult(p: CaptureResultProps) {
       <>
         <p className="text-[1rem] font-semibold text-text">Saved on this device.</p>
         <p className="mt-1 text-[0.9375rem] text-muted">
-          It will be read once Nooki is connected to your data repo (<Link href="/settings/" className={linkCls}>Settings</Link>). It shows in Recent receipts as being read.
+          It will be read once Nooki is connected to your data repo, which you set up in{" "}
+          <Link href="/settings/" className="font-medium text-accent-text underline underline-offset-[0.2em]">Settings</Link>. Until then it shows in Recent receipts as being read.
         </p>
       </>
     );

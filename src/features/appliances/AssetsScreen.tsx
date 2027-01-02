@@ -12,6 +12,7 @@ import { dueWords } from "@/lib/view/dates";
 import { retailerName } from "@/lib/view/names";
 import { EmptyNote, ScreenHeader } from "@/components/layout/Screen";
 import { AssetForm } from "./AssetForm";
+import { CompareCard } from "@/components/appliances/CompareCard";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import type { WarrantyState } from "@/lib/appliances";
 import { boughtAt } from "./model";
@@ -44,6 +45,7 @@ export function AssetsScreen() {
           <AssetForm />
         </section>
       )}
+      <CompareCard ds={ds} className="mb-6" />
       {assets.length === 0 ? (
         <div className="sheet">
           <EmptyNote title="Nothing registered yet" body="Add an appliance you own to keep its warranty, servicing and papers here." />

@@ -9,6 +9,6 @@ export const inputCls =
   "min-h-11 w-full rounded-control border border-border bg-surface px-3 text-[1rem] text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-60 aria-[invalid=true]:border-negative";
 export const labelCls = "mb-1 block text-[0.875rem] font-medium text-text";
 export const smallLabelCls = "mb-1 block text-[0.8125rem] text-muted";
-export const linkCls = "hit-24 font-medium text-text underline decoration-accent decoration-2 underline-offset-[0.2em] hover:decoration-accent-text";
+export const linkCls = "hit-24 font-medium text-accent-text underline underline-offset-[0.2em]";
 /** Shown wherever a write control is disabled because sample data is on. */
 export const SAMPLE_READ_ONLY = "Sample data is read-only. Turn off sample data to add or change receipts.";

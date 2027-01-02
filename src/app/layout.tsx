@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Schibsted_Grotesk } from "next/font/google";
 import { AppShell } from "@/components/shell/AppShell";
 import { StoreProvider } from "@/components/data/StoreProvider";
+import { SampleNotice } from "@/components/ui/SampleNotice";
 import { FRAME_BUSTER, HIDE_UNTIL_TOP } from "@/components/shell/frameGuard";
 import "./globals.css";
 
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full">
         <StoreProvider>
           <AppShell>{children}</AppShell>
+          <SampleNotice />
         </StoreProvider>
       </body>
     </html>

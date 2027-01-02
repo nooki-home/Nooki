@@ -208,19 +208,13 @@ function Today() {
 
         <Section className="lg:order-4" title="Where to shop this week">
           <Panel>
-            {basket.cheapest && basket.dearest && (
-              <p className="mb-3 text-[1rem]">
-                <span className="font-semibold text-text">{basket.cheapest.retailer}</span> is cheapest: {formatSGD(basket.dearest.total - basket.cheapest.total)} less than {basket.dearest.retailer} for the{" "}
-                {basket.commonCount} {basket.commonCount === 1 ? "item" : "items"} you need that every store has a price for.
-              </p>
-            )}
-            {basket.rows.length ? (
+            {/* The sentence and bars come from the same comparison as the Shopping list (lib/view/whereToShop). */}
+            <p className="text-[1rem]">{basket.summary}</p>
+            {basket.rows.length > 0 && (
               <>
-                <BasketCompare data={basket.rows} />
+                <div className="mt-3"><BasketCompare data={basket.rows} /></div>
                 <p className="mt-2 text-[0.8125rem] text-muted">Store website prices, the oldest seen {basket.age}.</p>
               </>
-            ) : (
-              <p className="text-[0.9375rem] text-muted">Not enough shelf prices yet to compare stores.</p>
             )}
           </Panel>
         </Section>

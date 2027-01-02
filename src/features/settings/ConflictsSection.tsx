@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useAppData } from "@/components/data/StoreProvider";
 import { EmptyNote, Panel, Section } from "@/components/layout/Screen";
-import { ReadOnlyNote, SaveNote, secondaryButton } from "@/components/settings/controls";
+import { SaveNote, secondaryButton } from "@/components/settings/controls";
 import { conflictRow, healthRows } from "@/lib/view/settings";
 import { writeError } from "./useSettingsWrite";
 
@@ -14,7 +14,8 @@ export function ConflictsSection() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ error?: string; saved?: string }>({});
-  const readOnly = mode === "sample" || !store;
+  // Sample mode has no lost changes to act on (rows is empty there).
+  const readOnly = !store;
   const now = statusAt;
   const rows = store && mode !== "sample" ? store.sync.conflicts().map((c) => conflictRow(c, now)) : [];
 
@@ -41,7 +42,6 @@ export function ConflictsSection() {
         <p className="px-4 pb-3 pt-4 text-[0.9375rem] text-muted">
           When two devices change the same thing, the newer change wins. The version that lost is kept here, on this device only, so you can bring it back.
         </p>
-        {mode === "sample" && <ReadOnlyNote className="px-4 pb-3" />}
         <SaveNote error={note.error} saved={note.saved} className="mx-4 mb-3" />
         {rows.length === 0 ? (
           <div className="border-t border-hairline">

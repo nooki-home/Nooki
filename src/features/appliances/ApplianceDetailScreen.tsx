@@ -11,6 +11,7 @@ import { EmptyNote, Panel, ScreenGrid, ScreenHeader, Section } from "@/component
 import { Verdict } from "@/components/tag/Verdict";
 import { PriceWatch } from "@/components/charts/Charts";
 import { ApplianceActions } from "./ApplianceActions";
+import { COMPARE_HREF, openShortlists } from "@/components/appliances/CompareCard";
 import { QuoteForm } from "./QuoteForm";
 import { QuoteExtras } from "./QuoteExtras";
 
@@ -52,6 +53,8 @@ export function ApplianceDetailScreen({ id }: { id: string }) {
     ...Object.entries(s.extra ?? {}).map(([k, v]) => [k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()), typeof v === "boolean" ? (v ? "Yes" : "No") : String(v)] as [string, string]),
   ];
   const chartPoints = series.length >= 3;
+  // The open shortlist this model is on, for the link to Compare.
+  const onList = openShortlists(ds).find((l) => l.items.some((i) => i.productId === a.id));
 
   return (
     <ScreenGrid>
@@ -64,7 +67,10 @@ export function ApplianceDetailScreen({ id }: { id: string }) {
           </>
         }
       >
-        <p className="text-[0.9375rem]"><Link href="/appliances" className="-my-3 inline-flex min-h-11 items-center font-medium text-accent-text underline-offset-[0.2em] hover:underline">All appliances</Link></p>
+        <p className="flex flex-wrap gap-x-5 gap-y-1 text-[0.9375rem]">
+          <Link href="/appliances" className="-my-3 inline-flex min-h-11 items-center font-medium text-accent-text underline-offset-[0.2em] hover:underline">All appliances</Link>
+          <Link href={COMPARE_HREF} className="-my-3 inline-flex min-h-11 items-center font-medium text-accent-text underline-offset-[0.2em] hover:underline">{onList ? "Compare this shortlist" : "Compare models"}</Link>
+        </p>
       </ScreenHeader>
 
       <Section title="Key specs">

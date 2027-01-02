@@ -3,7 +3,7 @@
 import { applianceHref } from "@/lib/view/routes";
 import { useId, useState } from "react";
 import Link from "next/link";
-import { formatSGD } from "@/lib/format";
+import { formatSGD, plural } from "@/lib/format";
 import { Panel } from "@/components/layout/Screen";
 import { verdictLabel, type VerdictKind } from "@/components/tag/Verdict";
 import { inputCls } from "./fields";
@@ -86,7 +86,7 @@ export function CompareView({ lists }: { lists: CompareList[] }) {
       </select>
 
       {outOfRange ? (
-        <p role="status" className="mt-5 text-[1rem]">Compare works with 2 to 4 models. This shortlist has {items.length}; adjust it from an appliance page.</p>
+        <p role="status" className="mt-5 text-[1rem]">Compare works with 2 to 4 models. This shortlist has {plural(items.length, "model")}; add or remove them from a model&rsquo;s page.</p>
       ) : (
         <>
           <div className="sheet mt-5 overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison table, scrolls sideways on small screens">

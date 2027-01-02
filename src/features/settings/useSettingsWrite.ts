@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useAppData } from "@/components/data/StoreProvider";
+import { showSampleNotice } from "@/components/ui/SampleNotice";
 
 /** Why a write failed, in words (a StoreError's message names the file and the failed check; never swallowed). */
 export function writeError(e: unknown): string {
@@ -10,12 +11,14 @@ export function writeError(e: unknown): string {
 }
 
 /**
- * Settings writes go through the store only. `readOnly` in sample mode (the store refuses writes there) and
- * when this browser would not open its storage.
+ * Settings writes go through the store only. `readOnly` when this browser would not open its storage. In sample
+ * mode the controls stay enabled (`sample` is true) and a write shows the shared "Sample data is read-only."
+ * notice instead of saving.
  */
 export function useSettingsWrite() {
   const { mode, store } = useAppData();
-  const readOnly = mode === "sample" || !store;
+  const sample = mode === "sample";
+  const readOnly = !sample && !store;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -24,8 +27,12 @@ export function useSettingsWrite() {
     async (write: () => Promise<void>, savedText: string): Promise<boolean> => {
       setError(null);
       setSaved(null);
+      if (sample) {
+        showSampleNotice();
+        return false;
+      }
       if (readOnly) {
-        setError("Sample data is read-only. Turn off sample data to change this.");
+        setError("This browser would not open its storage, so nothing can be saved.");
         return false;
       }
       setBusy(true);
@@ -40,8 +47,8 @@ export function useSettingsWrite() {
         setBusy(false);
       }
     },
-    [readOnly, mode],
+    [readOnly, sample, mode],
   );
 
-  return { store, readOnly, busy, error, saved, run, setError };
+  return { store, readOnly, sample, busy, error, saved, run, setError };
 }

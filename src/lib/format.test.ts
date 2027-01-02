@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatDate, formatRelative, formatSGD } from "./format.ts";
+import { formatDate, formatRelative, formatSGD, formatTime, plural } from "./format.ts";
 
 test("formatSGD formats whole and fractional amounts", () => {
   assert.equal(formatSGD(1234.5), "S$1,234.50");
@@ -39,3 +39,19 @@ test("formatRelative falls back to the date beyond 30 days, and to 'date unknown
   assert.equal(formatRelative("2026-09-01T10:00:00+08:00", "2026-11-17T09:00:00+08:00"), formatDate("2026-09-01T10:00:00+08:00"));
   assert.equal(formatRelative("not a date", "2026-11-17T09:00:00+08:00"), "date unknown");
 });
+
+test("plural says one or many in words", () => {
+  assert.equal(plural(1, "receipt"), "1 receipt");
+  assert.equal(plural(0, "receipt"), "0 receipts");
+  assert.equal(plural(2, "price drop"), "2 price drops");
+  assert.equal(plural(3, "box", "boxes"), "3 boxes");
+});
+
+test("formatTime is 12-hour lower case, in Singapore time", () => {
+  assert.equal(formatTime("08:17"), "8:17 am");
+  assert.equal(formatTime("18:43"), "6:43 pm");
+  assert.equal(formatTime("00:05"), "12:05 am");
+  assert.equal(formatTime("12:00"), "12:00 pm");
+  assert.equal(formatTime("2026-11-16T21:53:00+08:00"), "9:53 pm");
+});
+test("formatTime never throws on text it cannot read", () => { assert.equal(formatTime("7:05 pm"), "time unknown"); });
